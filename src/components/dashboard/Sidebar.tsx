@@ -400,6 +400,7 @@ export const nav: NavItem[] = [
       { label: "Individual OT Review", to: "/manage-overtime", search: { tab: "individual-review" } },
       { label: "OT Status Update", to: "/ot-status-update" },
       { label: "Lunce Requisition", to: "/lunch-requisition" },
+      { label: "Lunch Requisition List", to: "/lunch-requisition-list" },
       { label: "Festival Allowance", to: "/festival-allowance" },
     ],
   },
