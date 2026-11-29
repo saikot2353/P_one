@@ -58,10 +58,18 @@ import {
 export const Route = createFileRoute("/inv-intercompany-transfer")({
   validateSearch: (
     search: Record<string, unknown>
-  ): { transferId?: string; mode?: "view" | "edit"; type?: string } => ({
+  ): {
+    transferId?: string;
+    mode?: "view" | "edit";
+    type?: string;
+    requisitionId?: string;
+    requisitionNumber?: string;
+  } => ({
     transferId: search.transferId as string | undefined,
     mode: search.mode as "view" | "edit" | undefined,
     type: search.type as string | undefined,
+    requisitionId: (search.requisitionId || search.reqId) as string | undefined,
+    requisitionNumber: search.requisitionNumber as string | undefined,
   }),
   head: () => ({
     meta: [
@@ -94,6 +102,22 @@ function InterCompanyTransferFormPage() {
   }, [rawWarehouses]);
   const catalogItems = getStoredData<ItemProductMaster[]>("proc_items_v2", DEFAULT_ITEMS);
 
+  // Identify if a Transfer Requisition was passed via search query
+  const passedReqId = searchParams.requisitionId;
+  const passedReqNumber = searchParams.requisitionNumber;
+
+  const initialPassedReq = useMemo(() => {
+    if (!passedReqId && !passedReqNumber) return null;
+    const allReqs = getStoredTransferRequisitions();
+    return (
+      allReqs.find(
+        (r) =>
+          (passedReqId && (r.id === passedReqId || r.requisitionNumber === passedReqId)) ||
+          (passedReqNumber && (r.requisitionNumber === passedReqNumber || r.id === passedReqNumber))
+      ) || null
+    );
+  }, [passedReqId, passedReqNumber]);
+
   // Load existing transfer if in edit/view mode or restore active draft
   const draftKey = editingTransferId ? `cripton_transfer_draft_${editingTransferId}` : "cripton_transfer_active_draft";
   const existingTransfer = useMemo(() => {
@@ -101,6 +125,9 @@ function InterCompanyTransferFormPage() {
       const all = getStoredInterCompanyTransfers();
       const found = all.find((t) => t.id === editingTransferId || t.transferId === editingTransferId);
       if (found) return found;
+    }
+    if (passedReqId || passedReqNumber) {
+      return null;
     }
     if (typeof window !== "undefined") {
       try {
@@ -111,7 +138,7 @@ function InterCompanyTransferFormPage() {
       }
     }
     return null;
-  }, [editingTransferId, draftKey]);
+  }, [editingTransferId, draftKey, passedReqId, passedReqNumber]);
 
   // Header State
   const [transferId] = useState<string>(() => {
@@ -140,7 +167,9 @@ function InterCompanyTransferFormPage() {
 
   // Transfer Type (Multi-Company vs Intra-Company)
   const [transferType, setTransferType] = useState<TransferType>(() => {
+    if (initialPassedReq) return "Inter-Company";
     if (searchParams.type === "intra") return "Intra-Company";
+    if (searchParams.type === "multi" || searchParams.type === "Inter-Company") return "Inter-Company";
     return existingTransfer?.transferType || "Inter-Company";
   });
 
@@ -148,6 +177,7 @@ function InterCompanyTransferFormPage() {
 
   // Source & Destination State
   const [fromCompany, setFromCompany] = useState<string>(() => {
+    if (initialPassedReq) return initialPassedReq.requestedFromCompany;
     if (searchParams.type === "intra" || existingTransfer?.transferType === "Intra-Company") {
       return loggedInCompany;
     }
@@ -155,10 +185,12 @@ function InterCompanyTransferFormPage() {
   });
 
   const [fromStore, setFromStore] = useState<string>(() => {
+    if (initialPassedReq) return initialPassedReq.requestedFromStore;
     return existingTransfer?.fromStore || "PKCL Central Raw Material Warehouse";
   });
 
   const [toCompany, setToCompany] = useState<string>(() => {
+    if (initialPassedReq) return initialPassedReq.requisitioningCompany;
     if (searchParams.type === "intra" || existingTransfer?.transferType === "Intra-Company") {
       return loggedInCompany;
     }
@@ -166,6 +198,7 @@ function InterCompanyTransferFormPage() {
   });
 
   const [toStore, setToStore] = useState<string>(() => {
+    if (initialPassedReq) return initialPassedReq.requisitioningStore;
     if (existingTransfer?.toStore) return existingTransfer.toStore;
     if (searchParams.type === "intra" || existingTransfer?.transferType === "Intra-Company") {
       return "Dyeing & Finishing Auxiliary Chemical Store";
@@ -209,10 +242,12 @@ function InterCompanyTransferFormPage() {
 
   // Tagged Approved Transfer Requisition State
   const [taggedReqNumber, setTaggedReqNumber] = useState<string>(() => {
+    if (initialPassedReq) return initialPassedReq.requisitionNumber;
     return existingTransfer?.transferRequisitionNumber || "";
   });
 
   const [taggedReqId, setTaggedReqId] = useState<string>(() => {
+    if (initialPassedReq) return initialPassedReq.id;
     return existingTransfer?.transferRequisitionId || "";
   });
 
@@ -301,6 +336,38 @@ function InterCompanyTransferFormPage() {
 
   // Transfer Items State
   const [items, setItems] = useState<InterCompanyTransferItem[]>(() => {
+    if (initialPassedReq && initialPassedReq.items && initialPassedReq.items.length > 0) {
+      return initialPassedReq.items.map((it, idx) => {
+        const cat = catalogItems.find((c) => c.itemCode === it.itemCode);
+        const availStock = cat?.maximumStock || it.availableStock || 1000;
+        const qty = it.requiredQty;
+        const rate = it.estimatedUnitPrice || 100;
+        return {
+          id: `ict-row-${Date.now()}-${idx}`,
+          sl: idx + 1,
+          itemCode: it.itemCode,
+          itemName: it.itemName,
+          specification: it.specification || "-",
+          brand: it.brand || "Standard",
+          origin: it.origin || "Bangladesh",
+          uom: it.uom,
+          availableStock: availStock,
+          trRequisitionQty: qty,
+          transferQty: qty,
+          unitPrice: rate,
+          totalValue: qty * rate,
+          batchAllocations: [
+            {
+              batchNumber: `BATCH-${it.itemCode.slice(-4)}-01`,
+              quantity: qty,
+              toWarehouse: initialPassedReq.requisitioningStore,
+              toStore: initialPassedReq.requisitioningStore,
+            },
+          ],
+          remarks: it.remarks || `Against TR #${initialPassedReq.requisitionNumber}`,
+        };
+      });
+    }
     if (existingTransfer?.items && existingTransfer.items.length > 0) return existingTransfer.items;
     return [
       {
@@ -339,7 +406,6 @@ function InterCompanyTransferFormPage() {
   }, [items, activeTrackingItemId]);
 
   const openTrackingModal = (item: InterCompanyTransferItem) => {
-    if (isViewMode) return;
     const mode = getItemTrackingMode(item.itemCode, catalogItems);
     setActiveTrackingItemId(item.id);
     if (mode === "Batch") {
@@ -548,9 +614,6 @@ function InterCompanyTransferFormPage() {
   // Validations
   const validationErrors = useMemo(() => {
     const errs: string[] = [];
-    if (transferType === "Inter-Company" && !taggedReqNumber) {
-      errs.push("Tagging an approved Transfer Requisition is required.");
-    }
     if (transferType === "Intra-Company" && fromStore && toStore && fromStore === toStore) {
       errs.push("Source Store and Destination Store must be different for intra-company transfer.");
     }
@@ -623,7 +686,7 @@ function InterCompanyTransferFormPage() {
         : `Transfer ${transferId} submitted successfully for warehouse dispatch!`
     );
 
-    navigate({ to: "/inv-intercompany-transfer-list" });
+    navigate({ to: "/inv-transfer-issue-list" });
   };
 
   // Section 4: Auto-persist active draft so refreshing browser preserves in-progress input
@@ -685,6 +748,7 @@ function InterCompanyTransferFormPage() {
       metaFields: [
         { label: "Transfer ID", value: transferId },
         { label: "Transfer Date", value: transferDate },
+        { label: "Transfer Type", value: transferType === "Inter-Company" ? "Multi-Company Transfer" : "Intra-Company Transfer", highlight: true },
         { label: "From Company", value: fromCompany },
         { label: "From Store", value: fromStore },
         { label: "To Company", value: toCompany },
@@ -692,20 +756,32 @@ function InterCompanyTransferFormPage() {
         { label: "Transfer Reason", value: transferReason },
         { label: "Requested By", value: requestedBy },
       ],
-      tableHeaders: ["SL", "ITEM CODE", "ITEM DESCRIPTION", "UOM", "TRANSFER QTY", "UNIT PRICE (৳)", "TOTAL (৳)"],
+      tableHeaders: [
+        "SL",
+        "ITEM DESCRIPTION & SPECIFICATION",
+        "Brand / Origin",
+        "UOM",
+        ...(transferType === "Inter-Company" ? ["TR Req. QTY"] : []),
+        "TRANSFER QTY",
+      ],
       tableRows: items.map((it, idx) => [
         String(idx + 1),
-        it.itemCode,
-        it.itemName,
+        <div>
+          <div className="font-bold text-slate-900">{it.itemName}</div>
+          <div className="text-[10px] text-slate-500 font-medium">
+            {it.specification ? `${it.specification} • ${it.itemCode}` : it.itemCode}
+          </div>
+        </div>,
+        `${it.brand || "Standard"} / ${it.origin || "Local"}`,
         it.uom,
-        String(it.transferQty),
-        String(it.unitPrice),
-        String(it.totalValue.toLocaleString()),
+        ...(transferType === "Inter-Company"
+          ? [it.trRequisitionQty != null ? String(it.trRequisitionQty.toLocaleString()) : "-"]
+          : []),
+        String(it.transferQty.toLocaleString()),
       ]),
       summaryCards: [
         { label: "Total Items", value: String(items.length) },
-        { label: "Total Transfer Qty", value: `${totalTransferQty} units` },
-        { label: "Total Transfer Value", value: `৳ ${totalTransferValue.toLocaleString()}` },
+        { label: "Total Transfer Qty", value: `${totalTransferQty.toLocaleString()} units`, isBold: true, isHighlight: true },
       ],
       notes: [
         "Inter-company transfer will deduct stock upon dispatch confirmation.",
@@ -724,11 +800,11 @@ function InterCompanyTransferFormPage() {
     toStore,
     transferId,
     transferDate,
+    transferType,
     transferReason,
     requestedBy,
     items,
     totalTransferQty,
-    totalTransferValue,
     isViewMode,
     existingTransfer,
   ]);
@@ -739,14 +815,14 @@ function InterCompanyTransferFormPage() {
       <main className="flex-1 min-w-0 flex flex-col relative pb-20">
         <InventoryTopbar />
 
-        <div className="p-4 sm:p-6 lg:p-7 space-y-6 w-full max-w-[1600px] mx-auto">
+        <div className="p-4 sm:p-6 lg:p-7 space-y-6 w-full max-w-[1550px] mx-auto">
           {/* Header */}
           <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm">
             <div className="flex items-center gap-3">
               <Link
-                to="/inv-intercompany-transfer-list"
+                to="/inv-transfer-issue-list"
                 className="p-2 rounded-xl text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors"
-                title="Back to Transfers List"
+                title="Back to Transfer Issue Register"
               >
                 <ArrowLeft className="size-5" />
               </Link>
@@ -1133,7 +1209,7 @@ function InterCompanyTransferFormPage() {
                   Transfer Items & Batch / Location Matrix
                 </h3>
               </div>
-              {!isViewMode && (
+              {!isViewMode && transferType === "Intra-Company" && (
                 <button
                   type="button"
                   onClick={handleAddItem}
@@ -1275,7 +1351,6 @@ function InterCompanyTransferFormPage() {
                                 batchAllocations={row.batchAllocations}
                                 locationAllocations={row.locationAllocations}
                                 onOpenModal={() => openTrackingModal(row)}
-                                disabled={isViewMode}
                               />
                             </td>
 

@@ -200,6 +200,7 @@ function TransferRequisitionApprovalPage() {
       documentNumber: reportTarget.requisitionNumber,
       documentNo: reportTarget.requisitionNumber,
       documentDate: reportTarget.requisitionDate,
+      hideDocHeaderInfo: true,
       department: "Central Inventory & Materials Supply",
       status: reportTarget.status,
       metadata: [
@@ -213,24 +214,23 @@ function TransferRequisitionApprovalPage() {
         { label: "Requested By", value: reportTarget.requestedBy },
         { label: "Status", value: reportTarget.status },
       ],
-      tableHeaders: ["SL", "Item Description", "Specification", "UOM", "Requested Qty", "Est. Unit Price (৳)", "Est. Total Value (৳)", "Remarks"],
+      tableHeaders: ["SL", "Item Name and Specification", "Brand / Origin", "UOM", "Requested Qty", "Remarks"],
       tableRows: reportTarget.items.map((it, idx) => [
         idx + 1,
         <div key={idx}>
           <div className="font-bold text-slate-900">{it.itemName}</div>
-          <div className="text-[10px] text-slate-500 font-mono">{it.itemCode}</div>
+          <div className="text-[10px] text-slate-500">
+            {it.specification ? `${it.specification} • ${it.itemCode}` : it.itemCode}
+          </div>
         </div>,
-        it.specification || "-",
+        `${it.brand || "Standard"} / ${it.origin || "Local"}`,
         it.uom,
         it.requiredQty.toLocaleString(),
-        `৳ ${it.estimatedUnitPrice.toLocaleString()}`,
-        `৳ ${it.totalEstimatedValue.toLocaleString()}`,
         it.remarks || "-",
       ]),
       summaryCards: [
         { label: "Total Items", value: String(reportTarget.items.length) },
-        { label: "Total Requested Qty", value: `${reportTarget.totalRequiredQty.toLocaleString()} units` },
-        { label: "Total Est. Value", value: `৳ ${reportTarget.totalEstimatedValue.toLocaleString()}`, isBold: true, isHighlight: true },
+        { label: "Total Requested Qty", value: `${reportTarget.totalRequiredQty.toLocaleString()} units`, isBold: true, isHighlight: true },
       ],
       signatures: [
         { role: "Requisitioner", name: reportTarget.requestedBy, designation: "Store Officer" },
@@ -247,7 +247,8 @@ function TransferRequisitionApprovalPage() {
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         <InventoryTopbar />
 
-        <main className="flex-1 overflow-y-auto p-4 md:p-6 lg:p-8 space-y-6">
+        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-7 space-y-6">
+          <div className="w-full max-w-[1550px] mx-auto space-y-6">
           {/* Top Bar */}
           <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 pb-4 border-b border-slate-200">
             <div>
@@ -548,6 +549,7 @@ function TransferRequisitionApprovalPage() {
                 </tbody>
               </table>
             </div>
+          </div>
           </div>
         </main>
       </div>

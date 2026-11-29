@@ -19,6 +19,7 @@ import {
   Truck,
   RotateCcw,
   Sparkles,
+  Pencil,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -187,6 +188,7 @@ export function DirectMRRListPage() {
         <InventoryTopbar />
 
         <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-7 space-y-6">
+          <div className="w-full max-w-[1550px] mx-auto space-y-6">
           {/* Header */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border/60 pb-4">
             <div>
@@ -412,6 +414,21 @@ export function DirectMRRListPage() {
                             onClick={() =>
                               navigate({
                                 to: "/inv-receive-direct",
+                                search: { mode: "edit", id: r.id } as any,
+                              })
+                            }
+                            className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-amber-500/20 bg-amber-500/5 hover:bg-amber-500/15 text-amber-600 dark:text-amber-400 font-bold text-xs cursor-pointer transition-colors"
+                            title="Edit Direct MRR in Edit Mode"
+                          >
+                            <Pencil className="size-3.5" />
+                            <span>Edit</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() =>
+                              navigate({
+                                to: "/inv-receive-direct",
                                 search: { mode: "view", id: r.id } as any,
                               })
                             }
@@ -439,6 +456,7 @@ export function DirectMRRListPage() {
                 </tbody>
               </table>
             </div>
+          </div>
           </div>
         </main>
       </div>
