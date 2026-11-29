@@ -497,14 +497,41 @@ function HRAssessmentPage() {
                     <label className={labelCls}>
                       HR Final Designation <span className="text-red-500">*</span>
                     </label>
-                    <input
-                      type="text"
+                    <select
                       value={hrDesignation}
                       disabled={isViewOnly}
                       onChange={(e) => setHrDesignation(e.target.value)}
                       className={inputCls}
-                      placeholder="e.g. Operator"
-                    />
+                    >
+                      <option value="">Select Designation</option>
+                      {hrDesignation &&
+                        ![
+                          "Operator",
+                          "Jr. Operator",
+                          "Sr. Operator",
+                          "Helper",
+                          "Cutter",
+                          "QC Inspector",
+                          "Spreader",
+                          "Folder",
+                          "Iron Man",
+                          "Poly Man",
+                          "Numbering Man",
+                        ].includes(hrDesignation) && (
+                          <option value={hrDesignation}>{hrDesignation}</option>
+                        )}
+                      <option value="Operator">Operator</option>
+                      <option value="Jr. Operator">Jr. Operator</option>
+                      <option value="Sr. Operator">Sr. Operator</option>
+                      <option value="Helper">Helper</option>
+                      <option value="Cutter">Cutter</option>
+                      <option value="QC Inspector">QC Inspector</option>
+                      <option value="Spreader">Spreader</option>
+                      <option value="Folder">Folder</option>
+                      <option value="Iron Man">Iron Man</option>
+                      <option value="Poly Man">Poly Man</option>
+                      <option value="Numbering Man">Numbering Man</option>
+                    </select>
                   </div>
                   <div className="space-y-1.5">
                     <label className={labelCls}>

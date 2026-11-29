@@ -83,14 +83,13 @@ const MONTHS = [
 ];
 
 const LEGEND_ITEMS: Array<{ code: DayCellType; label: string; badgeCls: string }> = [
-  { code: "H", label: "H (Weekend)", badgeCls: "bg-slate-100 text-slate-700 border border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700" },
+  { code: "H", label: "H (Holiday)", badgeCls: "bg-slate-100 text-slate-700 border border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700" },
   { code: "GH", label: "GH (Gov. Holiday)", badgeCls: "bg-sky-50 text-sky-700 border border-sky-200 dark:bg-sky-950/50 dark:text-sky-300 dark:border-sky-800" },
   { code: "F", label: "F (Festival)", badgeCls: "bg-violet-50 text-violet-700 border border-violet-200 dark:bg-violet-950/50 dark:text-violet-300 dark:border-violet-800" },
-  { code: "HOLIDAY", label: "HOL (Holiday)", badgeCls: "bg-blue-50 text-blue-700 border border-blue-200 dark:bg-blue-950/50 dark:text-blue-300 dark:border-blue-800" },
   { code: "CL", label: "CL (Casual Leave)", badgeCls: "bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800" },
   { code: "SL", label: "SL (Sick Leave)", badgeCls: "bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800" },
   { code: "EL", label: "EL (Earn Leave)", badgeCls: "bg-teal-50 text-teal-700 border border-teal-200 dark:bg-teal-950/50 dark:text-teal-300 dark:border-teal-800" },
-  { code: "PL", label: "PL / LEAVE", badgeCls: "bg-green-50 text-green-700 border border-green-200 dark:bg-green-950/50 dark:text-green-300 dark:border-green-800" },
+  { code: "PL", label: "PL (Pending Leave)", badgeCls: "bg-green-50 text-green-700 border border-green-200 dark:bg-green-950/50 dark:text-green-300 dark:border-green-800" },
   { code: "A", label: "A (Absent)", badgeCls: "bg-rose-50 text-rose-700 border border-rose-200 dark:bg-rose-950/50 dark:text-rose-300 dark:border-rose-800" },
   { code: "LATE", label: "L (Late In)", badgeCls: "bg-orange-50 text-orange-700 border border-orange-200 dark:bg-orange-950/50 dark:text-orange-300 dark:border-orange-800" },
 ];
@@ -128,14 +127,14 @@ function buildMonthMatrix(monthValue: string, daysCount: number): EmployeeDetail
       if (isWeekend) {
         days[d] = {
           day: d,
-          type: empIdx >= 3 && empIdx <= 6 && d === 10 ? "LEAVE" : "H",
-          label: empIdx >= 3 && empIdx <= 6 && d === 10 ? "LV" : "H",
+          type: empIdx >= 3 && empIdx <= 6 && d === 10 ? "PL" : "H",
+          label: empIdx >= 3 && empIdx <= 6 && d === 10 ? "PL" : "H",
         };
         continue;
       }
 
       if (d === 20) {
-        days[d] = { day: d, type: "HOLIDAY", label: "HOL" };
+        days[d] = { day: d, type: "H", label: "H" };
         continue;
       }
 
@@ -463,16 +462,15 @@ function MonthlyDetailedAttendanceReportPage() {
   </table>
   <div class="legend">
     <strong>Legend:</strong>
-    <span class="pill" style="background:#f1f5f9;color:#475569;">H = Weekend</span>
-    <span class="pill" style="background:#e0f2fe;color:#0369a1;">GH = Gov. Holiday</span>
-    <span class="pill" style="background:#f3e8ff;color:#6d28d9;">F = Festival</span>
-    <span class="pill" style="background:#dbeafe;color:#1d4ed8;">HOL = Holiday</span>
-    <span class="pill" style="background:#d1fae5;color:#047857;">CL = Casual Leave</span>
-    <span class="pill" style="background:#fef3c7;color:#b45309;">SL = Sick Leave</span>
-    <span class="pill" style="background:#ccfbf1;color:#0f766e;">EL = Earn Leave</span>
-    <span class="pill" style="background:#dcfce7;color:#15803d;">PL/LV = Leave</span>
-    <span class="pill" style="background:#ffe4e6;color:#be123c;">A = Absent</span>
-    <span class="pill" style="background:#fff7ed;color:#c2410c;">Orange = Late In</span>
+    <span class="pill" style="background:#f1f5f9;color:#475569;">H (Holiday)</span>
+    <span class="pill" style="background:#e0f2fe;color:#0369a1;">GH (Gov. Holiday)</span>
+    <span class="pill" style="background:#f3e8ff;color:#6d28d9;">F (Festival)</span>
+    <span class="pill" style="background:#d1fae5;color:#047857;">CL (Casual Leave)</span>
+    <span class="pill" style="background:#fef3c7;color:#b45309;">SL (Sick Leave)</span>
+    <span class="pill" style="background:#ccfbf1;color:#0f766e;">EL (Earn Leave)</span>
+    <span class="pill" style="background:#dcfce7;color:#15803d;">PL (Pending Leave)</span>
+    <span class="pill" style="background:#ffe4e6;color:#be123c;">A (Absent)</span>
+    <span class="pill" style="background:#fff7ed;color:#c2410c;">L (Late In)</span>
   </div>
   <div class="signatures">
     <div class="sig-box">Prepared By</div>
