@@ -72,7 +72,7 @@ function HRAssessmentListPage() {
       <main className="flex-1 min-w-0 flex flex-col relative">
         <Topbar />
 
-        <div className="p-4 md:p-6 lg:p-8 space-y-6 max-w-7xl mx-auto w-full">
+        <div className="p-4 md:p-6 space-y-5 w-full">
           <div className="bg-card rounded-lg border border-border/85 p-5 shadow-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             <div>
               <div className="flex items-center gap-1.5 text-[10px] font-black text-muted-foreground/60 uppercase tracking-wider mb-1.5">

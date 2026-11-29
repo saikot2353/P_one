@@ -366,11 +366,10 @@ export function LunchRequisitionListPage() {
                     key={page}
                     type="button"
                     onClick={() => setCurrentPage(page)}
-                    className={`size-7 rounded-lg font-bold text-xs flex items-center justify-center cursor-pointer ${
-                      page === safePage
-                        ? "bg-muted text-foreground border border-border"
-                        : "hover:bg-muted/60 text-muted-foreground"
-                    }`}
+                    className={`size-7 rounded-lg font-bold text-xs flex items-center justify-center cursor-pointer ${page === safePage
+                      ? "bg-muted text-foreground border border-border"
+                      : "hover:bg-muted/60 text-muted-foreground"
+                      }`}
                   >
                     {page}
                   </button>

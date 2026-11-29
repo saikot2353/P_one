@@ -12,6 +12,10 @@ import {
   CheckCircle2,
   ArrowLeft,
   ShieldAlert,
+  UserPlus,
+  Camera,
+  Upload,
+  X,
 } from "lucide-react";
 
 export const Route = createFileRoute("/recruitment-hr-assessment/$id")({
@@ -75,6 +79,24 @@ function HRAssessmentPage() {
   const [hrDesignation, setHrDesignation] = useState("Operator");
   const [hrNote, setHrNote] = useState("");
 
+  // Mandatory Info Approval Modal State
+  const [isApproveModalOpen, setIsApproveModalOpen] = useState(false);
+  const [regName, setRegName] = useState("");
+  const [regAssessmentDate, setRegAssessmentDate] = useState("2026-11-29");
+  const [regDob, setRegDob] = useState("");
+  const [regReligion, setRegReligion] = useState("Islam");
+  const [regMaritalStatus, setRegMaritalStatus] = useState("Single");
+  const [regContactNo, setRegContactNo] = useState("");
+  const [regEmpType, setRegEmpType] = useState("Worker");
+  const [regDepartment, setRegDepartment] = useState("RMG Operation");
+  const [regSection, setRegSection] = useState("Sewing");
+  const [regDesignation, setRegDesignation] = useState("Operator");
+  const [regUnit, setRegUnit] = useState("Unit-6");
+  const [regLine, setRegLine] = useState("");
+  const [regPhoto, setRegPhoto] = useState<string>("");
+  const [regSignature, setRegSignature] = useState<string>("");
+  const [modalError, setModalError] = useState("");
+
   useEffect(() => {
     if (typeof window !== "undefined") {
       const savedCand = localStorage.getItem("recruitment_candidates");
@@ -113,6 +135,18 @@ function HRAssessmentPage() {
           setHrDesignation(fallbackIeData.ieDesignation || "Operator");
           setProposedSalary(fallbackIeData.maxPossibleSalary || "0.00");
 
+          // Pre-fill Mandatory Registration Modal fields from candidate
+          setRegName(found.empNameEng || "");
+          setRegContactNo(found.contact || "");
+          setRegEmpType(found.empType || "Worker");
+          setRegDepartment(found.department || "RMG Operation");
+          setRegSection(found.section || "Sewing");
+          setRegDesignation(found.hrEvaluation?.hrDesignation || fallbackIeData.ieDesignation || found.designation || "Operator");
+          setRegUnit(found.unit || "Unit-6");
+          setRegLine(found.line || "");
+          setRegDob(found.dob || "");
+          if (found.doj) setRegAssessmentDate(found.doj);
+
           if (found.hrEvaluation) {
             setProposedSalary(found.hrEvaluation.proposedSalary);
             setHrDesignation(found.hrEvaluation.hrDesignation);
@@ -123,7 +157,41 @@ function HRAssessmentPage() {
     }
   }, [id]);
 
-  const handleSubmit = () => {
+  const handleOpenApproveModal = () => {
+    setModalError("");
+    setRegDesignation((prev) => hrDesignation || prev);
+    setIsApproveModalOpen(true);
+  };
+
+  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>, setter: (val: string) => void) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") setter(reader.result);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleConfirmApprove = () => {
+    if (
+      !regName.trim() ||
+      !regAssessmentDate ||
+      !regDob ||
+      !regReligion ||
+      !regMaritalStatus ||
+      !regContactNo.trim() ||
+      !regEmpType ||
+      !regDepartment ||
+      !regSection ||
+      !regDesignation ||
+      !regUnit ||
+      !regLine
+    ) {
+      setModalError("Please fill in all required (*) mandatory fields before approving.");
+      return;
+    }
+
     const saved = localStorage.getItem("recruitment_candidates");
     if (saved) {
       let parsed = JSON.parse(saved);
@@ -131,10 +199,24 @@ function HRAssessmentPage() {
         if (c.empIdTemp === id) {
           return {
             ...c,
+            empNameEng: regName.trim(),
+            doj: regAssessmentDate,
+            dob: regDob,
+            religion: regReligion,
+            maritalStatus: regMaritalStatus,
+            contact: regContactNo.trim(),
+            empType: regEmpType,
+            department: regDepartment,
+            section: regSection,
+            designation: regDesignation,
+            unit: regUnit,
+            line: regLine,
+            photoUrl: regPhoto || c.photoUrl,
+            signatureUrl: regSignature || c.signatureUrl,
             assessStatus: "HR Approved",
             hrEvaluation: {
               proposedSalary,
-              hrDesignation,
+              hrDesignation: regDesignation,
               hrNote,
             },
           };
@@ -142,8 +224,9 @@ function HRAssessmentPage() {
         return c;
       });
       localStorage.setItem("recruitment_candidates", JSON.stringify(parsed));
+      setIsApproveModalOpen(false);
       alert(
-        "Submitted! Personnel Form will generate where user can update name, address, others info (except Salary). Salary break-down will be automatic.",
+        "HR Approved! Personnel Form generated with mandatory candidate details.",
       );
       router.navigate({ to: "/recruitment-assessment-list" });
     }
@@ -193,7 +276,7 @@ function HRAssessmentPage() {
       <Sidebar />
       <main className="flex-1 min-w-0 flex flex-col">
         <Topbar />
-        <div className="p-4 md:p-6 lg:p-8 space-y-5 max-w-[1400px] mx-auto w-full">
+        <div className="p-4 md:p-6 space-y-5 w-full">
           {/* ── Page Header ── */}
           <div className="bg-card rounded-lg border border-border/80 p-5 shadow-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             <div>
@@ -221,13 +304,12 @@ function HRAssessmentPage() {
             <div className="flex items-center gap-2">
               <span
                 className={`text-[11px] font-bold border rounded-lg px-3 py-1.5 
-                ${
-                  candidate.assessStatus === "HR Approved"
+                ${candidate.assessStatus === "HR Approved"
                     ? "bg-emerald-50 text-emerald-700 border-emerald-200"
                     : candidate.assessStatus === "HR Rejected"
                       ? "bg-rose-50 text-rose-700 border-rose-200"
                       : "bg-purple-50 text-purple-700 border-purple-200"
-                }`}
+                  }`}
               >
                 Status: <strong>{candidate.assessStatus}</strong>
               </span>
@@ -523,8 +605,9 @@ function HRAssessmentPage() {
                   Reject Candidate
                 </button>
                 <button
-                  onClick={handleSubmit}
-                  className="h-10 px-10 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-sm shadow-sm hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 transition-all flex items-center gap-2"
+                  type="button"
+                  onClick={handleOpenApproveModal}
+                  className="h-10 px-10 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-sm shadow-sm hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 transition-all flex items-center gap-2 cursor-pointer"
                 >
                   <CheckCircle2 className="size-4" /> Approve &amp; Generate Form
                 </button>
@@ -576,6 +659,341 @@ function HRAssessmentPage() {
           )}
         </div>
       </main>
+
+      {/* Mandatory Information Approval Modal */}
+      {isApproveModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setIsApproveModalOpen(false)}
+        >
+          <div
+            className="bg-card border border-red-500/30 rounded-2xl shadow-2xl max-w-6xl w-[95vw] max-h-[92vh] flex flex-col overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Modal Header */}
+            <div className="px-6 py-4 border-b border-border/60 flex items-center justify-between gap-3 bg-gradient-to-r from-red-500/[0.04] to-transparent">
+              <div className="flex items-center gap-3">
+                <div className="size-9 rounded-xl bg-red-500/10 text-red-500 flex items-center justify-center border border-red-500/20">
+                  <UserPlus className="size-4" />
+                </div>
+                <div>
+                  <h2 className="text-sm font-black text-foreground uppercase tracking-wide">
+                    Mandatory Information
+                  </h2>
+                  <p className="text-[11px] text-muted-foreground">
+                    All required candidate registration fields &amp; picture info gathered together before HR Approval
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsApproveModalOpen(false)}
+                className="size-8 rounded-lg hover:bg-muted text-muted-foreground flex items-center justify-center cursor-pointer"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+
+            {/* Modal Body */}
+            <div className="flex-1 overflow-y-auto p-6 space-y-6">
+              {modalError && (
+                <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 text-xs font-bold text-rose-600 dark:text-rose-400">
+                  {modalError}
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-x-6 gap-y-4">
+                <div className="space-y-1.5">
+                  <label className={labelCls}>
+                    Employee Name (Eng) <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={regName}
+                    onChange={(e) => setRegName(e.target.value)}
+                    placeholder="Enter full name"
+                    className={inputCls}
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className={labelCls}>
+                    Assessment Date <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="date"
+                    value={regAssessmentDate}
+                    onChange={(e) => setRegAssessmentDate(e.target.value)}
+                    className={inputCls}
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className={labelCls}>
+                    Date of Birth (DOB) <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="date"
+                    value={regDob}
+                    onChange={(e) => setRegDob(e.target.value)}
+                    className={inputCls}
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className={labelCls}>
+                    Religion <span className="text-red-500">*</span>
+                  </label>
+                  <select
+                    value={regReligion}
+                    onChange={(e) => setRegReligion(e.target.value)}
+                    className={inputCls}
+                  >
+                    <option value="">Select RELIGION</option>
+                    <option value="Islam">Islam</option>
+                    <option value="Hinduism">Hinduism</option>
+                    <option value="Christianity">Christianity</option>
+                    <option value="Buddhism">Buddhism</option>
+                    <option value="Others">Others</option>
+                  </select>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className={labelCls}>
+                    Marital Status <span className="text-red-500">*</span>
+                  </label>
+                  <select
+                    value={regMaritalStatus}
+                    onChange={(e) => setRegMaritalStatus(e.target.value)}
+                    className={inputCls}
+                  >
+                    <option value="Single">Single</option>
+                    <option value="Married">Married</option>
+                    <option value="Divorced">Divorced</option>
+                    <option value="Widowed">Widowed</option>
+                  </select>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className={labelCls}>
+                    Personal Contact No <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={regContactNo}
+                    onChange={(e) => setRegContactNo(e.target.value)}
+                    placeholder="e.g. 01XXXXXXXXX"
+                    className={inputCls}
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className={labelCls}>
+                    Employee Type <span className="text-red-500">*</span>
+                  </label>
+                  <select
+                    value={regEmpType}
+                    onChange={(e) => setRegEmpType(e.target.value)}
+                    className={inputCls}
+                  >
+                    <option value="">Select EMPLOYEE TYPE</option>
+                    <option value="Worker">Worker</option>
+                    <option value="Staff">Staff</option>
+                    <option value="Management">Management</option>
+                  </select>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className={labelCls}>
+                    Department <span className="text-red-500">*</span>
+                  </label>
+                  <select
+                    value={regDepartment}
+                    onChange={(e) => setRegDepartment(e.target.value)}
+                    className={inputCls}
+                  >
+                    <option value="">Select DEPARTMENT</option>
+                    <option value="RMG Operation">RMG Operation</option>
+                    <option value="Quality Control">Quality Control</option>
+                    <option value="Sewing Floor">Sewing Floor</option>
+                    <option value="Cutting Unit">Cutting Unit</option>
+                    <option value="Finishing">Finishing</option>
+                    <option value="HR & Admin">HR &amp; Admin</option>
+                  </select>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className={labelCls}>
+                    Section <span className="text-red-500">*</span>
+                  </label>
+                  <select
+                    value={regSection}
+                    onChange={(e) => setRegSection(e.target.value)}
+                    className={inputCls}
+                  >
+                    <option value="">Select SECTION</option>
+                    <option value="Sewing">Sewing</option>
+                    <option value="Cutting">Cutting</option>
+                    <option value="Finishing">Finishing</option>
+                    <option value="Inspection">Inspection</option>
+                    <option value="Packing">Packing</option>
+                  </select>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className={labelCls}>
+                    Designation Title <span className="text-red-500">*</span>
+                  </label>
+                  <select
+                    value={regDesignation}
+                    onChange={(e) => setRegDesignation(e.target.value)}
+                    className={inputCls}
+                  >
+                    <option value="">Select DESIGNATION TITLE</option>
+                    <option value="Operator">Operator</option>
+                    <option value="Jr. Operator">Jr. Operator</option>
+                    <option value="Sr. Operator">Sr. Operator</option>
+                    <option value="QC Inspector">QC Inspector</option>
+                    <option value="Spreader">Spreader</option>
+                    <option value="Cutter">Cutter</option>
+                    <option value="Poly Man">Poly Man</option>
+                    <option value="Helper">Helper</option>
+                  </select>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className={labelCls}>
+                    Unit <span className="text-red-500">*</span>
+                  </label>
+                  <select
+                    value={regUnit}
+                    onChange={(e) => setRegUnit(e.target.value)}
+                    className={inputCls}
+                  >
+                    <option value="">Select UNIT</option>
+                    <option value="Unit-1">Unit-1</option>
+                    <option value="Unit-2">Unit-2</option>
+                    <option value="Unit-6">Unit-6</option>
+                    <option value="Unit-8">Unit-8</option>
+                  </select>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className={labelCls}>
+                    Line <span className="text-red-500">*</span>
+                  </label>
+                  <select
+                    value={regLine}
+                    onChange={(e) => setRegLine(e.target.value)}
+                    className={inputCls}
+                  >
+                    <option value="">Select LINE</option>
+                    <option value="QC1">QC1</option>
+                    <option value="13">13</option>
+                    <option value="15">15</option>
+                    <option value="81">81</option>
+                    <option value="F-3">F-3</option>
+                    <option value="Line-01">Line-01</option>
+                    <option value="Line-02">Line-02</option>
+                  </select>
+                </div>
+              </div>
+
+              {/* Employee Picture & Signature */}
+              <div className="pt-4 border-t border-border/50 space-y-3">
+                <div className="flex items-center gap-2">
+                  <span className="size-7 rounded-lg bg-blue-500/10 text-blue-600 flex items-center justify-center">
+                    <Camera className="size-3.5" />
+                  </span>
+                  <span className="text-xs font-black text-foreground uppercase tracking-wide">
+                    Employee Picture &amp; Signature
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {/* Employee Photo */}
+                  <div className="p-5 rounded-xl border border-border/70 bg-muted/10 flex flex-col items-center justify-center text-center gap-2.5">
+                    {regPhoto ? (
+                      <img
+                        src={regPhoto}
+                        alt="Employee Photo"
+                        className="size-20 rounded-full object-cover border-2 border-primary/30"
+                      />
+                    ) : (
+                      <div className="size-12 rounded-full bg-blue-500/10 text-blue-600 flex items-center justify-center border border-blue-500/20">
+                        <User className="size-5" />
+                      </div>
+                    )}
+                    <div>
+                      <p className="text-xs font-black text-foreground uppercase">Employee Photo</p>
+                      <p className="text-[11px] text-muted-foreground mt-0.5">
+                        Upload a passport-sized color photo of the candidate (minimum 200x200px format).
+                      </p>
+                    </div>
+                    <label className="h-8 px-3.5 rounded-lg border border-border bg-background hover:bg-muted text-xs font-bold text-primary flex items-center gap-1.5 cursor-pointer">
+                      <Upload className="size-3.5" /> Select Image
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => handleFileSelect(e, setRegPhoto)}
+                      />
+                    </label>
+                  </div>
+
+                  {/* Employee Signature */}
+                  <div className="p-5 rounded-xl border border-border/70 bg-muted/10 flex flex-col items-center justify-center text-center gap-2.5">
+                    {regSignature ? (
+                      <img
+                        src={regSignature}
+                        alt="Employee Signature"
+                        className="h-16 max-w-[200px] object-contain border border-border rounded-lg bg-white p-1"
+                      />
+                    ) : (
+                      <div className="size-12 rounded-full bg-blue-500/10 text-blue-600 flex items-center justify-center border border-blue-500/20">
+                        <ClipboardCheck className="size-5" />
+                      </div>
+                    )}
+                    <div>
+                      <p className="text-xs font-black text-foreground uppercase">Employee Signature</p>
+                      <p className="text-[11px] text-muted-foreground mt-0.5">
+                        Upload a clear digital signature image. Ensure background is white or transparent.
+                      </p>
+                    </div>
+                    <label className="h-8 px-3.5 rounded-lg border border-border bg-background hover:bg-muted text-xs font-bold text-primary flex items-center gap-1.5 cursor-pointer">
+                      <Upload className="size-3.5" /> Select Image
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => handleFileSelect(e, setRegSignature)}
+                      />
+                    </label>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Modal Footer */}
+            <div className="px-6 py-4 border-t border-border/60 flex items-center justify-end gap-3 bg-muted/10">
+              <button
+                type="button"
+                onClick={() => setIsApproveModalOpen(false)}
+                className="h-9 px-5 rounded-xl border border-border bg-background hover:bg-muted text-xs font-bold cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmApprove}
+                className="h-9 px-6 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black flex items-center gap-1.5 shadow-sm cursor-pointer"
+              >
+                <CheckCircle2 className="size-4" /> Confirm &amp; Approve
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
