@@ -11,6 +11,7 @@ import {
   SlidersHorizontal,
   RefreshCw,
   CheckCircle2,
+  RotateCcw,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -605,6 +606,66 @@ function SecurityRosterPage() {
     toast.success(`Applied weekly alternating 12h Day/Night rotation for ${targetList.length} personnel!`);
   };
 
+  // Action: Clear overrides, reset schedule matrix for target personnel/dates, and clear row selections
+  const handleClearOverrides = () => {
+    const targetList =
+      selectedRowIds.size > 0
+        ? filteredPersonnel.filter((emp) => selectedRowIds.has(emp.id))
+        : filteredPersonnel;
+
+    const monthIndex = monthsList.indexOf(selectedMonth);
+    const yearNum = parseInt(selectedYear, 10) || 2026;
+
+    // Find all day indices matching the date range (or all days if not set)
+    const start = overrideStartDate ? new Date(overrideStartDate) : null;
+    const end = overrideEndDate ? new Date(overrideEndDate) : null;
+
+    const dayIndices: number[] = [];
+    for (let d = 1; d <= daysInMonth; d++) {
+      const current = new Date(yearNum, monthIndex, d);
+      current.setHours(0, 0, 0, 0);
+
+      if (start && end) {
+        const s = new Date(start);
+        s.setHours(0, 0, 0, 0);
+        const e = new Date(end);
+        e.setHours(0, 0, 0, 0);
+        if (current >= s && current <= e) {
+          dayIndices.push(d - 1);
+        }
+      } else {
+        dayIndices.push(d - 1);
+      }
+    }
+
+    const targetIndices =
+      dayIndices.length > 0 ? dayIndices : Array.from({ length: daysInMonth }, (_, i) => i);
+
+    setRosterMatrix((prev) => {
+      const next = { ...prev };
+      targetList.forEach((emp) => {
+        const empSchedule = [...(next[emp.id] || Array(31).fill("W"))];
+        targetIndices.forEach((idx) => {
+          empSchedule[idx] = "W";
+        });
+        next[emp.id] = empSchedule;
+      });
+      return next;
+    });
+
+    setSelectedRowIds(new Set());
+    setOverrideShiftType("D");
+    setWeekendDay("Friday");
+    const mStr = String(monthIndex + 1).padStart(2, "0");
+    const dStr = String(daysInMonth).padStart(2, "0");
+    setOverrideStartDate(`${yearNum}-${mStr}-01`);
+    setOverrideEndDate(`${yearNum}-${mStr}-${dStr}`);
+
+    toast.success(
+      `Cleared roster shifts to Regular Duty (W) for ${targetList.length} personnel across ${targetIndices.length} days.`
+    );
+  };
+
   // Bottom action: UPDATE ROSTER
   const handleUpdateRoster = () => {
     const targetCount = selectedRowIds.size > 0 ? selectedRowIds.size : filteredPersonnel.length;
@@ -715,123 +776,129 @@ function SecurityRosterPage() {
           </div>
 
           {/* Configuration Grid Panel (Two main cards side by side: Left 8 cols, Right 4 cols) */}
-          <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-stretch">
             {/* Left Card: General Criteria Selection */}
-            <div className="xl:col-span-8 bg-card rounded-xl border border-border/80 p-5 shadow-xs space-y-6">
-              <div className="flex items-center justify-between border-b border-border/40 pb-3">
-                <span className="text-[10px] font-extrabold uppercase tracking-widest text-primary flex items-center gap-1.5">
-                  <SlidersHorizontal className="size-3.5" />
-                  <span>Roster Generation Boundaries</span>
-                </span>
-                <span className="text-[9px] font-bold text-muted-foreground/50">
-                  Left Controls
-                </span>
-              </div>
-
-              {/* Roster Criteria Grid */}
-              <div className="space-y-4">
-                {/* Employee ID textarea */}
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <label className="text-[10px] font-bold text-muted-foreground uppercase">
-                      Employee ID (Multiple)
-                    </label>
-                    <span className="text-[9.5px] text-primary/70 font-medium">comma separated</span>
-                  </div>
-                  <textarea
-                    value={empIdsInput}
-                    onChange={(e) => setEmpIdsInput(e.target.value)}
-                    placeholder="use comma as separator"
-                    rows={2}
-                    className="w-full h-16 p-2.5 rounded-lg bg-muted border border-border/40 text-xs font-semibold outline-none focus:border-primary placeholder:text-muted-foreground/50 resize-none font-mono"
-                  />
+            <div className="xl:col-span-8 bg-card rounded-xl border border-border/80 p-5 shadow-xs flex flex-col justify-between h-full">
+              <div>
+                <div className="flex items-center justify-between border-b border-border/40 pb-3">
+                  <span className="text-[10px] font-extrabold uppercase tracking-widest text-primary flex items-center gap-1.5">
+                    <SlidersHorizontal className="size-3.5" />
+                    <span>Roster Generation Boundaries</span>
+                  </span>
+                  <span className="text-[9px] font-bold text-muted-foreground/50">
+                    Left Controls
+                  </span>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
-                  {/* Year Dropdown */}
+                {/* Roster Criteria Grid */}
+                <div className="space-y-4 pt-4">
+                  {/* Employee ID textarea */}
                   <div className="space-y-1.5">
-                    <label className="text-[10px] font-bold text-muted-foreground uppercase">
-                      Year
-                    </label>
-                    <div className="relative">
-                      <select
-                        value={selectedYear}
-                        onChange={(e) => setSelectedYear(e.target.value)}
-                        className="w-full h-9 px-3 rounded-lg bg-muted border border-border/40 text-xs font-semibold outline-none focus:border-primary appearance-none pr-8 cursor-pointer text-primary"
-                      >
-                        <option value="2026">2026</option>
-                        <option value="2025">2025</option>
-                        <option value="2024">2024</option>
-                      </select>
-                      <ChevronDown className="size-3 text-muted-foreground absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <div className="flex items-center justify-between">
+                      <label className="text-[10px] font-bold text-muted-foreground uppercase">
+                        Employee ID (Multiple)
+                      </label>
+                      <span className="text-[9.5px] text-primary/70 font-medium">comma separated</span>
+                    </div>
+                    <textarea
+                      value={empIdsInput}
+                      onChange={(e) => setEmpIdsInput(e.target.value)}
+                      placeholder="use comma as separator"
+                      rows={2}
+                      className="w-full h-16 p-2.5 rounded-lg bg-muted border border-border/40 text-xs font-semibold outline-none focus:border-primary placeholder:text-muted-foreground/50 resize-none font-mono"
+                    />
+                  </div>
+
+                  {/* Line 1: Year and Month */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    {/* Year Dropdown */}
+                    <div className="space-y-1.5">
+                      <label className="text-[10px] font-bold text-muted-foreground uppercase">
+                        Year
+                      </label>
+                      <div className="relative">
+                        <select
+                          value={selectedYear}
+                          onChange={(e) => setSelectedYear(e.target.value)}
+                          className="w-full h-9 px-3 rounded-lg bg-muted border border-border/40 text-xs font-semibold outline-none focus:border-primary appearance-none pr-8 cursor-pointer text-primary"
+                        >
+                          <option value="2026">2026</option>
+                          <option value="2025">2025</option>
+                          <option value="2024">2024</option>
+                        </select>
+                        <ChevronDown className="size-3 text-muted-foreground absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      </div>
+                    </div>
+
+                    {/* Month Dropdown */}
+                    <div className="space-y-1.5">
+                      <label className="text-[10px] font-bold text-muted-foreground uppercase">
+                        Month
+                      </label>
+                      <div className="relative">
+                        <select
+                          value={selectedMonth}
+                          onChange={(e) => setSelectedMonth(e.target.value)}
+                          className="w-full h-9 px-3 rounded-lg bg-muted border border-border/40 text-xs font-semibold outline-none focus:border-primary appearance-none pr-8 cursor-pointer"
+                        >
+                          {monthsList.map((m) => (
+                            <option key={m} value={m}>
+                              {m}
+                            </option>
+                          ))}
+                        </select>
+                        <ChevronDown className="size-3 text-muted-foreground absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      </div>
                     </div>
                   </div>
 
-                  {/* Month Dropdown */}
-                  <div className="space-y-1.5">
-                    <label className="text-[10px] font-bold text-muted-foreground uppercase">
-                      Month
-                    </label>
-                    <div className="relative">
-                      <select
-                        value={selectedMonth}
-                        onChange={(e) => setSelectedMonth(e.target.value)}
-                        className="w-full h-9 px-3 rounded-lg bg-muted border border-border/40 text-xs font-semibold outline-none focus:border-primary appearance-none pr-8 cursor-pointer"
-                      >
-                        {monthsList.map((m) => (
-                          <option key={m} value={m}>
-                            {m}
-                          </option>
-                        ))}
-                      </select>
-                      <ChevronDown className="size-3 text-muted-foreground absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  {/* Line 2: Department and Section */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    {/* Department (UNLOCKED with Security as default) */}
+                    <div className="space-y-1.5">
+                      <label className="text-[10px] font-bold text-muted-foreground uppercase">
+                        Department
+                      </label>
+                      <div className="relative">
+                        <select
+                          value={selectedDept}
+                          onChange={(e) => {
+                            setSelectedDept(e.target.value);
+                            setSubDept("ALL");
+                          }}
+                          className="w-full h-9 px-3 rounded-lg bg-muted border border-border/40 text-xs font-semibold outline-none focus:border-primary appearance-none pr-8 cursor-pointer text-primary"
+                        >
+                          {Object.keys(DEPARTMENTS_WITH_SECTIONS).map((dept) => (
+                            <option key={dept} value={dept}>
+                              {dept}
+                            </option>
+                          ))}
+                          <option value="ALL">ALL Departments</option>
+                        </select>
+                        <ChevronDown className="size-3 text-muted-foreground absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      </div>
                     </div>
-                  </div>
 
-                  {/* Department (UNLOCKED with Security as default) */}
-                  <div className="space-y-1.5">
-                    <label className="text-[10px] font-bold text-muted-foreground uppercase">
-                      Department
-                    </label>
-                    <div className="relative">
-                      <select
-                        value={selectedDept}
-                        onChange={(e) => {
-                          setSelectedDept(e.target.value);
-                          setSubDept("ALL");
-                        }}
-                        className="w-full h-9 px-3 rounded-lg bg-muted border border-border/40 text-xs font-semibold outline-none focus:border-primary appearance-none pr-8 cursor-pointer text-primary"
-                      >
-                        {Object.keys(DEPARTMENTS_WITH_SECTIONS).map((dept) => (
-                          <option key={dept} value={dept}>
-                            {dept}
-                          </option>
-                        ))}
-                        <option value="ALL">ALL Departments</option>
-                      </select>
-                      <ChevronDown className="size-3 text-muted-foreground absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    </div>
-                  </div>
-
-                  {/* Sub Department / Section */}
-                  <div className="space-y-1.5">
-                    <label className="text-[10px] font-bold text-muted-foreground uppercase">
-                      Sub Department / Section
-                    </label>
-                    <div className="relative">
-                      <select
-                        value={subDept}
-                        onChange={(e) => setSubDept(e.target.value)}
-                        className="w-full h-9 px-3 rounded-lg bg-muted border border-border/40 text-xs font-semibold outline-none focus:border-primary appearance-none pr-8 cursor-pointer"
-                      >
-                        <option value="ALL">ALL Sections</option>
-                        {availableSections.map((sec) => (
-                          <option key={sec} value={sec}>
-                            {sec}
-                          </option>
-                        ))}
-                      </select>
-                      <ChevronDown className="size-3 text-muted-foreground absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    {/* Section */}
+                    <div className="space-y-1.5">
+                      <label className="text-[10px] font-bold text-muted-foreground uppercase">
+                        Section
+                      </label>
+                      <div className="relative">
+                        <select
+                          value={subDept}
+                          onChange={(e) => setSubDept(e.target.value)}
+                          className="w-full h-9 px-3 rounded-lg bg-muted border border-border/40 text-xs font-semibold outline-none focus:border-primary appearance-none pr-8 cursor-pointer"
+                        >
+                          <option value="ALL">ALL Sections</option>
+                          {availableSections.map((sec) => (
+                            <option key={sec} value={sec}>
+                              {sec}
+                            </option>
+                          ))}
+                        </select>
+                        <ChevronDown className="size-3 text-muted-foreground absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -839,161 +906,87 @@ function SecurityRosterPage() {
             </div>
 
             {/* Right Card: Day & Weekend Override Selector */}
-            <div className="xl:col-span-4 bg-card rounded-xl border border-border/80 p-5 shadow-xs space-y-4">
-              <div className="flex items-center justify-between border-b border-border/40 pb-3">
-                <span className="text-[10px] font-extrabold uppercase tracking-widest text-primary">
-                  Day &amp; Shift Overrides
-                </span>
-                <span className="text-[9px] font-bold text-muted-foreground/50">
-                  Right Controls
-                </span>
-              </div>
-
-              {/* Start Date & End Date */}
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <label className="text-[10px] font-bold text-muted-foreground uppercase block">
-                    Start Date
-                  </label>
-                  <input
-                    type="date"
-                    value={overrideStartDate}
-                    onChange={(e) => setOverrideStartDate(e.target.value)}
-                    className="w-full h-9 px-2.5 rounded-lg bg-muted border border-border/40 text-xs font-semibold outline-none focus:border-primary cursor-pointer"
-                  />
+            <div className="xl:col-span-4 bg-card rounded-xl border border-border/80 p-5 shadow-xs flex flex-col justify-between h-full space-y-4">
+              <div>
+                <div className="flex items-center justify-between border-b border-border/40 pb-3">
+                  <span className="text-[10px] font-extrabold uppercase tracking-widest text-primary">
+                    Day &amp; Shift Overrides
+                  </span>
+                  <span className="text-[9px] font-bold text-muted-foreground/50">
+                    Right Controls
+                  </span>
                 </div>
 
-                <div className="space-y-1.5">
-                  <label className="text-[10px] font-bold text-muted-foreground uppercase block">
-                    End Date
-                  </label>
-                  <input
-                    type="date"
-                    value={overrideEndDate}
-                    min={overrideStartDate}
-                    onChange={(e) => setOverrideEndDate(e.target.value)}
-                    className="w-full h-9 px-2.5 rounded-lg bg-muted border border-border/40 text-xs font-semibold outline-none focus:border-primary cursor-pointer"
-                  />
-                </div>
-              </div>
+                <div className="space-y-3 pt-4">
+                  {/* Start Date & End Date */}
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-1.5">
+                      <label className="text-[10px] font-bold text-muted-foreground uppercase block">
+                        Start Date
+                      </label>
+                      <input
+                        type="date"
+                        value={overrideStartDate}
+                        onChange={(e) => setOverrideStartDate(e.target.value)}
+                        className="w-full h-9 px-2.5 rounded-lg bg-muted border border-border/40 text-xs font-semibold outline-none focus:border-primary cursor-pointer"
+                      />
+                    </div>
 
-              {/* Select Shift Type */}
-              <div className="space-y-1.5">
-                <label className="text-[10px] font-bold text-muted-foreground uppercase block">
-                  Select Shift Type
-                </label>
-                <div className="relative">
-                  <select
-                    value={overrideShiftType}
-                    onChange={(e) => setOverrideShiftType(e.target.value)}
-                    className="w-full h-9 px-3 rounded-lg bg-muted border border-border/40 text-xs font-semibold outline-none focus:border-primary appearance-none pr-8 cursor-pointer text-primary"
-                  >
-                    {SHIFT_TYPE_OPTIONS.map((s) => (
-                      <option key={s.value} value={s.value}>
-                        {s.label}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown className="size-3 text-muted-foreground absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                </div>
-              </div>
-
-              {/* Apply Shift to Date Range Button */}
-              <div className="space-y-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => handleApplyShiftToDateRange()}
-                  className="w-full h-9 bg-primary text-primary-foreground hover:opacity-90 font-bold text-xs rounded-lg transition flex items-center justify-center gap-2 cursor-pointer shadow-2xs"
-                >
-                  <CheckCircle2 className="size-3.5" />
-                  <span>Apply Shift to Date Range</span>
-                </button>
-
-                {/* Quick Override Badges */}
-                <div className="grid grid-cols-4 gap-1.5 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => handleApplyShiftToDateRange("D")}
-                    className="h-7.5 bg-blue-600 hover:bg-blue-500 text-white font-extrabold text-[10px] rounded-md transition uppercase tracking-wider cursor-pointer"
-                    title="Apply 12-Hour Day Guard (D) to Range"
-                  >
-                    D (Day)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleApplyShiftToDateRange("N")}
-                    className="h-7.5 bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold text-[10px] rounded-md transition uppercase tracking-wider cursor-pointer"
-                    title="Apply 12-Hour Night Guard (N) to Range"
-                  >
-                    N (Night)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleApplyShiftToDateRange("H")}
-                    className="h-7.5 bg-[#c2db42] hover:bg-[#b5cc38] text-slate-900 font-extrabold text-[10px] rounded-md transition uppercase tracking-wider cursor-pointer"
-                    title="Apply Holiday (H) to Range"
-                  >
-                    H
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleApplyShiftToDateRange("W")}
-                    className="h-7.5 bg-[#f57c00] hover:bg-[#e65100] text-white font-extrabold text-[10px] rounded-md transition uppercase tracking-wider cursor-pointer"
-                    title="Reset to Regular Work (W)"
-                  >
-                    CLEAN
-                  </button>
-                </div>
-              </div>
-
-              {/* Select A Weekend */}
-              <div className="space-y-2 pt-3 border-t border-border/40">
-                <label className="text-[10px] font-bold text-muted-foreground uppercase block">
-                  Select A Weekend Day
-                </label>
-                <div className="flex items-center gap-2">
-                  <div className="relative flex-1">
-                    <select
-                      value={weekendDay}
-                      onChange={(e) => setWeekendDay(e.target.value)}
-                      className="w-full h-9 px-3 rounded-lg bg-muted border border-border/40 text-xs font-semibold outline-none focus:border-primary appearance-none pr-8 cursor-pointer"
-                    >
-                      {[
-                        "Friday",
-                        "Saturday",
-                        "Sunday",
-                        "Monday",
-                        "Tuesday",
-                        "Wednesday",
-                        "Thursday",
-                      ].map((day) => (
-                        <option key={day} value={day}>
-                          {day}
-                        </option>
-                      ))}
-                    </select>
-                    <ChevronDown className="size-3 text-muted-foreground absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <div className="space-y-1.5">
+                      <label className="text-[10px] font-bold text-muted-foreground uppercase block">
+                        End Date
+                      </label>
+                      <input
+                        type="date"
+                        value={overrideEndDate}
+                        min={overrideStartDate}
+                        onChange={(e) => setOverrideEndDate(e.target.value)}
+                        className="w-full h-9 px-2.5 rounded-lg bg-muted border border-border/40 text-xs font-semibold outline-none focus:border-primary cursor-pointer"
+                      />
+                    </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={handleApplyWeekendHoliday}
-                    className="px-3 h-9 bg-muted hover:bg-border/60 text-foreground font-bold text-xs rounded-lg transition border border-border/60 cursor-pointer"
-                  >
-                    Apply Weekend
-                  </button>
-                </div>
-              </div>
 
-              {/* Auto 12h Day / Night Rotation helper */}
-              <div className="pt-2 border-t border-border/40">
-                <button
-                  type="button"
-                  onClick={handleAutoSecurityRotation}
-                  className="w-full h-9 px-3 rounded-lg bg-muted/60 hover:bg-muted border border-border/60 text-xs font-bold text-primary flex items-center justify-center gap-2 transition cursor-pointer"
-                >
-                  <RefreshCw className="size-3 text-primary" />
-                  <span>Auto 12h Day / Night Rotation</span>
-                </button>
+                  {/* Select Shift Type */}
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-bold text-muted-foreground uppercase block">
+                      Select Shift Type
+                    </label>
+                    <div className="relative">
+                      <select
+                        value={overrideShiftType}
+                        onChange={(e) => setOverrideShiftType(e.target.value)}
+                        className="w-full h-9 px-3 rounded-lg bg-muted border border-border/40 text-xs font-semibold outline-none focus:border-primary appearance-none pr-8 cursor-pointer text-primary"
+                      >
+                        {SHIFT_TYPE_OPTIONS.map((s) => (
+                          <option key={s.value} value={s.value}>
+                            {s.label}
+                          </option>
+                        ))}
+                      </select>
+                      <ChevronDown className="size-3 text-muted-foreground absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    </div>
+                  </div>
+
+                  {/* Apply Shift to Date Range and Clear Buttons (Reduced Gap) */}
+                  <div className="pt-2 space-y-2">
+                    <button
+                      type="button"
+                      onClick={() => handleApplyShiftToDateRange()}
+                      className="w-full h-9 bg-primary text-primary-foreground hover:opacity-90 font-bold text-xs rounded-lg transition flex items-center justify-center gap-2 cursor-pointer shadow-2xs"
+                    >
+                      <CheckCircle2 className="size-3.5" />
+                      <span>Apply Shift to Date Range</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleClearOverrides}
+                      className="w-full h-9 px-3 rounded-lg bg-muted hover:bg-muted/80 border border-border/60 text-xs font-bold text-muted-foreground hover:text-foreground flex items-center justify-center gap-2 transition cursor-pointer"
+                    >
+                      <RotateCcw className="size-3.5" />
+                      <span>Clear</span>
+                    </button>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
@@ -1012,29 +1005,6 @@ function SecurityRosterPage() {
                       ({selectedRowIds.size} Selected)
                     </span>
                   )}
-                </span>
-              </div>
-
-              {/* Badge Legend */}
-              <div className="flex items-center gap-1.5 flex-wrap text-[10px]">
-                <span className="text-muted-foreground font-bold mr-1">Legend:</span>
-                <span className="px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-700 dark:text-blue-300 font-bold">
-                  D: Day (12h)
-                </span>
-                <span className="px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 font-bold">
-                  N: Night (12h)
-                </span>
-                <span className="px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-700 dark:text-cyan-300 font-bold">
-                  M: Morning
-                </span>
-                <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-700 dark:text-amber-300 font-bold">
-                  E: Evening
-                </span>
-                <span className="px-1.5 py-0.5 rounded bg-rose-500/25 text-rose-700 dark:text-rose-300 font-bold">
-                  H: Holiday
-                </span>
-                <span className="px-1.5 py-0.5 rounded bg-[#c2db42]/40 text-slate-900 dark:text-slate-100 font-bold">
-                  GH: Govt Holiday
                 </span>
               </div>
             </div>
