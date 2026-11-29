@@ -398,7 +398,7 @@ function MonthlyDetailedAttendanceReportPage() {
     .day-cell { text-align: center; line-height: 1.05; }
     .late-cell { background: #fff7ed; }
     .in-t { font-family: monospace; font-size: 6px; font-weight: 700; color: #0f172a; }
-    .out-t { font-family: monospace; font-size: 5.5px; color: #64748b; }
+    .out-t { font-family: monospace; font-size: 6px; color: #64748b; }
     .pill {
       display: inline-block;
       padding: 1.5px 3px;
@@ -488,6 +488,21 @@ function MonthlyDetailedAttendanceReportPage() {
     }, 300);
   };
 
+  const getCellBgClass = (cell?: DayCell) => {
+    if (!cell || cell.type === "EMPTY") return "";
+    const isDimmed = highlightedCode !== null && cell.type !== highlightedCode;
+    if (isDimmed) return "opacity-20";
+    if (cell.type === "LATE") return "bg-orange-50/90 dark:bg-orange-950/35";
+    if (cell.type === "A") return "bg-rose-50/90 dark:bg-rose-950/35";
+    if (cell.type === "H" || cell.type === "WEEKEND") return "bg-slate-50/80 dark:bg-slate-900/40";
+    if (cell.type === "GH") return "bg-sky-50/80 dark:bg-sky-950/30";
+    if (cell.type === "F") return "bg-violet-50/80 dark:bg-violet-950/30";
+    if (cell.type === "HOLIDAY") return "bg-blue-50/80 dark:bg-blue-950/30";
+    if (cell.type === "SL") return "bg-amber-50/80 dark:bg-amber-950/30";
+    if (["CL", "EL", "PL", "LEAVE"].includes(cell.type)) return "bg-emerald-50/70 dark:bg-emerald-950/30";
+    return "";
+  };
+
   const renderCell = (cell?: DayCell) => {
     if (!cell || cell.type === "EMPTY") return null;
     const isDimmed = highlightedCode !== null && cell.type !== highlightedCode;
@@ -496,37 +511,36 @@ function MonthlyDetailedAttendanceReportPage() {
     if (cell.type === "PRESENT" || cell.type === "LATE") {
       return (
         <div
-          className={`px-1 py-0.5 rounded-lg text-[9.5px] leading-tight font-mono text-center transition-all ${dimCls} ${
-            cell.type === "LATE"
-              ? "bg-orange-50/90 text-orange-700 dark:bg-orange-950/40 dark:text-orange-300 border border-orange-200/80 dark:border-orange-800/50 font-semibold"
-              : "text-foreground/90 hover:bg-muted/40"
-          }`}
+          className={`text-[9px] leading-tight font-mono text-center transition-opacity ${dimCls} ${cell.type === "LATE"
+            ? "text-orange-700 dark:text-orange-300 font-bold"
+            : "text-foreground/90"
+            }`}
           title={cell.type === "LATE" ? `Late Entry (${cell.inTime} - ${cell.outTime})` : `In: ${cell.inTime}, Out: ${cell.outTime}`}
         >
-          <div>{cell.inTime}</div>
-          <div className="text-[8.5px] text-muted-foreground">{cell.outTime}</div>
+          <div className="font-bold">{cell.inTime}</div>
+          <div className="text-[9px] text-muted-foreground">{cell.outTime}</div>
         </div>
       );
     }
 
-    const badgeMap: Record<string, string> = {
-      WEEKEND: "bg-slate-100 text-slate-600 border border-slate-200/80 dark:bg-slate-800/70 dark:text-slate-300 dark:border-slate-700",
-      H: "bg-slate-100 text-slate-600 border border-slate-200/80 dark:bg-slate-800/70 dark:text-slate-300 dark:border-slate-700",
-      GH: "bg-sky-50 text-sky-700 border border-sky-200/80 dark:bg-sky-950/50 dark:text-sky-300 dark:border-sky-800/60",
-      F: "bg-violet-50 text-violet-700 border border-violet-200/80 dark:bg-violet-950/50 dark:text-violet-300 dark:border-violet-800/60",
-      HOLIDAY: "bg-blue-50 text-blue-700 border border-blue-200/80 dark:bg-blue-950/50 dark:text-blue-300 dark:border-blue-800/60",
-      CL: "bg-emerald-50 text-emerald-700 border border-emerald-200/80 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800/60",
-      SL: "bg-amber-50 text-amber-700 border border-amber-200/80 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800/60",
-      EL: "bg-teal-50 text-teal-700 border border-teal-200/80 dark:bg-teal-950/50 dark:text-teal-300 dark:border-teal-800/60",
-      PL: "bg-green-50 text-green-700 border border-green-200/80 dark:bg-green-950/50 dark:text-green-300 dark:border-green-800/60",
-      LEAVE: "bg-green-50 text-green-700 border border-green-200/80 dark:bg-green-950/50 dark:text-green-300 dark:border-green-800/60",
-      A: "bg-rose-50 text-rose-700 border border-rose-200/80 dark:bg-rose-950/50 dark:text-rose-300 dark:border-rose-800/60",
+    const textMap: Record<string, string> = {
+      WEEKEND: "text-slate-600 dark:text-slate-300",
+      H: "text-slate-600 dark:text-slate-300",
+      GH: "text-sky-700 dark:text-sky-300",
+      F: "text-violet-700 dark:text-violet-300",
+      HOLIDAY: "text-blue-700 dark:text-blue-300",
+      CL: "text-emerald-700 dark:text-emerald-300",
+      SL: "text-amber-700 dark:text-amber-300",
+      EL: "text-teal-700 dark:text-teal-300",
+      PL: "text-green-700 dark:text-green-300",
+      LEAVE: "text-green-700 dark:text-green-300",
+      A: "text-rose-700 dark:text-rose-300",
     };
 
-    const cls = badgeMap[cell.type] || "bg-muted text-foreground";
+    const txtCls = textMap[cell.type] || "text-foreground";
     return (
       <span
-        className={`inline-flex items-center justify-center min-w-[28px] h-6 px-1.5 rounded-lg text-[9.5px] font-bold tracking-tight whitespace-nowrap transition-opacity ${cls} ${dimCls}`}
+        className={`inline-block text-[9.5px] font-bold tracking-tight whitespace-nowrap transition-opacity ${txtCls} ${dimCls}`}
       >
         {cell.label || cell.type}
       </span>
@@ -661,29 +675,29 @@ function MonthlyDetailedAttendanceReportPage() {
           {/* Interactive 30/31-Day Matrix Table */}
           <div className="rounded-2xl bg-card border border-border/70 shadow-2xs overflow-hidden">
             <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-xs">
+              <table className="w-full min-w-[1060px] table-fixed border-collapse text-xs">
                 <thead>
-                  <tr className="border-b border-border/70 bg-muted/40 text-[10.5px] font-bold text-foreground">
-                    <th className="py-3 px-3 text-left sticky left-0 z-20 bg-card border-r border-border/50 min-w-[85px]">
-                      Employee ID
+                  <tr className="bg-slate-50 dark:bg-slate-900/70 text-[10px] font-bold text-foreground">
+                    <th className="border border-slate-200 dark:border-slate-800 py-2 px-2 text-left w-[4.8%]">
+                      ID
                     </th>
-                    <th className="py-3 px-3 text-left sticky left-[85px] z-20 bg-card border-r border-border/60 min-w-[145px]">
+                    <th className="border border-slate-200 dark:border-slate-800 py-2 px-2 text-left w-[9.5%]">
                       Employee Name
                     </th>
                     {dayNumbers.map((d) => (
-                      <th key={d} className="py-3 px-1.5 text-center min-w-[46px] font-mono">
+                      <th key={d} className="border border-slate-200 dark:border-slate-800 py-2 px-0.5 text-center font-mono">
                         {String(d).padStart(2, "0")}
                       </th>
                     ))}
-                    <th className="py-3 px-3 text-center sticky right-0 z-20 bg-sky-50 dark:bg-sky-950/60 border-l border-sky-200 dark:border-sky-800 min-w-[110px]">
-                      Total Attendance
+                    <th className="border border-slate-200 dark:border-slate-800 py-2 px-1.5 text-center bg-sky-50 dark:bg-sky-950/60 text-sky-800 dark:text-sky-200 w-[6.2%]">
+                      Total
                     </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-border/50">
+                <tbody>
                   {filteredRows.length === 0 ? (
                     <tr>
-                      <td colSpan={dayNumbers.length + 3} className="py-12 text-center text-muted-foreground">
+                      <td colSpan={dayNumbers.length + 3} className="py-12 text-center text-muted-foreground border border-slate-200 dark:border-slate-800">
                         No employees match the selected filters.
                       </td>
                     </tr>
@@ -695,20 +709,23 @@ function MonthlyDetailedAttendanceReportPage() {
                         className="hover:bg-muted/30 transition-colors cursor-pointer group"
                         title="Click row to view full monthly attendance details"
                       >
-                        <td className="py-2 px-3 font-mono font-bold text-primary sticky left-0 z-10 bg-card group-hover:bg-muted/30 border-r border-border/50 whitespace-nowrap">
+                        <td className="border border-slate-200 dark:border-slate-800 py-1.5 px-2 font-mono font-bold text-[10px] text-primary truncate">
                           {row.empId}
                         </td>
-                        <td className="py-2 px-3 font-semibold text-foreground sticky left-[85px] z-10 bg-card group-hover:bg-muted/30 border-r border-border/60 whitespace-nowrap">
-                          <div>{row.name}</div>
-                          <div className="text-[9.5px] text-muted-foreground font-normal">{row.designation}</div>
+                        <td className="border border-slate-200 dark:border-slate-800 py-1.5 px-2 font-semibold text-foreground truncate">
+                          <div className="text-[10.5px] font-bold truncate">{row.name}</div>
+                          <div className="text-[8.5px] text-muted-foreground font-normal truncate">{row.designation}</div>
                         </td>
                         {dayNumbers.map((d) => (
-                          <td key={d} className="py-1.5 px-1 text-center align-middle">
+                          <td
+                            key={d}
+                            className={`border border-slate-200 dark:border-slate-800 py-1 px-0.5 text-center align-middle ${getCellBgClass(row.days[d])}`}
+                          >
                             {renderCell(row.days[d])}
                           </td>
                         ))}
-                        <td className="py-2 px-3 text-center font-extrabold text-foreground sticky right-0 z-10 bg-sky-50/90 dark:bg-sky-950/50 border-l border-sky-200 dark:border-sky-800 whitespace-nowrap">
-                          {row.totalAttendance} Days
+                        <td className="border border-slate-200 dark:border-slate-800 py-1.5 px-1.5 text-center font-extrabold text-[10.5px] bg-sky-50/90 dark:bg-sky-950/50 text-sky-800 dark:text-sky-200 whitespace-nowrap">
+                          {row.totalAttendance} d
                         </td>
                       </tr>
                     ))
@@ -727,9 +744,8 @@ function MonthlyDetailedAttendanceReportPage() {
                     key={item.code}
                     type="button"
                     onClick={() => setHighlightedCode(active ? null : item.code)}
-                    className={`px-2 py-1 rounded-lg font-bold transition-all cursor-pointer ${item.badgeCls} ${
-                      active ? "ring-2 ring-offset-1 ring-primary scale-105" : "opacity-90 hover:opacity-100"
-                    }`}
+                    className={`px-2 py-1 rounded-lg font-bold transition-all cursor-pointer ${item.badgeCls} ${active ? "ring-2 ring-offset-1 ring-primary scale-105" : "opacity-90 hover:opacity-100"
+                      }`}
                   >
                     {item.label}
                   </button>
@@ -944,12 +960,11 @@ function MonthlyDetailedAttendanceReportPage() {
                             return (
                               <td
                                 key={d}
-                                className={`border border-slate-300 p-0.5 text-center font-mono leading-tight ${
-                                  cell.type === "LATE" ? "bg-orange-50 text-orange-800" : ""
-                                }`}
+                                className={`border border-slate-300 p-0.5 text-center font-mono leading-tight ${cell.type === "LATE" ? "bg-orange-50 text-orange-800" : ""
+                                  }`}
                               >
                                 <div className="text-[7px] font-bold">{cell.inTime}</div>
-                                <div className="text-[6px] text-slate-500">{cell.outTime}</div>
+                                <div className="text-[7px] text-slate-500">{cell.outTime}</div>
                               </td>
                             );
                           }
