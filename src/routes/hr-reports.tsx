@@ -91,6 +91,12 @@ function HRReportsPage() {
           to: "/hr-report-monthly-attendance",
         },
         {
+          title: "Monthly Detailed Attendance Report",
+          icon: CalendarDays,
+          desc: "Day-by-day 30/31-day attendance matrix with In/Out punch times, leave & holiday codes.",
+          to: "/hr-report-monthly-detailed-attendance",
+        },
+        {
           title: "Absenteeism Summary",
           icon: UserX,
           desc: "Overview of unexcused absences and attendance compliance.",

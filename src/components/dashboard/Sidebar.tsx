@@ -569,6 +569,7 @@ export const nav: NavItem[] = [
       { label: "Leave", to: "/hr-report-leave-details" },
       { label: "Daily Attendance Report", to: "/hr-report-daily-attendance" },
       { label: "Monthly Attendance Report", to: "/hr-report-monthly-attendance" },
+      { label: "Monthly Detailed Attendance Report", to: "/hr-report-monthly-detailed-attendance" },
       { label: "Overtime Summary", to: "/hr-report-overtime-summary" },
       { label: "Absenteeism Summary", to: "/hr-report-absenteeism-summary" },
       { label: "Attendance Details PrevAbsent", to: "/hr-report-attendance-details-prevabsent" },
