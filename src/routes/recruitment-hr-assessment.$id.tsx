@@ -74,6 +74,10 @@ function HRAssessmentPage() {
   const [proposedSalary, setProposedSalary] = useState("0.00");
   const [hrDesignation, setHrDesignation] = useState("Operator");
   const [hrNote, setHrNote] = useState("");
+  const [dob, setDob] = useState("");
+  const [religion, setReligion] = useState("");
+  const [maritalStatus, setMaritalStatus] = useState("");
+  const [formError, setFormError] = useState("");
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -112,6 +116,9 @@ function HRAssessmentPage() {
           setIeData(fallbackIeData);
           setHrDesignation(fallbackIeData.ieDesignation || "Operator");
           setProposedSalary(fallbackIeData.maxPossibleSalary || "0.00");
+          if (found.dob) setDob(found.dob);
+          if (found.religion) setReligion(found.religion);
+          if (found.maritalStatus) setMaritalStatus(found.maritalStatus);
 
           if (found.hrEvaluation) {
             setProposedSalary(found.hrEvaluation.proposedSalary);
@@ -124,6 +131,11 @@ function HRAssessmentPage() {
   }, [id]);
 
   const handleSubmit = () => {
+    if (!proposedSalary.trim() || !hrDesignation.trim() || !dob || !religion || !maritalStatus) {
+      setFormError("Please fill in all required (*) fields in HR Recommendation (Salary, Designation, DOB, Religion, Marital Status).");
+      return;
+    }
+    setFormError("");
     const saved = localStorage.getItem("recruitment_candidates");
     if (saved) {
       let parsed = JSON.parse(saved);
@@ -131,6 +143,9 @@ function HRAssessmentPage() {
         if (c.empIdTemp === id) {
           return {
             ...c,
+            dob,
+            religion,
+            maritalStatus,
             assessStatus: "HR Approved",
             hrEvaluation: {
               proposedSalary,
@@ -193,7 +208,7 @@ function HRAssessmentPage() {
       <Sidebar />
       <main className="flex-1 min-w-0 flex flex-col">
         <Topbar />
-        <div className="p-4 md:p-6 lg:p-8 space-y-5 max-w-[1400px] mx-auto w-full">
+        <div className="p-4 md:p-6 space-y-5 w-full">
           {/* ── Page Header ── */}
           <div className="bg-card rounded-lg border border-border/80 p-5 shadow-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             <div>
@@ -221,13 +236,12 @@ function HRAssessmentPage() {
             <div className="flex items-center gap-2">
               <span
                 className={`text-[11px] font-bold border rounded-lg px-3 py-1.5 
-                ${
-                  candidate.assessStatus === "HR Approved"
+                ${candidate.assessStatus === "HR Approved"
                     ? "bg-emerald-50 text-emerald-700 border-emerald-200"
                     : candidate.assessStatus === "HR Rejected"
                       ? "bg-rose-50 text-rose-700 border-rose-200"
                       : "bg-purple-50 text-purple-700 border-purple-200"
-                }`}
+                  }`}
               >
                 Status: <strong>{candidate.assessStatus}</strong>
               </span>
@@ -460,31 +474,112 @@ function HRAssessmentPage() {
                 </h2>
               </div>
               <div className="p-5 space-y-4">
-                <div className="space-y-1.5">
-                  <label className={labelCls}>
-                    Proposed Gross Salary <span className="text-red-500">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    value={proposedSalary}
-                    disabled={isViewOnly}
-                    onChange={(e) => setProposedSalary(e.target.value)}
-                    className={inputCls}
-                    placeholder="e.g. 14500"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <label className={labelCls}>
-                    HR Final Designation <span className="text-red-500">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    value={hrDesignation}
-                    disabled={isViewOnly}
-                    onChange={(e) => setHrDesignation(e.target.value)}
-                    className={inputCls}
-                    placeholder="e.g. Operator"
-                  />
+                {formError && (
+                  <div className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 text-xs font-bold text-rose-600 dark:text-rose-400">
+                    {formError}
+                  </div>
+                )}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div className="space-y-1.5">
+                    <label className={labelCls}>
+                      Proposed Gross Salary <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      value={proposedSalary}
+                      disabled={isViewOnly}
+                      onChange={(e) => setProposedSalary(e.target.value)}
+                      className={inputCls}
+                      placeholder="e.g. 14500"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className={labelCls}>
+                      HR Final Designation <span className="text-red-500">*</span>
+                    </label>
+                    <select
+                      value={hrDesignation}
+                      disabled={isViewOnly}
+                      onChange={(e) => setHrDesignation(e.target.value)}
+                      className={inputCls}
+                    >
+                      <option value="">Select Designation</option>
+                      {hrDesignation &&
+                        ![
+                          "Operator",
+                          "Jr. Operator",
+                          "Sr. Operator",
+                          "Helper",
+                          "Cutter",
+                          "QC Inspector",
+                          "Spreader",
+                          "Folder",
+                          "Iron Man",
+                          "Poly Man",
+                          "Numbering Man",
+                        ].includes(hrDesignation) && (
+                          <option value={hrDesignation}>{hrDesignation}</option>
+                        )}
+                      <option value="Operator">Operator</option>
+                      <option value="Jr. Operator">Jr. Operator</option>
+                      <option value="Sr. Operator">Sr. Operator</option>
+                      <option value="Helper">Helper</option>
+                      <option value="Cutter">Cutter</option>
+                      <option value="QC Inspector">QC Inspector</option>
+                      <option value="Spreader">Spreader</option>
+                      <option value="Folder">Folder</option>
+                      <option value="Iron Man">Iron Man</option>
+                      <option value="Poly Man">Poly Man</option>
+                      <option value="Numbering Man">Numbering Man</option>
+                    </select>
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className={labelCls}>
+                      Date of Birth (DOB) <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="date"
+                      value={dob}
+                      disabled={isViewOnly}
+                      onChange={(e) => setDob(e.target.value)}
+                      className={inputCls}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className={labelCls}>
+                      Religion <span className="text-red-500">*</span>
+                    </label>
+                    <select
+                      value={religion}
+                      disabled={isViewOnly}
+                      onChange={(e) => setReligion(e.target.value)}
+                      className={inputCls}
+                    >
+                      <option value="">Select Religion</option>
+                      <option value="Islam">Islam</option>
+                      <option value="Hinduism">Hinduism</option>
+                      <option value="Christianity">Christianity</option>
+                      <option value="Buddhism">Buddhism</option>
+                      <option value="Others">Others</option>
+                    </select>
+                  </div>
+                  <div className="space-y-1.5 sm:col-span-2">
+                    <label className={labelCls}>
+                      Marital Status <span className="text-red-500">*</span>
+                    </label>
+                    <select
+                      value={maritalStatus}
+                      disabled={isViewOnly}
+                      onChange={(e) => setMaritalStatus(e.target.value)}
+                      className={inputCls}
+                    >
+                      <option value="">Select Marital Status</option>
+                      <option value="Single">Single</option>
+                      <option value="Married">Married</option>
+                      <option value="Divorced">Divorced</option>
+                      <option value="Widowed">Widowed</option>
+                    </select>
+                  </div>
                 </div>
                 <div className="space-y-1.5">
                   <label className={labelCls}>HR Comments / Notes</label>
@@ -523,8 +618,9 @@ function HRAssessmentPage() {
                   Reject Candidate
                 </button>
                 <button
+                  type="button"
                   onClick={handleSubmit}
-                  className="h-10 px-10 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-sm shadow-sm hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 transition-all flex items-center gap-2"
+                  className="h-10 px-10 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-sm shadow-sm hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 transition-all flex items-center gap-2 cursor-pointer"
                 >
                   <CheckCircle2 className="size-4" /> Approve &amp; Generate Form
                 </button>
