@@ -19,6 +19,10 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import {
+  ReportMultiSelect,
+  ReportActiveFilterBadges,
+} from "@/components/reports/ReportMultiSelect";
+import {
   INITIAL_STOCK_ADJUSTMENT_DATA,
   StockAdjustmentRow,
 } from "@/lib/reports-mock-data";
@@ -46,11 +50,11 @@ export const Route = createFileRoute("/inv-report-stock-adjustment")({
 export function StockAdjustmentRegisterPage() {
   // Filters
   const [filterAdjustmentId, setFilterAdjustmentId] = useState("");
-  const [filterItem, setFilterItem] = useState("All");
-  const [filterStore, setFilterStore] = useState("All");
+  const [filterItem, setFilterItem] = useState<string[]>([]);
+  const [filterStore, setFilterStore] = useState<string[]>([]);
   const [filterBatch, setFilterBatch] = useState("");
   const [filterLocation, setFilterLocation] = useState("");
-  const [filterAdjustmentType, setFilterAdjustmentType] = useState("All");
+  const [filterAdjustmentType, setFilterAdjustmentType] = useState<string[]>([]);
   const [filterReason, setFilterReason] = useState("");
   const [fromDate, setFromDate] = useState("2026-08-01");
   const [toDate, setToDate] = useState("2026-10-31");
@@ -62,13 +66,14 @@ export function StockAdjustmentRegisterPage() {
   const [pdfReportData, setPdfReportData] = useState<StandardReportData | null>(null);
 
   const items = useMemo(
-    () => Array.from(new Set(INITIAL_STOCK_ADJUSTMENT_DATA.map((a) => a.itemName))),
+    () => Array.from(new Set(INITIAL_STOCK_ADJUSTMENT_DATA.map((a) => a.itemName))).sort(),
     []
   );
   const stores = useMemo(
-    () => Array.from(new Set(INITIAL_STOCK_ADJUSTMENT_DATA.map((a) => a.store))),
+    () => Array.from(new Set(INITIAL_STOCK_ADJUSTMENT_DATA.map((a) => a.store))).sort(),
     []
   );
+  const adjustmentTypes = ["Stock Increase", "Stock Decrease"];
 
   const filteredRows = useMemo(() => {
     return INITIAL_STOCK_ADJUSTMENT_DATA.filter((row) => {
@@ -77,9 +82,14 @@ export function StockAdjustmentRegisterPage() {
         !row.adjustmentId.toLowerCase().includes(filterAdjustmentId.toLowerCase().trim())
       )
         return false;
-      if (filterItem !== "All" && row.itemName !== filterItem) return false;
-      if (filterStore !== "All" && row.store !== filterStore) return false;
-      if (filterAdjustmentType !== "All" && row.adjustmentType !== filterAdjustmentType) return false;
+      if (filterItem.length > 0) {
+        const matches = filterItem.some(
+          (it) => row.itemName === it || row.itemCode === it
+        );
+        if (!matches) return false;
+      }
+      if (filterStore.length > 0 && !filterStore.includes(row.store)) return false;
+      if (filterAdjustmentType.length > 0 && !filterAdjustmentType.includes(row.adjustmentType)) return false;
       if (filterBatch.trim() && !row.batch.toLowerCase().includes(filterBatch.toLowerCase().trim()))
         return false;
       if (filterLocation.trim() && !row.location.toLowerCase().includes(filterLocation.toLowerCase().trim()))
@@ -121,9 +131,9 @@ export function StockAdjustmentRegisterPage() {
 
   const handleResetFilters = () => {
     setFilterAdjustmentId("");
-    setFilterItem("All");
-    setFilterStore("All");
-    setFilterAdjustmentType("All");
+    setFilterItem([]);
+    setFilterStore([]);
+    setFilterAdjustmentType([]);
     setFilterBatch("");
     setFilterLocation("");
     setFilterReason("");
@@ -329,46 +339,29 @@ export function StockAdjustmentRegisterPage() {
                 />
               </div>
 
-              <div>
-                <label className="text-[10.5px] font-bold text-muted-foreground uppercase">Item</label>
-                <select
-                  value={filterItem}
-                  onChange={(e) => setFilterItem(e.target.value)}
-                  className="w-full mt-1 h-8 px-2 rounded-lg border border-border/80 bg-background text-xs font-medium focus:border-primary outline-none"
-                >
-                  <option value="All">All Items</option>
-                  {items.map((i) => (
-                    <option key={i} value={i}>{i}</option>
-                  ))}
-                </select>
-              </div>
+              <ReportMultiSelect
+                label="Item"
+                options={items}
+                selectedValues={filterItem}
+                onSelectionChange={setFilterItem}
+                placeholder="All Items"
+              />
 
-              <div>
-                <label className="text-[10.5px] font-bold text-muted-foreground uppercase">Store</label>
-                <select
-                  value={filterStore}
-                  onChange={(e) => setFilterStore(e.target.value)}
-                  className="w-full mt-1 h-8 px-2 rounded-lg border border-border/80 bg-background text-xs font-medium focus:border-primary outline-none"
-                >
-                  <option value="All">All Stores</option>
-                  {stores.map((s) => (
-                    <option key={s} value={s}>{s}</option>
-                  ))}
-                </select>
-              </div>
+              <ReportMultiSelect
+                label="Store"
+                options={stores}
+                selectedValues={filterStore}
+                onSelectionChange={setFilterStore}
+                placeholder="All Stores"
+              />
 
-              <div>
-                <label className="text-[10.5px] font-bold text-muted-foreground uppercase">Type (+ / -)</label>
-                <select
-                  value={filterAdjustmentType}
-                  onChange={(e) => setFilterAdjustmentType(e.target.value)}
-                  className="w-full mt-1 h-8 px-2 rounded-lg border border-border/80 bg-background text-xs font-medium focus:border-primary outline-none"
-                >
-                  <option value="All">All Types</option>
-                  <option value="Stock Increase">Stock Increase (+)</option>
-                  <option value="Stock Decrease">Stock Decrease (-)</option>
-                </select>
-              </div>
+              <ReportMultiSelect
+                label="Type (+ / -)"
+                options={adjustmentTypes}
+                selectedValues={filterAdjustmentType}
+                onSelectionChange={setFilterAdjustmentType}
+                placeholder="All Types"
+              />
 
               <div>
                 <label className="text-[10.5px] font-bold text-muted-foreground uppercase">Batch</label>
@@ -412,6 +405,19 @@ export function StockAdjustmentRegisterPage() {
                 />
               </div>
             </div>
+
+            <ReportActiveFilterBadges
+              groups={[
+                { label: "Item", values: filterItem, onRemove: (v) => setFilterItem((p) => p.filter((x) => x !== v)), color: "emerald" },
+                { label: "Store", values: filterStore, onRemove: (v) => setFilterStore((p) => p.filter((x) => x !== v)), color: "purple" },
+                { label: "Type", values: filterAdjustmentType, onRemove: (v) => setFilterAdjustmentType((p) => p.filter((x) => x !== v)), color: "blue" },
+              ]}
+              onClearAll={() => {
+                setFilterItem([]);
+                setFilterStore([]);
+                setFilterAdjustmentType([]);
+              }}
+            />
           </div>
 
           {/* Table */}

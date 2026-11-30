@@ -1,7 +1,6 @@
 import { useState, useMemo } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { InventorySidebar } from "@/components/dashboard/InventorySidebar";
-import { InventoryTopbar } from "@/components/dashboard/InventoryTopbar";
+import { InventoryReportLayout } from "@/components/inventory/InventoryReportLayout";
 import {
   FileSpreadsheet,
   Printer,
@@ -27,6 +26,10 @@ import {
 import { formatAmount, getActiveCurrencyConfig } from "@/lib/currency-format-utils";
 import { exportToCSV, exportToExcel } from "@/lib/report-export-utils";
 import {
+  ReportMultiSelect,
+  ReportActiveFilterBadges,
+} from "@/components/reports/ReportMultiSelect";
+import {
   StandardPreviewReportModal,
   StandardReportData,
 } from "@/components/reports/StandardPreviewReportModal";
@@ -50,13 +53,13 @@ export function ItemTransactionLedgerPage() {
   const currencyCfg = getActiveCurrencyConfig();
 
   // Filters
-  const [filterItem, setFilterItem] = useState("All");
-  const [filterStore, setFilterStore] = useState("All");
+  const [filterItem, setFilterItem] = useState<string[]>([]);
+  const [filterStore, setFilterStore] = useState<string[]>([]);
   const [filterLocation, setFilterLocation] = useState("");
   const [filterBatch, setFilterBatch] = useState("");
   const [fromDate, setFromDate] = useState("2026-08-01");
   const [toDate, setToDate] = useState("2026-10-31");
-  const [filterTxType, setFilterTxType] = useState<string>("All");
+  const [filterTxType, setFilterTxType] = useState<string[]>([]);
   const [filterRefNo, setFilterRefNo] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
 
@@ -92,12 +95,9 @@ export function ItemTransactionLedgerPage() {
   // Filtered dataset
   const filteredRows = useMemo(() => {
     return INITIAL_LEDGER_DATA.filter((row: TransactionLedgerRow) => {
-      if (filterItem.trim() && filterItem !== "All") {
-        const q = filterItem.toLowerCase().trim();
-        if (!row.itemName.toLowerCase().includes(q) && !row.itemCode.toLowerCase().includes(q)) return false;
-      }
-      if (filterStore !== "All" && row.store !== filterStore) return false;
-      if (filterTxType !== "All" && row.transactionType !== filterTxType) return false;
+      if (filterItem.length > 0 && !filterItem.some((v) => v === row.itemName || v === row.itemCode)) return false;
+      if (filterStore.length > 0 && !filterStore.includes(row.store)) return false;
+      if (filterTxType.length > 0 && !filterTxType.includes(row.transactionType)) return false;
       if (filterRefNo.trim() && !row.referenceNo.toLowerCase().includes(filterRefNo.toLowerCase().trim()))
         return false;
       if (filterBatch.trim() && !row.batch.toLowerCase().includes(filterBatch.toLowerCase().trim()))
@@ -137,9 +137,9 @@ export function ItemTransactionLedgerPage() {
   const totalOut = useMemo(() => filteredRows.reduce((s: number, r: TransactionLedgerRow) => s + r.outQty, 0), [filteredRows]);
 
   const handleResetFilters = () => {
-    setFilterItem("All");
-    setFilterStore("All");
-    setFilterTxType("All");
+    setFilterItem([]);
+    setFilterStore([]);
+    setFilterTxType([]);
     setFilterRefNo("");
     setFilterBatch("");
     setFilterLocation("");
@@ -283,303 +283,100 @@ export function ItemTransactionLedgerPage() {
   };
 
   return (
-    <div className="flex h-screen bg-background text-foreground font-sans antialiased overflow-hidden">
-      <InventorySidebar />
-
-      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        <InventoryTopbar />
-
-        <main className="flex-1 overflow-y-auto px-4 lg:px-7 py-5 space-y-4">
-          {/* Header & Export Bar */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-border/60">
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-                <h1 className="text-xl font-bold tracking-tight text-foreground">
-                  Item Transaction Ledger
-                </h1>
-                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20">
-                  Accounting-Style Stock Ledger
-                </span>
-              </div>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                Full chronologically ordered stock ledger documenting inflows, outflows, and running balances across all 11 transaction types.
-              </p>
-            </div>
-
-            <div className="flex items-center gap-2 flex-wrap">
-              <button
-                onClick={handleExportExcel}
-                className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-border/70 bg-card hover:bg-muted text-xs font-semibold text-emerald-600 dark:text-emerald-400 transition cursor-pointer shadow-xs"
-              >
-                <FileSpreadsheet className="size-3.5" />
-                <span>Excel</span>
-              </button>
-              <button
-                onClick={handleExportCSV}
-                className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-border/70 bg-card hover:bg-muted text-xs font-semibold text-blue-600 dark:text-blue-400 transition cursor-pointer shadow-xs"
-              >
-                <FileText className="size-3.5" />
-                <span>CSV</span>
-              </button>
-              <button
-                onClick={handlePrintPDF}
-                className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-border/70 bg-card hover:bg-muted text-xs font-semibold text-amber-600 dark:text-amber-400 transition cursor-pointer shadow-xs"
-              >
-                <Printer className="size-3.5" />
-                <span>PDF / Print</span>
-              </button>
-            </div>
+    <InventoryReportLayout
+      onSearch={() => toast.info("Filters applied to transaction ledger records.")}
+      onReset={handleResetFilters}
+      searchTerm={searchQuery}
+      onSearchTermChange={setSearchQuery}
+      searchPlaceholder="Search by Item Code, Name, Ref No, Batch, Remarks..."
+      onExportExcel={handleExportExcel}
+      onExportPdf={handlePrintPDF}
+      filterFields={
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-4">
+          <ReportMultiSelect
+            label="Item"
+            options={items}
+            selectedValues={filterItem}
+            onSelectionChange={setFilterItem}
+            placeholder="All Items"
+          />
+          <ReportMultiSelect
+            label="Store"
+            options={stores}
+            selectedValues={filterStore}
+            onSelectionChange={setFilterStore}
+            placeholder="All Stores"
+          />
+          <ReportMultiSelect
+            label="Tx Type"
+            options={transactionTypes}
+            selectedValues={filterTxType}
+            onSelectionChange={setFilterTxType}
+            placeholder="All Types"
+          />
+          <div>
+            <label className="font-bold text-[11px] uppercase tracking-wider text-slate-700 block mb-1.5">Ref No.</label>
+            <input
+              type="text"
+              placeholder="e.g. MRR-..."
+              value={filterRefNo}
+              onChange={(e) => setFilterRefNo(e.target.value)}
+              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20 shadow-2xs"
+            />
           </div>
-
-          {/* Dynamic Filter Section */}
-          <div className="p-4 rounded-xl border border-border/70 bg-card/60 backdrop-blur-xs space-y-3 shadow-xs">
-            <div className="flex items-center justify-between pb-2 border-b border-border/50">
-              <div className="flex items-center gap-1.5 text-xs font-bold text-foreground">
-                <Filter className="size-3.5 text-primary" />
-                <span>Filter Transaction Ledger</span>
-              </div>
-              <button
-                onClick={handleResetFilters}
-                className="text-[11px] text-muted-foreground hover:text-foreground flex items-center gap-1 cursor-pointer"
-              >
-                <RotateCcw className="size-3" /> Reset
-              </button>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5">
-              {/* Item Search */}
-              <div>
-                <div className="flex items-center justify-between">
-                  <label className="text-[10.5px] font-bold text-muted-foreground uppercase flex items-center gap-1">
-                    <Search className="size-3 text-primary" />
-                    <span>Item</span>
-                  </label>
-                  {filterItem && filterItem !== "All" && (
-                    <button
-                      type="button"
-                      onClick={() => setFilterItem("All")}
-                      className="text-[10px] text-primary hover:underline cursor-pointer"
-                    >
-                      Clear
-                    </button>
-                  )}
-                </div>
-                <div className="relative mt-1">
-                  <input
-                    type="text"
-                    list="ledger-items-list"
-                    placeholder="Search Item..."
-                    value={filterItem === "All" ? "" : filterItem}
-                    onChange={(e) => setFilterItem(e.target.value)}
-                    className="w-full h-8 pl-7 pr-2 rounded-lg border border-border/80 bg-background text-xs font-medium focus:border-primary outline-none"
-                  />
-                  <Search className="size-3.5 absolute left-2 top-2.5 text-muted-foreground pointer-events-none" />
-                </div>
-                <datalist id="ledger-items-list">
-                  {items.map((i) => (
-                    <option key={String(i)} value={String(i)} />
-                  ))}
-                </datalist>
-              </div>
-
-              {/* Store */}
-              <div>
-                <label className="text-[10.5px] font-bold text-muted-foreground uppercase">Store</label>
-                <select
-                  value={filterStore}
-                  onChange={(e) => setFilterStore(e.target.value)}
-                  className="w-full mt-1 h-8 px-2 rounded-lg border border-border/80 bg-background text-xs font-medium focus:border-primary outline-none"
-                >
-                  <option value="All">All Stores</option>
-                  {stores.map((s) => (
-                    <option key={String(s)} value={String(s)}>{String(s)}</option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Transaction Type */}
-              <div>
-                <label className="text-[10.5px] font-bold text-muted-foreground uppercase">Tx Type (11)</label>
-                <select
-                  value={filterTxType}
-                  onChange={(e) => setFilterTxType(e.target.value)}
-                  className="w-full mt-1 h-8 px-2 rounded-lg border border-border/80 bg-background text-xs font-medium focus:border-primary outline-none"
-                >
-                  <option value="All">All Types</option>
-                  {transactionTypes.map((t) => (
-                    <option key={t} value={t}>{t}</option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Ref No */}
-              <div>
-                <label className="text-[10.5px] font-bold text-muted-foreground uppercase">Ref No.</label>
-                <input
-                  type="text"
-                  placeholder="e.g. MRR-..."
-                  value={filterRefNo}
-                  onChange={(e) => setFilterRefNo(e.target.value)}
-                  className="w-full mt-1 h-8 px-2 rounded-lg border border-border/80 bg-background text-xs font-medium focus:border-primary outline-none"
-                />
-              </div>
-
-              {/* Batch */}
-              <div>
-                <label className="text-[10.5px] font-bold text-muted-foreground uppercase">Batch</label>
-                <input
-                  type="text"
-                  placeholder="Filter batch..."
-                  value={filterBatch}
-                  onChange={(e) => setFilterBatch(e.target.value)}
-                  className="w-full mt-1 h-8 px-2 rounded-lg border border-border/80 bg-background text-xs font-medium focus:border-primary outline-none"
-                />
-              </div>
-
-              {/* Location */}
-              <div>
-                <label className="text-[10.5px] font-bold text-muted-foreground uppercase">Location</label>
-                <input
-                  type="text"
-                  placeholder="Filter location..."
-                  value={filterLocation}
-                  onChange={(e) => setFilterLocation(e.target.value)}
-                  className="w-full mt-1 h-8 px-2 rounded-lg border border-border/80 bg-background text-xs font-medium focus:border-primary outline-none"
-                />
-              </div>
-
-              {/* From Date */}
-              <div>
-                <label className="text-[10.5px] font-bold text-muted-foreground uppercase">From Date</label>
-                <input
-                  type="date"
-                  value={fromDate}
-                  onChange={(e) => setFromDate(e.target.value)}
-                  className="w-full mt-1 h-8 px-2 rounded-lg border border-border/80 bg-background text-xs font-medium focus:border-primary outline-none"
-                />
-              </div>
-
-              {/* To Date */}
-              <div>
-                <label className="text-[10.5px] font-bold text-muted-foreground uppercase">To Date</label>
-                <input
-                  type="date"
-                  value={toDate}
-                  onChange={(e) => setToDate(e.target.value)}
-                  className="w-full mt-1 h-8 px-2 rounded-lg border border-border/80 bg-background text-xs font-medium focus:border-primary outline-none"
-                />
-              </div>
-            </div>
+          <div>
+            <label className="font-bold text-[11px] uppercase tracking-wider text-slate-700 block mb-1.5">Batch No.</label>
+            <input
+              type="text"
+              placeholder="Filter batch..."
+              value={filterBatch}
+              onChange={(e) => setFilterBatch(e.target.value)}
+              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20 shadow-2xs"
+            />
           </div>
-
-          {/* Ledger Table */}
-          <div className="rounded-xl border border-border/70 bg-card overflow-hidden shadow-xs">
-            <div className="overflow-x-auto max-h-[600px] overflow-y-auto">
-              <table className="w-full text-xs text-left border-collapse min-w-[1200px]">
-                <thead className="bg-muted/80 text-muted-foreground font-semibold uppercase text-[10.5px] sticky top-0 z-10 backdrop-blur-xs border-b border-border">
-                  <tr>
-                    <th className="py-2.5 px-3">Date</th>
-                    <th className="py-2.5 px-3">Transaction Type</th>
-                    <th className="py-2.5 px-3">Reference No.</th>
-                    <th className="py-2.5 px-3">Item Name</th>
-                    <th className="py-2.5 px-3">Store</th>
-                    <th className="py-2.5 px-3">Batch</th>
-                    <th className="py-2.5 px-3">Location</th>
-                    <th className="py-2.5 px-3 text-right">In Qty</th>
-                    <th className="py-2.5 px-3 text-right">Out Qty</th>
-                    <th className="py-2.5 px-3 text-right font-bold text-primary">Balance</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border/60">
-                  {filteredRows.length === 0 ? (
-                    <tr>
-                      <td colSpan={10} className="py-8 text-center text-muted-foreground">
-                        No transactions found matching the filter parameters.
-                      </td>
-                    </tr>
-                  ) : (
-                    filteredRows.map((row: TransactionLedgerRow) => (
-                      <tr
-                        key={row.id}
-                        onClick={() => setSelectedTxModal(row)}
-                        className="hover:bg-muted/40 cursor-pointer transition"
-                      >
-                        <td className="py-2 px-3 text-foreground whitespace-nowrap">{row.date}</td>
-                        <td className="py-2 px-3">
-                          <span
-                            className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                              row.inQty > 0
-                                ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20"
-                                : row.outQty > 0
-                                ? "bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20"
-                                : "bg-purple-500/10 text-purple-600 border border-purple-500/20"
-                            }`}
-                          >
-                            {row.transactionType}
-                          </span>
-                        </td>
-                        <td className="py-2 px-3 font-mono font-semibold text-primary whitespace-nowrap">
-                          {row.referenceNo}
-                        </td>
-                        <td className="py-2 px-3 font-medium text-foreground whitespace-nowrap">
-                          {row.itemName}
-                        </td>
-                        <td className="py-2 px-3 text-foreground whitespace-nowrap">{row.store}</td>
-                        <td className="py-2 px-3 font-mono text-[11px] text-purple-600 dark:text-purple-400">
-                          {row.batch || "-"}
-                        </td>
-                        <td className="py-2 px-3 text-muted-foreground font-mono text-[11px]">
-                          {row.location || "-"}
-                        </td>
-                        <td className="py-2 px-3 text-right font-mono font-semibold text-emerald-600 dark:text-emerald-400">
-                          {row.inQty > 0 ? `+${row.inQty.toLocaleString()}` : "-"}
-                        </td>
-                        <td className="py-2 px-3 text-right font-mono font-semibold text-rose-500">
-                          {row.outQty > 0 ? `-${row.outQty.toLocaleString()}` : "-"}
-                        </td>
-                        <td className="py-2 px-3 text-right font-mono font-black text-primary text-sm">
-                          {row.balance.toLocaleString()}
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-                {filteredRows.length > 0 && (
-                  <tfoot className="bg-primary/10 text-foreground font-black border-t-2 border-primary/30 sticky bottom-0">
-                    <tr>
-                      <td colSpan={7} className="py-3 px-3 text-right text-xs uppercase tracking-wider text-primary">
-                        TOTAL LEDGER MOVEMENTS:
-                      </td>
-                      <td className="py-3 px-3 text-right font-mono text-xs font-bold text-emerald-600 dark:text-emerald-400">
-                        +{totalIn.toLocaleString()}
-                      </td>
-                      <td className="py-3 px-3 text-right font-mono text-xs font-bold text-rose-500">
-                        -{totalOut.toLocaleString()}
-                      </td>
-                      <td className="py-3 px-3 text-right font-mono text-sm text-primary font-black">
-                        {(filteredRows[filteredRows.length - 1]?.balance ?? 0).toLocaleString()}
-                      </td>
-                    </tr>
-                  </tfoot>
-                )}
-              </table>
-            </div>
-
-            {/* Bottom Info Bar */}
-            <div className="flex items-center justify-between px-4 py-2.5 bg-muted/30 border-t border-border text-xs text-muted-foreground">
-              <div>
-                Showing <span className="font-bold text-foreground">{filteredRows.length}</span> ledger vouchers between {fromDate} and {toDate}.
-              </div>
-              <div className="text-[11px] font-mono">
-                Click any line to inspect full voucher details.
-              </div>
-            </div>
+          <div>
+            <label className="font-bold text-[11px] uppercase tracking-wider text-slate-700 block mb-1.5">Location</label>
+            <input
+              type="text"
+              placeholder="Filter location..."
+              value={filterLocation}
+              onChange={(e) => setFilterLocation(e.target.value)}
+              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20 shadow-2xs"
+            />
           </div>
-        </main>
-      </div>
-
-      {/* Transaction Details Modal */}
+          <div>
+            <label className="font-bold text-[11px] uppercase tracking-wider text-slate-700 block mb-1.5">From Date</label>
+            <input
+              type="date"
+              value={fromDate}
+              onChange={(e) => setFromDate(e.target.value)}
+              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20 shadow-2xs"
+            />
+          </div>
+          <div>
+            <label className="font-bold text-[11px] uppercase tracking-wider text-slate-700 block mb-1.5">To Date</label>
+            <input
+              type="date"
+              value={toDate}
+              onChange={(e) => setToDate(e.target.value)}
+              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20 shadow-2xs"
+            />
+          </div>
+        </div>
+      }
+      activeFilterBadges={
+        <ReportActiveFilterBadges
+          filters={[
+            { label: "Item", values: filterItem, onRemove: (v) => setFilterItem(filterItem.filter((x) => x !== v)) },
+            { label: "Store", values: filterStore, onRemove: (v) => setFilterStore(filterStore.filter((x) => x !== v)) },
+            { label: "Tx Type", values: filterTxType, onRemove: (v) => setFilterTxType(filterTxType.filter((x) => x !== v)) },
+          ]}
+          onClearAll={handleResetFilters}
+        />
+      }
+      modals={
+        <>
+                {/* Transaction Details Modal */}
       {selectedTxModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
           <div className="bg-card border border-border rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
@@ -663,6 +460,97 @@ export function ItemTransactionLedgerPage() {
         onClose={() => setIsPdfModalOpen(false)}
         data={pdfReportData}
       />
-    </div>
+        </>
+      }
+    >
+              <table className="w-full text-xs text-left border-collapse min-w-[1200px]">
+                <thead className="bg-muted/80 text-muted-foreground font-semibold uppercase text-[10.5px] sticky top-0 z-10 backdrop-blur-xs border-b border-border">
+                  <tr>
+                    <th className="py-2.5 px-3">Date</th>
+                    <th className="py-2.5 px-3">Transaction Type</th>
+                    <th className="py-2.5 px-3">Reference No.</th>
+                    <th className="py-2.5 px-3">Item Name</th>
+                    <th className="py-2.5 px-3">Store</th>
+                    <th className="py-2.5 px-3">Batch</th>
+                    <th className="py-2.5 px-3">Location</th>
+                    <th className="py-2.5 px-3 text-right">In Qty</th>
+                    <th className="py-2.5 px-3 text-right">Out Qty</th>
+                    <th className="py-2.5 px-3 text-right font-bold text-primary">Balance</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {filteredRows.length === 0 ? (
+                    <tr>
+                      <td colSpan={10} className="py-8 text-center text-muted-foreground">
+                        No transactions found matching the filter parameters.
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredRows.map((row: TransactionLedgerRow) => (
+                      <tr
+                        key={row.id}
+                        onClick={() => setSelectedTxModal(row)}
+                        className="hover:bg-slate-50/60 cursor-pointer transition"
+                      >
+                        <td className="py-2 px-3 text-foreground whitespace-nowrap">{row.date}</td>
+                        <td className="py-2 px-3">
+                          <span
+                            className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                              row.inQty > 0
+                                ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20"
+                                : row.outQty > 0
+                                ? "bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20"
+                                : "bg-purple-500/10 text-purple-600 border border-purple-500/20"
+                            }`}
+                          >
+                            {row.transactionType}
+                          </span>
+                        </td>
+                        <td className="py-2 px-3 font-mono font-semibold text-primary whitespace-nowrap">
+                          {row.referenceNo}
+                        </td>
+                        <td className="py-2 px-3 font-medium text-foreground whitespace-nowrap">
+                          {row.itemName}
+                        </td>
+                        <td className="py-2 px-3 text-foreground whitespace-nowrap">{row.store}</td>
+                        <td className="py-2 px-3 font-mono text-[11px] text-purple-600 dark:text-purple-400">
+                          {row.batch || "-"}
+                        </td>
+                        <td className="py-2 px-3 text-muted-foreground font-mono text-[11px]">
+                          {row.location || "-"}
+                        </td>
+                        <td className="py-2 px-3 text-right font-mono font-semibold text-emerald-600 dark:text-emerald-400">
+                          {row.inQty > 0 ? `+${row.inQty.toLocaleString()}` : "-"}
+                        </td>
+                        <td className="py-2 px-3 text-right font-mono font-semibold text-rose-500">
+                          {row.outQty > 0 ? `-${row.outQty.toLocaleString()}` : "-"}
+                        </td>
+                        <td className="py-2 px-3 text-right font-mono font-black text-primary text-sm">
+                          {row.balance.toLocaleString()}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+                {filteredRows.length > 0 && (
+                  <tfoot className="bg-primary/10 text-foreground font-black border-t-2 border-primary/30 sticky bottom-0">
+                    <tr>
+                      <td colSpan={7} className="py-3 px-3 text-right text-xs uppercase tracking-wider text-primary">
+                        TOTAL LEDGER MOVEMENTS:
+                      </td>
+                      <td className="py-3 px-3 text-right font-mono text-xs font-bold text-emerald-600 dark:text-emerald-400">
+                        +{totalIn.toLocaleString()}
+                      </td>
+                      <td className="py-3 px-3 text-right font-mono text-xs font-bold text-rose-500">
+                        -{totalOut.toLocaleString()}
+                      </td>
+                      <td className="py-3 px-3 text-right font-mono text-sm text-primary font-black">
+                        {(filteredRows[filteredRows.length - 1]?.balance ?? 0).toLocaleString()}
+                      </td>
+                    </tr>
+                  </tfoot>
+                )}
+              </table>
+    </InventoryReportLayout>
   );
 }

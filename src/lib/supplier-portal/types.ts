@@ -1,6 +1,8 @@
 /**
  * Supplier Quotation Portal - TypeScript Type Definitions
- * Phase 1 Standalone Architecture for CriptonHRIS
+ * Rebuilt Two-Form Architecture for CriptonHRIS
+ * Form 1: Supplier Quotation Entry Form
+ * Form 2: Quotation Preview Form
  */
 
 export type QuotationStatus =
@@ -23,15 +25,28 @@ export type AttachmentCategory =
   | "Warranty Certificate"
   | "Other Supporting Documents";
 
+export interface PortalAttachment {
+  id: string;
+  category: AttachmentCategory;
+  fileName: string;
+  fileType: string;
+  fileSize: number;
+  fileSizeFormatted: string;
+  uploadedAt: string;
+  dataUrl?: string;
+}
+
 export interface CSItem {
   sl: number;
   itemId: string;
   itemCode: string;
   itemName: string;
   specification: string;
-  requiredQuantity: number;
+  brand?: string;
+  origin?: string;
   uom: string;
-  targetPrice?: number;
+  requiredQuantity: number;
+  prUnitRate: number; // Target / Estimated rate from PR
   category?: string;
 }
 
@@ -51,9 +66,9 @@ export interface CSInfo {
   deliveryLocation: string;
   currency: string;
   submissionDeadline: string; // ISO Datetime
-  generalRequirements: string;
-  invitationReference: string;
-  supportingDocuments: CSSupportingDoc[];
+  generalRequirements?: string;
+  invitationReference?: string;
+  supportingDocuments?: CSSupportingDoc[];
 }
 
 export interface SupplierMasterInfo {
@@ -63,118 +78,90 @@ export interface SupplierMasterInfo {
 
 export interface SupplierContactInfo {
   contactPerson: string;
-  designation: string;
+  designation?: string;
   email: string;
   mobile: string;
   officeAddress: string;
-  country: string;
+  country?: string;
 }
 
-export interface ItemQuotationEntry {
+/**
+ * Item row in Form 1 & Form 2
+ */
+export interface QuotationItemDetail {
+  sl: number;
   itemId: string;
-  status: "Quoted" | "Not Quoted";
-  offeredBrand: string;
-  offeredOrigin: string;
-  unitPrice: number;
-  discountPercent: number;
-  vatPercent: number;
-  taxPercent: number;
-  deliveryLeadTimeDays: number;
-  warrantyPeriodMonths: number;
-  remarks: string;
-}
-
-export interface CalculatedItemValues {
+  itemCode: string;
+  itemName: string; // Item Description
+  specification: string;
+  brand: string;
+  origin: string;
+  uom: string;
   requiredQuantity: number;
-  unitPrice: number;
-  grossAmount: number;
-  discountAmount: number;
-  taxableAmount: number;
-  vatAmount: number;
-  taxAmount: number;
-  finalItemAmount: number;
+  prUnitRate: number; // PR estimated unit rate
+  quotedUnitRate: number; // Supplier input
+  quotedTotal: number; // Required Quantity * Quoted Unit Rate
+  remarks?: string;
 }
 
-export interface OverallQuotation {
-  discountType: "Percentage" | "Amount";
-  discountValue: number;
-  vatPercent: number;
-  taxPercent: number;
-  transportationCharges: number;
-  installationCharges: number;
-  otherCharges: number;
-  remarks: string;
+/**
+ * Financial Summary in Form 1 & Form 2
+ */
+export interface QuotationFinancialSummary {
+  grossQuotedAmount: number; // sum of item quotedTotal
+  discountAmount: number; // Supplier input
+  netAfterDiscount: number; // grossQuotedAmount - discountAmount
+  vatPercent: number; // Supplier input (%)
+  vatAmount: number; // netAfterDiscount * vatPercent / 100
+  taxPercent: number; // Supplier input (%)
+  taxAmount: number; // netAfterDiscount * taxPercent / 100
+  otherCharges: number; // Supplier input
+  netPayableTotal: number; // grossQuotedAmount - discountAmount + vatAmount + taxAmount + otherCharges
 }
 
-export interface CommercialTerms {
-  paymentTerms: string;
-  deliveryTerms: string;
-  overallLeadTimeDays: number;
-  warrantyTerms: string;
-  installationIncluded: boolean;
-  transportationIncluded: boolean;
-  afterSalesService: boolean;
-  offerValidity: string;
-  specialConditions: string;
-  additionalNotes: string;
-}
+/**
+ * Two-Form Quotation State
+ */
+export interface TwoFormQuotationData {
+  invitationToken: string;
+  csNumber: string;
+  csDate: string;
+  csSubject: string;
+  department: string;
+  deliveryLocation: string;
+  currency: string;
+  submissionDeadline: string;
 
-export interface PortalAttachment {
-  id: string;
-  category: AttachmentCategory;
-  fileName: string;
-  fileType: string;
-  fileSize: number;
-  fileSizeFormatted: string;
-  uploadedAt: string;
-  dataUrl?: string; // Stored as base64 or text object for download/preview
-}
+  // Supplier info
+  supplierId: string;
+  supplierCode: string;
+  supplierName: string; // system-provided, read-only
+  contactPerson: string;
+  email: string;
+  mobile: string;
+  officeAddress: string;
 
-export interface FinancialSummary {
-  totalItems: number;
-  quotedItemsCount: number;
-  notQuotedItemsCount: number;
-  itemWiseGrossTotal: number;
-  itemWiseDiscountTotal: number;
-  itemWiseTaxableTotal: number;
-  itemWiseVatTotal: number;
-  itemWiseTaxTotal: number;
-  itemWiseFinalTotal: number;
-  overallDiscountAmount: number;
-  overallVatAmount: number;
-  overallTaxAmount: number;
-  transportationCharges: number;
-  installationCharges: number;
-  otherCharges: number;
-  netQuotationAmount: number;
-}
+  // Section A: Quotation Information
+  quotationRef: string; // Supplier input
+  quotationDate: string; // Supplier input (YYYY-MM-DD)
+  leadTimeDays: number; // Supplier input (Days)
+  paymentTerms: string; // Supplier input
 
-export interface QuotationSnapshot {
-  quotationReference: string;
-  version: number;
-  submittedAt: string;
-  status: QuotationStatus;
-  itemQuotes: Record<string, ItemQuotationEntry>;
-  overallQuote: OverallQuotation;
-  commercialTerms: CommercialTerms;
+  // Section B: Item-wise Quotation Details
+  items: QuotationItemDetail[];
+
+  // Section C: Financial Summary & Taxes
+  financialSummary: QuotationFinancialSummary;
+
+  // Section D: Supporting Attachments
   attachments: PortalAttachment[];
-  supplierContact: SupplierContactInfo;
-  financialSummary: FinancialSummary;
-  declarationAccepted: boolean;
-}
 
-export interface RevisionRecord {
-  id: string;
-  version: number;
-  quotationReference: string;
-  submittedAt: string;
+  // Status & metadata
   status: QuotationStatus;
-  revisionReason?: string;
-  revisionRequestedAt?: string;
-  revisionDecision?: "Approved" | "Rejected" | "Pending";
-  decisionRemarks?: string;
-  decisionDate?: string;
-  snapshot: QuotationSnapshot;
+  submittedAt?: string;
+  declarationAccepted: boolean;
+  version: number;
+  lastSavedAt?: string;
 }
 
 export interface SupplierInvitationRecord {
@@ -187,29 +174,6 @@ export interface SupplierInvitationRecord {
   items: CSItem[];
   supplierMaster: SupplierMasterInfo;
   supplierContact: SupplierContactInfo;
-  currentQuotation: {
-    quotationReference: string;
-    version: number;
-    status: QuotationStatus;
-    itemQuotes: Record<string, ItemQuotationEntry>;
-    overallQuote: OverallQuotation;
-    commercialTerms: CommercialTerms;
-    attachments: PortalAttachment[];
-    declarationAccepted: boolean;
-    submittedAt?: string;
-    revisionReason?: string;
-    revisionRequestedAt?: string;
-  };
-  revisionHistory: RevisionRecord[];
+  quotationData: TwoFormQuotationData;
+  revisionHistory?: any[];
 }
-
-export type PortalStep =
-  | 1 // Invitation Overview
-  | 2 // Supplier Information
-  | 3 // Item-wise Quotation
-  | 4 // Overall Quotation
-  | 5 // Commercial Terms
-  | 6 // Attachments
-  | 7 // Review & Submit
-  | 8; // Submission Status & Revision History
-

@@ -3,6 +3,10 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { InventorySidebar } from "@/components/dashboard/InventorySidebar";
 import { InventoryTopbar } from "@/components/dashboard/InventoryTopbar";
 import {
+  InventoryDashboardModal,
+  InvModalState,
+} from "@/components/dashboard/InventoryDashboardModal";
+import {
   Boxes,
   Package,
   AlertTriangle,
@@ -563,6 +567,19 @@ export function InvDashboardPage() {
     };
   }, [selectedCompany, selectedStore]);
 
+  // Filtered Stock Transfers for in-dashboard modal audit
+  const filteredTransfers = useMemo(() => {
+    return INITIAL_STOCK_TRANSFER_DATA.filter((t) => {
+      if (selectedCompany !== "All Companies") {
+        if (t.fromCompany !== selectedCompany && t.toCompany !== selectedCompany) return false;
+      }
+      if (selectedStore !== "All Stores") {
+        if (t.fromStore !== selectedStore && t.toStore !== selectedStore) return false;
+      }
+      return true;
+    });
+  }, [selectedCompany, selectedStore]);
+
   // -------------------------------------------------------------------------
   // 3. Stock Movement Trend (Multi-Line Chart Data)
   // -------------------------------------------------------------------------
@@ -679,6 +696,37 @@ export function InvDashboardPage() {
         formattedValue: `${currencyCfg.symbol} ${formatAmount(it.stockValue, currencyCfg.format)}`,
       }));
   }, [filteredStockItems, currencyCfg]);
+
+  const storeDistribution = useMemo(() => {
+    return stockValueByStoreData.map((s) => ({
+      name: s.storeName,
+      storeName: s.storeName,
+      value: s.stockValue,
+      qty: s.stockQty,
+    }));
+  }, [stockValueByStoreData]);
+
+  const categoryConcentration = useMemo(() => {
+    const map = new Map<string, { value: number; count: number }>();
+    filteredStockItems.forEach((item) => {
+      const cat = item.itemCategory || "Other";
+      const existing = map.get(cat) || { value: 0, count: 0 };
+      existing.value += item.stockValue || 0;
+      existing.count += 1;
+      map.set(cat, existing);
+    });
+    return Array.from(map.entries())
+      .map(([name, data]) => ({
+        name,
+        value: data.value,
+        count: data.count,
+      }))
+      .sort((a, b) => b.value - a.value);
+  }, [filteredStockItems]);
+
+  const fastMovingMaterials = useMemo(() => {
+    return top10ItemsData;
+  }, [top10ItemsData]);
 
   // -------------------------------------------------------------------------
   // 7. Inventory Transaction Distribution (Donut Chart Data)
@@ -818,17 +866,94 @@ export function InvDashboardPage() {
   }, [filteredStockItems]);
 
   // -------------------------------------------------------------------------
-  // Drill-down Router Navigation Helper
+  // In-Dashboard Modal Drilldown State & Helper
   // -------------------------------------------------------------------------
-  const handleDrilldown = (to: string, searchParams?: Record<string, string>) => {
-    navigate({
-      to: to as any,
-      search: searchParams as any,
+  const [invModal, setInvModal] = useState<InvModalState>({
+    isOpen: false,
+    type: "VALUATION",
+    title: "",
+  });
+
+  const openModal = (
+    type: InvModalState["type"],
+    title: string,
+    subtitle?: string,
+    extraFilter?: Record<string, any>
+  ) => {
+    setInvModal({
+      isOpen: true,
+      type,
+      title,
+      subtitle,
+      extraFilter,
     });
   };
 
+  const handleDrilldown = (to: string, searchParams?: Record<string, string>) => {
+    if (to.includes("valuation")) {
+      openModal(
+        "VALUATION",
+        "Total Stock Valuation Details",
+        "Consolidated breakdown of inventory values across warehouse stock",
+        searchParams
+      );
+    } else if (to.includes("transfer")) {
+      openModal(
+        "TRANSFERS",
+        "Active Stock Movements & Transfers",
+        "Inter-store transfers, in-transit shipments, and pending dispatches",
+        searchParams
+      );
+    } else if (to.includes("receipt") || to.includes("issue")) {
+      const isIssue = to.includes("issue");
+      openModal(
+        "MOVEMENT_VELOCITY",
+        isIssue ? "Item Issue Register & Material Dispatches" : "Item Receipt Register & Inward Movements",
+        "Detailed ledger of item receipts, issue dispatches, and warehouse transfers",
+        { ...searchParams, filterType: isIssue ? "Issue" : "Receipt" }
+      );
+    } else if (to.includes("item-stock")) {
+      openModal(
+        "FAST_MOVING",
+        "Top Consumed & Fast-Moving Materials",
+        "High consumption rate items, recent turnover velocity, and reorder status",
+        searchParams
+      );
+    } else {
+      if (searchParams?.stockStatus) {
+        openModal(
+          "STOCK_HEALTH",
+          "Stock Health & Expiry Risk Status",
+          `Inventory status filtered for: ${searchParams.stockStatus}`,
+          searchParams
+        );
+      } else if (searchParams?.store) {
+        openModal(
+          "STORE_DISTRIBUTION",
+          "Warehouse & Store Distribution Analysis",
+          `Stock valuation and inventory items for ${searchParams.store}`,
+          searchParams
+        );
+      } else if (searchParams?.category || searchParams?.itemGroup) {
+        openModal(
+          "CATEGORY_CONCENTRATION",
+          "Item Category Stock Concentration",
+          `Inventory items under category: ${searchParams?.category || searchParams?.itemGroup}`,
+          searchParams
+        );
+      } else {
+        openModal(
+          "QUANTITY",
+          "Total Stock Quantity Analysis",
+          "Breakdown of item units, categories, and inventory count across stores",
+          searchParams
+        );
+      }
+    }
+  };
+
   return (
-    <div className="min-h-screen flex bg-slate-50 text-slate-800 font-sans">
+    <div className="min-h-screen flex bg-slate-100/60 text-slate-800 font-sans">
       <InventorySidebar />
 
       <main className="flex-1 min-w-0 flex flex-col relative pb-16">
@@ -964,176 +1089,212 @@ export function InvDashboardPage() {
           </div>
 
           {/* ========================================================================= */}
-          {/* TOP SECTION: Only Four Required KPI Cards in One Row */}
+          {/* SECTION 1: INVENTORY OVERVIEW & STOCK HEALTH (FOUR KPI CARDS) */}
           {/* ========================================================================= */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4.5">
-            {/* KPI Card A: Total Stock Value */}
-            <div
-              onClick={() =>
-                handleDrilldown("/inv-report-stock-valuation", {
-                  company: selectedCompany !== "All Companies" ? selectedCompany : "",
-                  store: selectedStore !== "All Stores" ? selectedStore : "",
-                })
-              }
-              className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs hover:border-emerald-300 hover:shadow-md transition-all cursor-pointer group flex flex-col justify-between"
-            >
-              <div>
-                <div className="flex items-center justify-between text-slate-500">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                    Total Stock Value
-                  </span>
-                  <div className="size-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center group-hover:bg-emerald-600 group-hover:text-white transition-colors">
-                    <Boxes className="size-4" />
-                  </div>
-                </div>
-                <div className="mt-2.5">
-                  <span className="text-2xl font-black text-slate-900 font-mono tracking-tight">
-                    {currencyCfg.symbol} {formatAmount(totalStockValue, currencyCfg.format)}
-                  </span>
-                </div>
-                <div className="flex items-center gap-1.5 mt-2">
-                  <span className="inline-flex items-center text-[10.5px] font-bold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200">
-                    Weighted Average Valuation
-                  </span>
-                </div>
-              </div>
-              <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] font-bold text-slate-600 group-hover:text-emerald-600 transition">
-                <span>View Valuation Register</span>
-                <ArrowRight className="size-3.5 group-hover:translate-x-1 transition-transform" />
-              </div>
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-bold text-slate-800 tracking-tight">
+                Inventory Overview & Stock Health
+              </h2>
             </div>
 
-            {/* KPI Card B: Total Stock Quantity (Intelligent UOM Handling) */}
-            <div
-              onClick={() =>
-                handleDrilldown("/inv-report-stock-balance", {
-                  company: selectedCompany !== "All Companies" ? selectedCompany : "",
-                  store: selectedStore !== "All Stores" ? selectedStore : "",
-                })
-              }
-              className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs hover:border-blue-300 hover:shadow-md transition-all cursor-pointer group flex flex-col justify-between"
-            >
-              <div>
-                <div className="flex items-center justify-between text-slate-500">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                    Total Stock Quantity
-                  </span>
-                  <div className="size-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center group-hover:bg-blue-600 group-hover:text-white transition-colors">
-                    <Package className="size-4" />
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4.5">
+              {/* KPI Card A: Total Stock Value (Pastel Blue) */}
+              <div
+                onClick={() =>
+                  handleDrilldown("/inv-report-stock-valuation", {
+                    company: selectedCompany !== "All Companies" ? selectedCompany : "",
+                    store: selectedStore !== "All Stores" ? selectedStore : "",
+                  })
+                }
+                className="bg-[#eff6ff] p-5 rounded-2xl border border-[#dbeafe] shadow-xs hover:border-blue-300 hover:shadow-md transition-all cursor-pointer group flex flex-col justify-between relative overflow-hidden"
+              >
+                <div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                      Total Stock Value
+                    </span>
+                    <div className="size-8 rounded-full bg-[#1d4ed8] text-white flex items-center justify-center shadow-xs group-hover:scale-105 transition-transform">
+                      <Boxes className="size-4" />
+                    </div>
+                  </div>
+                  <div className="mt-2.5">
+                    <span className="text-2xl sm:text-3xl font-black text-slate-900 font-mono tracking-tight">
+                      {currencyCfg.symbol} {formatAmount(totalStockValue, currencyCfg.format)}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5 mt-2">
+                    <span className="text-xs font-semibold text-blue-600">
+                      Weighted Average Valuation
+                    </span>
                   </div>
                 </div>
-                <div className="mt-2.5">
-                  <span className="text-2xl font-black text-slate-900 font-mono tracking-tight">
-                    {stockQuantityAnalysis.totalGrossUnits.toLocaleString()}
-                  </span>
-                  <span className="text-xs font-bold text-slate-500 ml-1.5">
-                    {stockQuantityAnalysis.isSingleUOM
-                      ? stockQuantityAnalysis.primaryUOM
-                      : "Units (Mixed UOM)"}
-                  </span>
+                <div className="mt-4 pt-3 border-t border-blue-200/60 flex items-center justify-between text-xs font-semibold text-blue-700 group-hover:text-blue-800 transition">
+                  <span>View Valuation Register</span>
+                  <ArrowRight className="size-3.5 group-hover:translate-x-1 transition-transform" />
                 </div>
-                <div className="mt-2" title={stockQuantityAnalysis.breakdownText}>
-                  <p className="text-[10.5px] font-medium text-slate-500 truncate">
-                    {stockQuantityAnalysis.isSingleUOM ? (
-                      `All items measured in ${stockQuantityAnalysis.primaryUOM}`
-                    ) : (
-                      <span className="font-mono text-slate-600">
-                        {stockQuantityAnalysis.breakdownText}
-                      </span>
-                    )}
-                  </p>
+                {/* Decorative Bottom Accent Wave */}
+                <div className="absolute -bottom-1 left-0 right-0 h-3 opacity-30 pointer-events-none">
+                  <svg viewBox="0 0 100 20" preserveAspectRatio="none" className="w-full h-full text-blue-400 fill-current">
+                    <path d="M0,10 Q25,20 50,10 T100,10 L100,20 L0,20 Z" />
+                  </svg>
                 </div>
               </div>
-              <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] font-bold text-slate-600 group-hover:text-blue-600 transition">
-                <span>View Stock Balance Register</span>
-                <ArrowRight className="size-3.5 group-hover:translate-x-1 transition-transform" />
-              </div>
-            </div>
 
-            {/* KPI Card C: Low / Critical Stock Items */}
-            <div
-              onClick={() =>
-                handleDrilldown("/inv-report-stock-balance", {
-                  company: selectedCompany !== "All Companies" ? selectedCompany : "",
-                  store: selectedStore !== "All Stores" ? selectedStore : "",
-                  stockStatus: "Low Stock",
-                })
-              }
-              className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs hover:border-amber-300 hover:shadow-md transition-all cursor-pointer group flex flex-col justify-between"
-            >
-              <div>
-                <div className="flex items-center justify-between text-slate-500">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-amber-800">
-                    Low / Critical Stock Items
-                  </span>
-                  <div className="size-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center group-hover:bg-amber-600 group-hover:text-white transition-colors">
-                    <AlertTriangle className="size-4" />
+              {/* KPI Card B: Total Stock Quantity (Pastel Emerald) */}
+              <div
+                onClick={() =>
+                  handleDrilldown("/inv-report-stock-balance", {
+                    company: selectedCompany !== "All Companies" ? selectedCompany : "",
+                    store: selectedStore !== "All Stores" ? selectedStore : "",
+                  })
+                }
+                className="bg-[#f0fdf4] p-5 rounded-2xl border border-[#dcfce7] shadow-xs hover:border-emerald-300 hover:shadow-md transition-all cursor-pointer group flex flex-col justify-between relative overflow-hidden"
+              >
+                <div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                      Total Stock Quantity
+                    </span>
+                    <div className="size-8 rounded-full bg-[#16a34a] text-white flex items-center justify-center shadow-xs group-hover:scale-105 transition-transform">
+                      <Package className="size-4" />
+                    </div>
+                  </div>
+                  <div className="mt-2.5">
+                    <span className="text-2xl sm:text-3xl font-black text-slate-900 font-mono tracking-tight">
+                      {stockQuantityAnalysis.totalGrossUnits.toLocaleString()}
+                    </span>
+                    <span className="text-xs font-bold text-slate-500 ml-1.5 font-sans">
+                      {stockQuantityAnalysis.isSingleUOM
+                        ? stockQuantityAnalysis.primaryUOM
+                        : "Units (Mixed)"}
+                    </span>
+                  </div>
+                  <div className="mt-2" title={stockQuantityAnalysis.breakdownText}>
+                    <p className="text-xs font-semibold text-emerald-600 truncate">
+                      {stockQuantityAnalysis.isSingleUOM ? (
+                        `All items measured in ${stockQuantityAnalysis.primaryUOM}`
+                      ) : (
+                        stockQuantityAnalysis.breakdownText
+                      )}
+                    </p>
                   </div>
                 </div>
-                <div className="mt-2.5">
-                  <span className="text-2xl font-black text-amber-600 font-mono tracking-tight">
-                    {stockHealthMetrics.lowOrCriticalTotal}
-                  </span>
-                  <span className="text-xs font-semibold text-slate-400 ml-1.5">SKUs at Risk</span>
+                <div className="mt-4 pt-3 border-t border-emerald-200/60 flex items-center justify-between text-xs font-semibold text-emerald-700 group-hover:text-emerald-800 transition">
+                  <span>View Stock Balance Register</span>
+                  <ArrowRight className="size-3.5 group-hover:translate-x-1 transition-transform" />
                 </div>
-                <div className="flex items-center gap-2 mt-2">
-                  <span className="text-[10.5px] font-bold px-1.5 py-0.5 rounded bg-orange-50 text-orange-700 border border-orange-200">
-                    {stockHealthMetrics.criticalCount} Critical
-                  </span>
-                  <span className="text-[10.5px] font-bold px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200">
-                    {stockHealthMetrics.lowCount} Low Stock
-                  </span>
+                {/* Decorative Bottom Accent Wave */}
+                <div className="absolute -bottom-1 left-0 right-0 h-3 opacity-30 pointer-events-none">
+                  <svg viewBox="0 0 100 20" preserveAspectRatio="none" className="w-full h-full text-emerald-400 fill-current">
+                    <path d="M0,10 Q25,20 50,10 T100,10 L100,20 L0,20 Z" />
+                  </svg>
                 </div>
               </div>
-              <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] font-bold text-slate-600 group-hover:text-amber-600 transition">
-                <span>View Replenishment Ledger</span>
-                <ArrowRight className="size-3.5 group-hover:translate-x-1 transition-transform" />
-              </div>
-            </div>
 
-            {/* KPI Card D: In-Transit Transfers */}
-            <div
-              onClick={() =>
-                handleDrilldown("/inv-report-stock-transfer", {
-                  company: selectedCompany !== "All Companies" ? selectedCompany : "",
-                  store: selectedStore !== "All Stores" ? selectedStore : "",
-                })
-              }
-              className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs hover:border-indigo-300 hover:shadow-md transition-all cursor-pointer group flex flex-col justify-between"
-            >
-              <div>
-                <div className="flex items-center justify-between text-slate-500">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-800">
-                    In-Transit Transfers
-                  </span>
-                  <div className="size-8 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center group-hover:bg-indigo-600 group-hover:text-white transition-colors">
-                    <ArrowRightLeft className="size-4" />
+              {/* KPI Card C: Low / Critical Stock Items (Pastel Rose) */}
+              <div
+                onClick={() =>
+                  handleDrilldown("/inv-report-stock-balance", {
+                    company: selectedCompany !== "All Companies" ? selectedCompany : "",
+                    store: selectedStore !== "All Stores" ? selectedStore : "",
+                    stockStatus: "Low Stock",
+                  })
+                }
+                className="bg-[#fff1f2] p-5 rounded-2xl border border-[#ffe4e6] shadow-xs hover:border-rose-300 hover:shadow-md transition-all cursor-pointer group flex flex-col justify-between relative overflow-hidden"
+              >
+                <div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                      Low / Critical Stock
+                    </span>
+                    <div className="size-8 rounded-full bg-[#e11d48] text-white flex items-center justify-center shadow-xs group-hover:scale-105 transition-transform">
+                      <AlertTriangle className="size-4" />
+                    </div>
+                  </div>
+                  <div className="mt-2.5">
+                    <span className="text-2xl sm:text-3xl font-black text-rose-600 font-mono tracking-tight">
+                      {stockHealthMetrics.lowOrCriticalTotal}
+                    </span>
+                    <span className="text-xs font-semibold text-slate-400 ml-1.5 font-sans">SKUs at Risk</span>
+                  </div>
+                  <div className="flex items-center gap-2 mt-2">
+                    <span className="text-xs font-semibold text-rose-600">
+                      <strong className="text-rose-700">{stockHealthMetrics.criticalCount} Critical</strong> • {stockHealthMetrics.lowCount} Low Stock
+                    </span>
                   </div>
                 </div>
-                <div className="mt-2.5">
-                  <span className="text-2xl font-black text-indigo-600 font-mono tracking-tight">
-                    {inTransitMetrics.count}
-                  </span>
-                  <span className="text-xs font-semibold text-slate-400 ml-1.5">Consignments</span>
+                <div className="mt-4 pt-3 border-t border-rose-200/60 flex items-center justify-between text-xs font-semibold text-rose-700 group-hover:text-rose-800 transition">
+                  <span>View Replenishment Ledger</span>
+                  <ArrowRight className="size-3.5 group-hover:translate-x-1 transition-transform" />
                 </div>
-                <div className="mt-2">
-                  <span className="text-[10.5px] font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-md border border-indigo-200">
-                    {inTransitMetrics.quantity.toLocaleString()} units awaiting receipt
-                  </span>
+                {/* Decorative Bottom Accent Wave */}
+                <div className="absolute -bottom-1 left-0 right-0 h-3 opacity-30 pointer-events-none">
+                  <svg viewBox="0 0 100 20" preserveAspectRatio="none" className="w-full h-full text-rose-400 fill-current">
+                    <path d="M0,10 Q25,20 50,10 T100,10 L100,20 L0,20 Z" />
+                  </svg>
                 </div>
               </div>
-              <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] font-bold text-slate-600 group-hover:text-indigo-600 transition">
-                <span>Open Stock Transfer Register</span>
-                <ArrowRight className="size-3.5 group-hover:translate-x-1 transition-transform" />
+
+              {/* KPI Card D: In-Transit Transfers (Pastel Amber) */}
+              <div
+                onClick={() =>
+                  handleDrilldown("/inv-report-stock-transfer", {
+                    company: selectedCompany !== "All Companies" ? selectedCompany : "",
+                    store: selectedStore !== "All Stores" ? selectedStore : "",
+                  })
+                }
+                className="bg-[#fffbeb] p-5 rounded-2xl border border-[#fef3c7] shadow-xs hover:border-amber-300 hover:shadow-md transition-all cursor-pointer group flex flex-col justify-between relative overflow-hidden"
+              >
+                <div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                      In-Transit Transfers
+                    </span>
+                    <div className="size-8 rounded-full bg-[#d97706] text-white flex items-center justify-center shadow-xs group-hover:scale-105 transition-transform">
+                      <ArrowRightLeft className="size-4" />
+                    </div>
+                  </div>
+                  <div className="mt-2.5">
+                    <span className="text-2xl sm:text-3xl font-black text-amber-700 font-mono tracking-tight">
+                      {inTransitMetrics.count}
+                    </span>
+                    <span className="text-xs font-semibold text-slate-400 ml-1.5 font-sans">Consignments</span>
+                  </div>
+                  <div className="mt-2">
+                    <span className="text-xs font-semibold text-amber-700">
+                      {inTransitMetrics.quantity.toLocaleString()} units awaiting receipt
+                    </span>
+                  </div>
+                </div>
+                <div className="mt-4 pt-3 border-t border-amber-200/60 flex items-center justify-between text-xs font-semibold text-amber-700 group-hover:text-amber-800 transition">
+                  <span>Open Transfer Register</span>
+                  <ArrowRight className="size-3.5 group-hover:translate-x-1 transition-transform" />
+                </div>
+                {/* Decorative Bottom Accent Wave */}
+                <div className="absolute -bottom-1 left-0 right-0 h-3 opacity-30 pointer-events-none">
+                  <svg viewBox="0 0 100 20" preserveAspectRatio="none" className="w-full h-full text-amber-400 fill-current">
+                    <path d="M0,10 Q25,20 50,10 T100,10 L100,20 L0,20 Z" />
+                  </svg>
+                </div>
               </div>
             </div>
           </div>
 
           {/* ========================================================================= */}
-          {/* FIRST CHART ROW: */}
-          {/* Stock Movement Trend (Wider) & Stock Health Distribution (Smaller) */}
+          {/* SECTION 2: STOCK MOVEMENT & HEALTH ANALYSIS */}
           {/* ========================================================================= */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <div className="space-y-3">
+            <div className="space-y-0.5">
+              <h2 className="text-sm font-bold text-slate-800 tracking-tight">
+                Movement Velocity & Stock Health
+              </h2>
+              <p className="text-[11px] text-slate-400 font-medium">
+                Monthly replenishment velocity and stock threshold distribution
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
             {/* Chart 1: Stock Movement Trend (Multi-Line Chart, lg:col-span-8) */}
             <div className="lg:col-span-8 bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs flex flex-col justify-between">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 mb-4 border-b border-slate-100 pb-3">
@@ -1406,12 +1567,22 @@ export function InvDashboardPage() {
               </div>
             </div>
           </div>
+        </div>
 
           {/* ========================================================================= */}
-          {/* SECOND CHART ROW: */}
-          {/* Stock Value by Store (Horizontal Bar) & Top 10 Items by Value (Horizontal Bar) */}
+          {/* SECTION 3: WAREHOUSE ALLOCATION & VALUATION CONCENTRATION */}
           {/* ========================================================================= */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <div className="space-y-3">
+            <div className="space-y-0.5">
+              <h2 className="text-sm font-bold text-slate-800 tracking-tight">
+                Warehouse Allocation & Valuation Concentration
+              </h2>
+              <p className="text-[11px] text-slate-400 font-medium">
+                Facility-level capital deployment and top investment lines
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
             {/* Chart 3: Stock Value by Store (Horizontal Bar Chart, lg:col-span-6) */}
             <div className="lg:col-span-6 bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs flex flex-col justify-between">
               <div className="flex items-center justify-between border-b border-slate-100 pb-3 mb-3">
@@ -1629,12 +1800,22 @@ export function InvDashboardPage() {
               </div>
             </div>
           </div>
+        </div>
 
           {/* ========================================================================= */}
-          {/* THIRD CHART ROW: */}
-          {/* Inventory Transaction Distribution (Donut) & Inventory Risk Analysis (Stacked Bar) */}
+          {/* SECTION 4: TRANSACTION DYNAMICS & RISK INTELLIGENCE */}
           {/* ========================================================================= */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <div className="space-y-3">
+            <div className="space-y-0.5">
+              <h2 className="text-sm font-bold text-slate-800 tracking-tight">
+                Transaction Distribution & Risk Intelligence
+              </h2>
+              <p className="text-[11px] text-slate-400 font-medium">
+                Voucher breakdown and facility risk monitoring
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
             {/* Chart 5: Inventory Transaction Distribution (Donut Chart, lg:col-span-6) */}
             <div className="lg:col-span-6 bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs flex flex-col justify-between">
               <div className="border-b border-slate-100 pb-3">
@@ -1929,7 +2110,21 @@ export function InvDashboardPage() {
             </div>
           </div>
         </div>
-      </main>
-    </div>
-  );
+      </div>
+
+      {/* In-Dashboard Drilldown Modal */}
+      <InventoryDashboardModal
+        modalState={invModal}
+        onClose={() => setInvModal((prev) => ({ ...prev, isOpen: false }))}
+        currencyCfg={currencyCfg}
+        stockItems={filteredStockItems}
+        transfers={filteredTransfers}
+        movementData={stockMovementTrendData}
+        storeDistribution={storeDistribution}
+        categoryConcentration={categoryConcentration}
+        fastMovingMaterials={fastMovingMaterials}
+      />
+    </main>
+  </div>
+);
 }

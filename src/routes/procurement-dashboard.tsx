@@ -4,6 +4,10 @@ import worldMap from "@svg-maps/world";
 import { ProcurementSidebar } from "@/components/dashboard/ProcurementSidebar";
 import { ProcurementTopbar } from "@/components/dashboard/ProcurementTopbar";
 import {
+  ProcurementDashboardModal,
+  ProcModalState,
+} from "@/components/dashboard/ProcurementDashboardModal";
+import {
   ShoppingCart,
   Receipt,
   RotateCcw,
@@ -934,27 +938,125 @@ export function ProcurementDashboardPage() {
   }, [filteredPurchases, kpiMetrics.totalPurchaseAmount]);
 
   // ---------------------------------------------------------------------------
-  // NAVIGATION WITH PRESERVED FILTERS HELPER
+  // IN-DASHBOARD MODAL DRILLDOWN STATE & HELPER (ZERO ROUTE NAVIGATION)
   // ---------------------------------------------------------------------------
+  const [procModal, setProcModal] = useState<ProcModalState>({
+    isOpen: false,
+    type: "TOTAL_PURCHASE",
+    title: "",
+  });
+
+  const departmentCostData = useMemo(() => {
+    const map = new Map<string, number>();
+    filteredPurchases.forEach((p) => {
+      const d = p.department || "General Administration";
+      map.set(d, (map.get(d) || 0) + (p.amount || 0));
+    });
+    return Array.from(map.entries())
+      .map(([department, amount]) => ({ department, amount }))
+      .sort((a, b) => b.amount - a.amount);
+  }, [filteredPurchases]);
+
+  const topSuppliersData = useMemo(() => {
+    const map = new Map<string, number>();
+    filteredPurchases.forEach((p) => {
+      const s = p.supplier || "Vendor";
+      map.set(s, (map.get(s) || 0) + (p.amount || 0));
+    });
+    const total = kpiMetrics.totalPurchaseAmount || 1;
+    return Array.from(map.entries())
+      .map(([supplier, amount]) => ({
+        supplier,
+        amount,
+        percentage: `${((amount / total) * 100).toFixed(1)}%`,
+      }))
+      .sort((a, b) => b.amount - a.amount)
+      .slice(0, 10);
+  }, [filteredPurchases, kpiMetrics.totalPurchaseAmount]);
+
+  const openProcModal = (
+    type: ProcModalState["type"],
+    title: string,
+    subtitle?: string,
+    extraFilter?: Record<string, any>
+  ) => {
+    setProcModal({
+      isOpen: true,
+      type,
+      title,
+      subtitle,
+      extraFilter,
+    });
+  };
+
   const navigateWithFilters = (destinationPath: string, extraParams: Record<string, string> = {}) => {
-    const params = new URLSearchParams();
-    if (selectedOrg !== "All Organizations") params.set("company", selectedOrg);
-    if (selectedDept !== "All Departments") params.set("department", selectedDept);
-    if (selectedSupplier !== "All Suppliers") params.set("supplier", selectedSupplier);
-    if (dateRange !== "All Periods") params.set("period", dateRange);
-    if (dateRange === "Custom Range") {
-      params.set("from", customStartDate);
-      params.set("to", customEndDate);
+    if (destinationPath.includes("supplier-bill")) {
+      openProcModal(
+        "TOTAL_BILL",
+        "Supplier Bill & Invoices Ledger",
+        "Consolidated supplier invoices, payment terms, and settlement statuses",
+        extraParams
+      );
+    } else if (destinationPath.includes("supplier-return")) {
+      openProcModal(
+        "SUPPLIER_RETURN",
+        "Supplier Material Return & Debit Notes",
+        "Material return records, quality inspection debits, and vendor adjustments",
+        extraParams
+      );
+    } else if (destinationPath.includes("material-receive")) {
+      openProcModal(
+        "PENDING_RECEIPTS",
+        "Material Consignment Receipts & QC Status",
+        "Warehouse gate receipts, QC inspection, and consignment audit logs",
+        extraParams
+      );
+    } else if (destinationPath.includes("po-list")) {
+      openProcModal(
+        "PO_STATUS",
+        "Purchase Orders Audit & Fulfillment Ledger",
+        "Commercial purchase order vouchers, fulfillment statuses, and terms",
+        extraParams
+      );
+    } else {
+      // Monthly purchase or department or supplier or category
+      if (extraParams?.department) {
+        openProcModal(
+          "DEPT_ANALYSIS",
+          `Department Procurement Breakdown: ${extraParams.department}`,
+          "Itemized procurement requisitions for this department",
+          extraParams
+        );
+      } else if (extraParams?.supplier) {
+        openProcModal(
+          "TOP_SUPPLIERS",
+          `Supplier Procurement Ledger: ${extraParams.supplier}`,
+          "Vendor purchase orders, fulfillment performance, and invoices",
+          extraParams
+        );
+      } else if (extraParams?.status) {
+        openProcModal(
+          "STATUS_BREAKDOWN",
+          `Procurement Status Ledger: ${extraParams.status}`,
+          "Orders filtered by current procurement lifecycle state",
+          extraParams
+        );
+      } else if (extraParams?.month) {
+        openProcModal(
+          "PURCHASE_TREND",
+          `Monthly Purchase Details (${extraParams.month})`,
+          "Detailed purchase orders and item requisitions in this fiscal period",
+          extraParams
+        );
+      } else {
+        openProcModal(
+          "TOTAL_PURCHASE",
+          "Total Procurement Orders & Requisitions",
+          "Comprehensive itemized purchase orders and materials procurement ledger",
+          extraParams
+        );
+      }
     }
-    params.set("returnTo", "/procurement-dashboard");
-
-    Object.entries(extraParams).forEach(([k, v]) => {
-      if (v) params.set(k, v);
-    });
-
-    navigate({
-      to: `${destinationPath}?${params.toString()}` as any,
-    });
   };
 
   const handleResetFilters = () => {
@@ -988,7 +1090,7 @@ export function ProcurementDashboardPage() {
   };
 
   return (
-    <div className="flex h-screen bg-slate-50 overflow-hidden font-sans">
+    <div className="flex h-screen bg-slate-100/60 overflow-hidden font-sans">
       <ProcurementSidebar />
 
       <main className="flex-1 flex flex-col min-w-0 overflow-y-auto">
@@ -998,7 +1100,7 @@ export function ProcurementDashboardPage() {
           {/* ----------------------------------------------------------------- */}
           {/* STICKY HEADER & DYNAMIC GLOBAL FILTERS */}
           {/* ----------------------------------------------------------------- */}
-          <div className="bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-5 shadow-2xs space-y-4">
+          <div className="bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-5 shadow-xs space-y-4">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
               <div>
                 <div className="flex items-center gap-2">
@@ -1153,113 +1255,151 @@ export function ProcurementDashboardPage() {
             )}
           </div>
 
-          {/* ----------------------------------------------------------------- */}
-          {/* 2. KEY METRICS: 3 ESSENTIAL FINANCIAL CARDS ONLY */}
-          {/* ----------------------------------------------------------------- */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5">
-            {/* KPI 1: Total Purchase Amount */}
-            <div
-              onClick={() => navigateWithFilters("/procurement-reports-monthly-purchase")}
-              className="bg-white p-5 rounded-2xl border border-slate-200/80 hover:border-indigo-300 hover:shadow-sm transition-all duration-200 group cursor-pointer relative overflow-hidden"
-            >
-              <div className="absolute top-0 left-0 right-0 h-1 bg-indigo-500" />
-              <div className="flex items-center justify-between">
-                <div>
-                  <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
-                    Total Purchase Amount
-                  </span>
-                  <p className="text-2xl font-black text-slate-900 font-mono tracking-tight group-hover:text-indigo-600 transition-colors">
-                    {formatAmount(kpiMetrics.totalPurchaseAmount, undefined, true)}
-                  </p>
-                </div>
-                <div className="p-3 rounded-xl bg-indigo-50 text-indigo-600 group-hover:scale-105 transition-transform">
-                  <ShoppingCart className="size-5" />
-                </div>
-              </div>
-
-              <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
-                <span className="text-slate-500 font-medium">
-                  {kpiMetrics.purchaseCount} Purchase Commitments
-                </span>
-                <span className="font-bold text-indigo-600 group-hover:underline flex items-center gap-1">
-                  Purchase Report <ArrowUpRight className="size-3.5" />
-                </span>
-              </div>
+          {/* ========================================================================= */}
+          {/* SECTION 1: PROCUREMENT OVERVIEW & COMMITMENTS (3 KPI CARDS) */}
+          {/* ========================================================================= */}
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-bold text-slate-800 tracking-tight">
+                Procurement Overview & Key Commitments
+              </h2>
             </div>
 
-            {/* KPI 2: Total Supplier Bill Amount */}
-            <div
-              onClick={() => navigateWithFilters("/procurement-reports-monthly-supplier-bill")}
-              className="bg-white p-5 rounded-2xl border border-slate-200/80 hover:border-sky-300 hover:shadow-sm transition-all duration-200 group cursor-pointer relative overflow-hidden"
-            >
-              <div className="absolute top-0 left-0 right-0 h-1 bg-sky-500" />
-              <div className="flex items-center justify-between">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4.5">
+              {/* KPI 1: Total Purchase Amount (Pastel Blue) */}
+              <div
+                onClick={() => navigateWithFilters("/procurement-reports-monthly-purchase")}
+                className="bg-[#eff6ff] p-5 rounded-2xl border border-[#dbeafe] shadow-xs hover:border-blue-300 hover:shadow-md transition-all cursor-pointer group flex flex-col justify-between relative overflow-hidden"
+              >
                 <div>
-                  <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
-                    Total Supplier Bill Amount
-                  </span>
-                  <p className="text-2xl font-black text-slate-900 font-mono tracking-tight group-hover:text-sky-600 transition-colors">
-                    {formatAmount(kpiMetrics.totalBillAmount, undefined, true)}
-                  </p>
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                      Total Purchase Amount
+                    </span>
+                    <div className="size-8 rounded-full bg-[#1d4ed8] text-white flex items-center justify-center shadow-xs group-hover:scale-105 transition-transform">
+                      <ShoppingCart className="size-4" />
+                    </div>
+                  </div>
+                  <div className="mt-2.5">
+                    <span className="text-2xl sm:text-3xl font-black text-slate-900 font-mono tracking-tight">
+                      {formatAmount(kpiMetrics.totalPurchaseAmount, undefined, true)}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5 mt-2">
+                    <span className="text-xs font-semibold text-blue-600">
+                      {kpiMetrics.purchaseCount} Purchase Commitments
+                    </span>
+                  </div>
                 </div>
-                <div className="p-3 rounded-xl bg-sky-50 text-sky-600 group-hover:scale-105 transition-transform">
-                  <Receipt className="size-5" />
+
+                <div className="mt-4 pt-3 border-t border-blue-200/60 flex items-center justify-between text-xs font-semibold text-blue-700 group-hover:text-blue-800 transition">
+                  <span>Purchase Report</span>
+                  <ArrowRight className="size-3.5 group-hover:translate-x-1 transition-transform" />
+                </div>
+                {/* Decorative Bottom Accent Wave */}
+                <div className="absolute -bottom-1 left-0 right-0 h-3 opacity-30 pointer-events-none">
+                  <svg viewBox="0 0 100 20" preserveAspectRatio="none" className="w-full h-full text-blue-400 fill-current">
+                    <path d="M0,10 Q25,20 50,10 T100,10 L100,20 L0,20 Z" />
+                  </svg>
                 </div>
               </div>
 
-              <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
-                <span className="text-slate-500 font-medium">
-                  {kpiMetrics.billCount} Invoices (
-                  {kpiMetrics.totalPurchaseAmount > 0
-                    ? ((kpiMetrics.totalBillAmount / kpiMetrics.totalPurchaseAmount) * 100).toFixed(1)
-                    : 0}
-                  % Realization)
-                </span>
-                <span className="font-bold text-sky-600 group-hover:underline flex items-center gap-1">
-                  Supplier Bill Report <ArrowUpRight className="size-3.5" />
-                </span>
-              </div>
-            </div>
-
-            {/* KPI 3: Total Supplier Return Amount */}
-            <div
-              onClick={() => navigateWithFilters("/inv-report-monthly-supplier-return")}
-              className="bg-white p-5 rounded-2xl border border-slate-200/80 hover:border-rose-300 hover:shadow-sm transition-all duration-200 group cursor-pointer relative overflow-hidden"
-            >
-              <div className="absolute top-0 left-0 right-0 h-1 bg-rose-500" />
-              <div className="flex items-center justify-between">
+              {/* KPI 2: Total Supplier Bill Amount (Pastel Emerald) */}
+              <div
+                onClick={() => navigateWithFilters("/procurement-reports-monthly-supplier-bill")}
+                className="bg-[#f0fdf4] p-5 rounded-2xl border border-[#dcfce7] shadow-xs hover:border-emerald-300 hover:shadow-md transition-all cursor-pointer group flex flex-col justify-between relative overflow-hidden"
+              >
                 <div>
-                  <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
-                    Total Supplier Return Amount
-                  </span>
-                  <p className="text-2xl font-black text-slate-900 font-mono tracking-tight group-hover:text-rose-600 transition-colors">
-                    {formatAmount(kpiMetrics.totalReturnAmount, undefined, true)}
-                  </p>
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                      Total Supplier Bill Amount
+                    </span>
+                    <div className="size-8 rounded-full bg-[#16a34a] text-white flex items-center justify-center shadow-xs group-hover:scale-105 transition-transform">
+                      <Receipt className="size-4" />
+                    </div>
+                  </div>
+                  <div className="mt-2.5">
+                    <span className="text-2xl sm:text-3xl font-black text-slate-900 font-mono tracking-tight">
+                      {formatAmount(kpiMetrics.totalBillAmount, undefined, true)}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5 mt-2">
+                    <span className="text-xs font-semibold text-emerald-600">
+                      {kpiMetrics.billCount} Invoices ({kpiMetrics.totalPurchaseAmount > 0
+                        ? ((kpiMetrics.totalBillAmount / kpiMetrics.totalPurchaseAmount) * 100).toFixed(1)
+                        : 0}% Realization)
+                    </span>
+                  </div>
                 </div>
-                <div className="p-3 rounded-xl bg-rose-50 text-rose-600 group-hover:scale-105 transition-transform">
-                  <RotateCcw className="size-5" />
+
+                <div className="mt-4 pt-3 border-t border-emerald-200/60 flex items-center justify-between text-xs font-semibold text-emerald-700 group-hover:text-emerald-800 transition">
+                  <span>Supplier Bill Report</span>
+                  <ArrowRight className="size-3.5 group-hover:translate-x-1 transition-transform" />
+                </div>
+                {/* Decorative Bottom Accent Wave */}
+                <div className="absolute -bottom-1 left-0 right-0 h-3 opacity-30 pointer-events-none">
+                  <svg viewBox="0 0 100 20" preserveAspectRatio="none" className="w-full h-full text-emerald-400 fill-current">
+                    <path d="M0,10 Q25,20 50,10 T100,10 L100,20 L0,20 Z" />
+                  </svg>
                 </div>
               </div>
 
-              <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
-                <span className="text-slate-500 font-medium">
-                  {kpiMetrics.returnCount} Debit Notes (
-                  {kpiMetrics.totalPurchaseAmount > 0
-                    ? ((kpiMetrics.totalReturnAmount / kpiMetrics.totalPurchaseAmount) * 100).toFixed(1)
-                    : 0}
-                  % of Purchases)
-                </span>
-                <span className="font-bold text-rose-600 group-hover:underline flex items-center gap-1">
-                  Return Report <ArrowUpRight className="size-3.5" />
-                </span>
+              {/* KPI 3: Total Supplier Return Amount (Pastel Rose) */}
+              <div
+                onClick={() => navigateWithFilters("/inv-report-monthly-supplier-return")}
+                className="bg-[#fff1f2] p-5 rounded-2xl border border-[#ffe4e6] shadow-xs hover:border-rose-300 hover:shadow-md transition-all cursor-pointer group flex flex-col justify-between relative overflow-hidden"
+              >
+                <div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                      Total Supplier Return Amount
+                    </span>
+                    <div className="size-8 rounded-full bg-[#e11d48] text-white flex items-center justify-center shadow-xs group-hover:scale-105 transition-transform">
+                      <RotateCcw className="size-4" />
+                    </div>
+                  </div>
+                  <div className="mt-2.5">
+                    <span className="text-2xl sm:text-3xl font-black text-rose-600 font-mono tracking-tight">
+                      {formatAmount(kpiMetrics.totalReturnAmount, undefined, true)}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5 mt-2">
+                    <span className="text-xs font-semibold text-rose-600">
+                      {kpiMetrics.returnCount} Debit Notes ({kpiMetrics.totalPurchaseAmount > 0
+                        ? ((kpiMetrics.totalReturnAmount / kpiMetrics.totalPurchaseAmount) * 100).toFixed(1)
+                        : 0}% of Purchases)
+                    </span>
+                  </div>
+                </div>
+
+                <div className="mt-4 pt-3 border-t border-rose-200/60 flex items-center justify-between text-xs font-semibold text-rose-700 group-hover:text-rose-800 transition">
+                  <span>Return Report</span>
+                  <ArrowRight className="size-3.5 group-hover:translate-x-1 transition-transform" />
+                </div>
+                {/* Decorative Bottom Accent Wave */}
+                <div className="absolute -bottom-1 left-0 right-0 h-3 opacity-30 pointer-events-none">
+                  <svg viewBox="0 0 100 20" preserveAspectRatio="none" className="w-full h-full text-rose-400 fill-current">
+                    <path d="M0,10 Q25,20 50,10 T100,10 L100,20 L0,20 Z" />
+                  </svg>
+                </div>
               </div>
             </div>
           </div>
 
-          {/* ----------------------------------------------------------------- */}
-          {/* ROW 1: PURCHASES OVER TIME (GROUPED COLUMN) & TOP 20 PURCHASES BY */}
-          {/* ----------------------------------------------------------------- */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          {/* ========================================================================= */}
+          {/* SECTION 2: PURCHASING VELOCITY & VENDOR ANALYSIS */}
+          {/* ========================================================================= */}
+          <div className="space-y-3">
+            <div className="space-y-0.5">
+              <h2 className="text-sm font-bold text-slate-800 tracking-tight">
+                Purchasing Velocity & Vendor Analysis
+              </h2>
+              <p className="text-[11px] text-slate-400 font-medium">
+                Monthly purchasing rhythm and category expenditure concentration
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
             {/* Chart 1: Purchases Over Time (Grouped Column Chart) */}
             <div className="lg:col-span-7 bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs flex flex-col justify-between">
               <div>
@@ -1478,11 +1618,22 @@ export function ProcurementDashboardPage() {
               </div>
             </div>
           </div>
+        </div>
 
-          {/* ----------------------------------------------------------------- */}
-          {/* ROW 2: TOTAL COST LOCATION, ON-TIME DELIVERY RATE & ORDERS STATUS */}
-          {/* ----------------------------------------------------------------- */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          {/* ========================================================================= */}
+          {/* SECTION 3: GEOGRAPHIC SPEND & OPERATIONAL FULFILLMENT */}
+          {/* ========================================================================= */}
+          <div className="space-y-3">
+            <div className="space-y-0.5">
+              <h2 className="text-sm font-bold text-slate-800 tracking-tight">
+                Geographic Spend & Operational Fulfillment
+              </h2>
+              <p className="text-[11px] text-slate-400 font-medium">
+                Global procurement footprint, on-time SLA fulfillment, and purchase order workflow
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
             {/* Chart 3: Total Cost Location (Global Geographic Procurement Spend Map) */}
             <div className="lg:col-span-6 bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs flex flex-col justify-between">
               <div>
@@ -1936,11 +2087,22 @@ export function ProcurementDashboardPage() {
               </div>
             </div>
           </div>
+        </div>
 
-          {/* ----------------------------------------------------------------- */}
-          {/* ROW 3: OVERDUE AMOUNT BY SUPPLIER & PURCHASE BY CATEGORY */}
-          {/* ----------------------------------------------------------------- */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          {/* ========================================================================= */}
+          {/* SECTION 4: LIABILITIES & CATEGORY ALLOCATION */}
+          {/* ========================================================================= */}
+          <div className="space-y-3">
+            <div className="space-y-0.5">
+              <h2 className="text-sm font-bold text-slate-800 tracking-tight">
+                Liabilities & Category Allocation
+              </h2>
+              <p className="text-[11px] text-slate-400 font-medium">
+                Aging supplier payables and material category portfolio breakdown
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
             {/* Chart 6: Overdue Amount by Supplier Name (Wide Horizontal Bar Chart) */}
             <div className="lg:col-span-7 bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs flex flex-col justify-between">
               <div>
@@ -2134,7 +2296,23 @@ export function ProcurementDashboardPage() {
             </div>
           </div>
         </div>
-      </main>
-    </div>
-  );
+      </div>
+
+      {/* In-Dashboard Procurement Modal */}
+      <ProcurementDashboardModal
+        modalState={procModal}
+        onClose={() => setProcModal((prev) => ({ ...prev, isOpen: false }))}
+        currencyCfg={{ symbol: "৳", code: "BDT", format: "en-IN" }}
+        purchases={filteredPurchases}
+        bills={filteredBills}
+        returns={filteredReturns}
+        trendData={purchasesOverTimeData}
+        deptData={departmentCostData}
+        poList={storedPOs}
+        materialReceipts={materialReceipts}
+        topSuppliers={topSuppliersData}
+      />
+    </main>
+  </div>
+);
 }

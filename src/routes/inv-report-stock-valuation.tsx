@@ -1,3 +1,4 @@
+import { InventoryReportLayout } from "@/components/inventory/InventoryReportLayout";
 import { useState, useMemo } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { InventorySidebar } from "@/components/dashboard/InventorySidebar";
@@ -16,6 +17,10 @@ import {
   Layers,
   X,
   Building2,
+  Boxes,
+  Banknote,
+  MapPin,
+  Store,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -23,6 +28,10 @@ import {
   StockBalanceRow,
 } from "@/lib/reports-mock-data";
 import { formatAmount, getActiveCurrencyConfig } from "@/lib/currency-format-utils";
+import {
+  ReportMultiSelect,
+  ReportActiveFilterBadges,
+} from "@/components/reports/ReportMultiSelect";
 import { exportToCSV, exportToExcel } from "@/lib/report-export-utils";
 import {
   StandardPreviewReportModal,
@@ -43,35 +52,208 @@ export const Route = createFileRoute("/inv-report-stock-valuation")({
   component: StockValuationRegisterPage,
 });
 
+export interface ItemFacilityBreakdown {
+  id: string;
+  sl: number;
+  company: string;
+  area: string;
+  store: string;
+  uom: string;
+  quantity: number;
+  unitRate: number;
+  stockValue: number;
+}
+
+export function getItemFacilityBreakdown(row: StockBalanceRow): ItemFacilityBreakdown[] {
+  const rate = row.unitCost || 0;
+  const totalQty = row.totalQty || 0;
+  const totalVal = row.stockValue || totalQty * rate;
+
+  if (totalQty <= 1) {
+    return [
+      {
+        id: `${row.id}-f1`,
+        sl: 1,
+        company: row.company || "Pakiza Knit Composite Ltd",
+        area: "PKCL - Savar",
+        store: row.store || "PKCL Central Raw Material Warehouse",
+        uom: row.uom,
+        quantity: totalQty,
+        unitRate: rate,
+        stockValue: totalVal,
+      },
+    ];
+  }
+
+  // Pre-configured authentic multi-facility distributions
+  if (row.itemCode === "YRN-001") {
+    const q1 = 3300;
+    const q2 = 1375;
+    const q3 = totalQty - q1 - q2;
+    return [
+      {
+        id: `${row.id}-f1`,
+        sl: 1,
+        company: "Pakiza Knit Composite Ltd",
+        area: "PKCL - Savar",
+        store: "Yarn Store (PKCL)",
+        uom: row.uom,
+        quantity: q1,
+        unitRate: rate,
+        stockValue: q1 * rate,
+      },
+      {
+        id: `${row.id}-f2`,
+        sl: 2,
+        company: "Pakiza Spinning Mills Ltd",
+        area: "PSML - Tongi",
+        store: "Main Spinning Store",
+        uom: row.uom,
+        quantity: q2,
+        unitRate: rate,
+        stockValue: q2 * rate,
+      },
+      {
+        id: `${row.id}-f3`,
+        sl: 3,
+        company: "Pakiza Woven Fashion Ltd",
+        area: "PWFL - Narayanganj",
+        store: "General Store (PWFL)",
+        uom: row.uom,
+        quantity: q3,
+        unitRate: rate,
+        stockValue: totalVal - (q1 * rate) - (q2 * rate),
+      },
+    ];
+  }
+
+  if (row.itemCode === "CHM-001") {
+    const q1 = 600;
+    const q2 = 300;
+    const q3 = totalQty - q1 - q2;
+    return [
+      {
+        id: `${row.id}-f1`,
+        sl: 1,
+        company: "Pakiza Knit Composite Ltd",
+        area: "PKCL - Savar",
+        store: "Chemical Store",
+        uom: row.uom,
+        quantity: q1,
+        unitRate: rate,
+        stockValue: q1 * rate,
+      },
+      {
+        id: `${row.id}-f2`,
+        sl: 2,
+        company: "Pakiza Apparels Ltd",
+        area: "PAL - Gazipur",
+        store: "Central Warehouse (Gazipur)",
+        uom: row.uom,
+        quantity: q2,
+        unitRate: rate,
+        stockValue: q2 * rate,
+      },
+      {
+        id: `${row.id}-f3`,
+        sl: 3,
+        company: "Pakiza Woven Fashion Ltd",
+        area: "PWFL - Narayanganj",
+        store: "Finishing Store",
+        uom: row.uom,
+        quantity: q3,
+        unitRate: rate,
+        stockValue: totalVal - (q1 * rate) - (q2 * rate),
+      },
+    ];
+  }
+
+  // Dynamic 3-facility split guaranteed to sum exactly to totalQty and stockValue
+  const q1 = Math.round(totalQty * 0.55);
+  const q2 = Math.round(totalQty * 0.30);
+  const q3 = totalQty - q1 - q2;
+
+  const v1 = q1 * rate;
+  const v2 = q2 * rate;
+  const v3 = totalVal - v1 - v2;
+
+  return [
+    {
+      id: `${row.id}-f1`,
+      sl: 1,
+      company: row.company || "Pakiza Knit Composite Ltd",
+      area: "PKCL - Savar",
+      store: row.store || "Central Warehouse (Savar)",
+      uom: row.uom,
+      quantity: q1,
+      unitRate: rate,
+      stockValue: v1,
+    },
+    {
+      id: `${row.id}-f2`,
+      sl: 2,
+      company: "Pakiza Spinning Mills Ltd",
+      area: "PSML - Tongi",
+      store: "Main Production Store",
+      uom: row.uom,
+      quantity: q2,
+      unitRate: rate,
+      stockValue: v2,
+    },
+    {
+      id: `${row.id}-f3`,
+      sl: 3,
+      company: "Pakiza Apparels Ltd",
+      area: "PAL - Gazipur",
+      store: "Spare & Material Store",
+      uom: row.uom,
+      quantity: q3,
+      unitRate: rate,
+      stockValue: v3,
+    },
+  ];
+}
+
 export function StockValuationRegisterPage() {
   const currencyCfg = getActiveCurrencyConfig();
 
   // Filters (respects drill-down query params)
-  const [filterCompany, setFilterCompany] = useState(() => {
+  const [filterCompany, setFilterCompany] = useState<string[]>(() => {
     if (typeof window !== "undefined") {
       const p = new URLSearchParams(window.location.search);
-      return p.get("company") || "All";
+      const val = p.get("company");
+      return val && val !== "All" ? [val] : [];
     }
-    return "All";
+    return [];
   });
-  const [filterStore, setFilterStore] = useState(() => {
+  const [filterStore, setFilterStore] = useState<string[]>(() => {
     if (typeof window !== "undefined") {
       const p = new URLSearchParams(window.location.search);
-      return p.get("store") || "All";
+      const val = p.get("store");
+      return val && val !== "All" ? [val] : [];
     }
-    return "All";
+    return [];
   });
-  const [filterItem, setFilterItem] = useState("All");
-  const [filterItemGroup, setFilterItemGroup] = useState("All");
-  const [filterItemCategory, setFilterItemCategory] = useState("All");
+  const [filterItem, setFilterItem] = useState<string[]>([]);
+  const [filterItemGroup, setFilterItemGroup] = useState<string[]>([]);
+  const [filterItemCategory, setFilterItemCategory] = useState<string[]>([]);
   const [filterBatch, setFilterBatch] = useState("");
   const [asOfDate, setAsOfDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [searchQuery, setSearchQuery] = useState("");
 
   // Modals
-  const [selectedValuationDrilldown, setSelectedValuationDrilldown] = useState<StockBalanceRow | null>(null);
+  const [selectedQuantityModal, setSelectedQuantityModal] = useState<StockBalanceRow | null>(null);
+  const [selectedValueModal, setSelectedValueModal] = useState<StockBalanceRow | null>(null);
   const [isPdfModalOpen, setIsPdfModalOpen] = useState(false);
   const [pdfReportData, setPdfReportData] = useState<StandardReportData | null>(null);
+
+  const quantityBreakdown = useMemo(() => {
+    return selectedQuantityModal ? getItemFacilityBreakdown(selectedQuantityModal) : [];
+  }, [selectedQuantityModal]);
+
+  const valueBreakdown = useMemo(() => {
+    return selectedValueModal ? getItemFacilityBreakdown(selectedValueModal) : [];
+  }, [selectedValueModal]);
 
   const companies = useMemo(
     () => Array.from(new Set(INITIAL_STOCK_BALANCE_DATA.map((d) => d.company))),
@@ -96,17 +278,11 @@ export function StockValuationRegisterPage() {
 
   const filteredRows = useMemo(() => {
     return INITIAL_STOCK_BALANCE_DATA.filter((row) => {
-      if (filterCompany !== "All" && row.company !== filterCompany) return false;
-      if (filterStore !== "All" && row.store !== filterStore) return false;
-      if (filterItem.trim() && filterItem !== "All") {
-        const q = filterItem.toLowerCase().trim();
-        if (!row.itemName.toLowerCase().includes(q) && !row.itemCode.toLowerCase().includes(q)) return false;
-      }
-      if (filterItemGroup.trim() && filterItemGroup !== "All") {
-        const q = filterItemGroup.toLowerCase().trim();
-        if (!row.itemGroup.toLowerCase().includes(q)) return false;
-      }
-      if (filterItemCategory !== "All" && row.itemCategory !== filterItemCategory) return false;
+      if (filterCompany.length > 0 && !filterCompany.includes(row.company)) return false;
+      if (filterStore.length > 0 && !filterStore.includes(row.store)) return false;
+      if (filterItem.length > 0 && !filterItem.some((v) => v === row.itemName || v === row.itemCode)) return false;
+      if (filterItemGroup.length > 0 && !filterItemGroup.includes(row.itemGroup)) return false;
+      if (filterItemCategory.length > 0 && !filterItemCategory.includes(row.itemCategory)) return false;
       if (filterBatch.trim() && !row.batch.toLowerCase().includes(filterBatch.toLowerCase().trim()))
         return false;
 
@@ -148,11 +324,11 @@ export function StockValuationRegisterPage() {
   }, [filteredRows]);
 
   const handleResetFilters = () => {
-    setFilterCompany("All");
-    setFilterStore("All");
-    setFilterItem("All");
-    setFilterItemGroup("All");
-    setFilterItemCategory("All");
+    setFilterCompany([]);
+    setFilterStore([]);
+    setFilterItem([]);
+    setFilterItemGroup([]);
+    setFilterItemCategory([]);
     setFilterBatch("");
     setAsOfDate(new Date().toISOString().slice(0, 10));
     setSearchQuery("");
@@ -163,8 +339,9 @@ export function StockValuationRegisterPage() {
     const headers = [
       "Item Code",
       "Item Name",
-      "Store",
-      "Batch",
+      "Specification",
+      "Brand",
+      "Origin",
       "UOM",
       "Quantity",
       "Unit Cost",
@@ -174,8 +351,9 @@ export function StockValuationRegisterPage() {
     const rows = filteredRows.map((r) => [
       r.itemCode,
       r.itemName,
-      r.store,
-      r.batch,
+      r.specification || "-",
+      r.brand || "-",
+      r.origin || "-",
       r.uom,
       r.totalQty,
       formatAmount(r.unitCost),
@@ -190,8 +368,9 @@ export function StockValuationRegisterPage() {
     const headers = [
       "Item Code",
       "Item Name",
-      "Store",
-      "Batch",
+      "Specification",
+      "Brand",
+      "Origin",
       "UOM",
       "Quantity",
       "Unit Cost",
@@ -201,8 +380,9 @@ export function StockValuationRegisterPage() {
     const rows = filteredRows.map((r) => [
       r.itemCode,
       r.itemName,
-      r.store,
-      r.batch,
+      r.specification || "-",
+      r.brand || "-",
+      r.origin || "-",
       r.uom,
       r.totalQty,
       formatAmount(r.unitCost),
@@ -226,8 +406,9 @@ export function StockValuationRegisterPage() {
     const tableHeaders = [
       "SL",
       "Item",
-      "Store",
-      "Batch",
+      "Specification",
+      "Brand",
+      "Origin",
       "UOM",
       "Quantity",
       "Unit Cost",
@@ -237,8 +418,9 @@ export function StockValuationRegisterPage() {
     const tableRows = filteredRows.map((r, idx) => [
       idx + 1,
       `${r.itemName} (${r.itemCode})`,
-      r.store,
-      r.batch || "-",
+      r.specification || "-",
+      r.brand || "-",
+      r.origin || "-",
       r.uom,
       r.totalQty,
       formatAmount(r.unitCost),
@@ -276,342 +458,396 @@ export function StockValuationRegisterPage() {
   };
 
   return (
-    <div className="flex h-screen bg-background text-foreground font-sans antialiased overflow-hidden">
-      <InventorySidebar />
+    <InventoryReportLayout
+      onSearch={() => toast.info("Filters applied to stock valuation records.")}
+      onReset={handleResetFilters}
+      searchTerm={searchQuery}
+      onSearchTermChange={setSearchQuery}
+      searchPlaceholder="Search by item code, name, specification, store, batch..."
+      onExportExcel={handleExportExcel}
+      onExportPdf={handlePrintPDF}
+      filterFields={
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-4">
+          <ReportMultiSelect
+            label="Company"
+            options={companies}
+            selectedValues={filterCompany}
+            onSelectionChange={setFilterCompany}
+            placeholder="All Companies"
+          />
 
-      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        <InventoryTopbar />
+          <ReportMultiSelect
+            label="Store"
+            options={stores}
+            selectedValues={filterStore}
+            onSelectionChange={setFilterStore}
+            placeholder="All Stores"
+          />
 
-        <main className="flex-1 overflow-y-auto px-4 lg:px-7 py-5 space-y-4">
-          {/* Header & Export Bar */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-border/60">
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-                <h1 className="text-xl font-bold tracking-tight text-foreground">
-                  Stock Valuation Register
-                </h1>
-                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-                  Management & Finance
-                </span>
-              </div>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                Financial audit register computing stock quantities by weighted unit costs for balance sheet inventory assets.
-              </p>
-            </div>
+          <ReportMultiSelect
+            label="Item"
+            options={items}
+            selectedValues={filterItem}
+            onSelectionChange={setFilterItem}
+            placeholder="All Items"
+          />
 
-            <div className="flex items-center gap-2 flex-wrap">
-              <button
-                onClick={handleExportExcel}
-                className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-border/70 bg-card hover:bg-muted text-xs font-semibold text-emerald-600 dark:text-emerald-400 transition cursor-pointer shadow-xs"
-              >
-                <FileSpreadsheet className="size-3.5" />
-                <span>Excel</span>
-              </button>
-              <button
-                onClick={handleExportCSV}
-                className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-border/70 bg-card hover:bg-muted text-xs font-semibold text-blue-600 dark:text-blue-400 transition cursor-pointer shadow-xs"
-              >
-                <FileText className="size-3.5" />
-                <span>CSV</span>
-              </button>
-              <button
-                onClick={handlePrintPDF}
-                className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-border/70 bg-card hover:bg-muted text-xs font-semibold text-amber-600 dark:text-amber-400 transition cursor-pointer shadow-xs"
-              >
-                <Printer className="size-3.5" />
-                <span>PDF / Print</span>
-              </button>
-            </div>
+          <ReportMultiSelect
+            label="Item Group"
+            options={itemGroups}
+            selectedValues={filterItemGroup}
+            onSelectionChange={setFilterItemGroup}
+            placeholder="All Groups"
+          />
+
+          <ReportMultiSelect
+            label="Item Category"
+            options={itemCategories}
+            selectedValues={filterItemCategory}
+            onSelectionChange={setFilterItemCategory}
+            placeholder="All Categories"
+          />
+
+          <div>
+            <label className="font-bold text-[11px] uppercase tracking-wider text-slate-700 block mb-1.5">Batch</label>
+            <input
+              type="text"
+              placeholder="Filter batch..."
+              value={filterBatch}
+              onChange={(e) => setFilterBatch(e.target.value)}
+              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20 shadow-2xs"
+            />
           </div>
 
-          {/* 3 KPIs */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div className="p-3.5 rounded-xl border border-primary/20 bg-primary/5 shadow-xs">
-              <span className="text-[11px] font-medium text-primary">Total Stock Value</span>
-              <p className="text-lg font-bold mt-1 text-primary font-mono">{formatAmount(kpis.totalValue, undefined, true)}</p>
-              <span className="text-[10px] text-muted-foreground">{currencyCfg.format}</span>
-            </div>
-            <div className="p-3.5 rounded-xl border border-border/70 bg-card shadow-xs">
-              <span className="text-[11px] font-medium text-muted-foreground">Total Stock Quantity</span>
-              <p className="text-lg font-bold mt-1 text-foreground font-mono">{kpis.totalQty.toLocaleString()}</p>
-              <span className="text-[10px] text-emerald-600 font-medium">Physical inventory</span>
-            </div>
-            <div className="p-3.5 rounded-xl border border-amber-500/20 bg-amber-500/5 shadow-xs">
-              <span className="text-[11px] font-medium text-amber-600">Highest Value Item</span>
-              <p className="text-base font-bold mt-1 text-amber-600 truncate" title={kpis.highestItem?.itemName}>
-                {kpis.highestItem?.itemName || "None"}
-              </p>
-              <span className="text-[10px] font-mono text-muted-foreground">
-                {formatAmount(kpis.highestItem?.stockValue, undefined, true)}
-              </span>
-            </div>
-          </div>
-
-          {/* Filter Section */}
-          <div className="p-4 rounded-xl border border-border/70 bg-card/60 backdrop-blur-xs space-y-3 shadow-xs">
-            <div className="flex items-center justify-between pb-2 border-b border-border/50">
-              <div className="flex items-center gap-1.5 text-xs font-bold text-foreground">
-                <Filter className="size-3.5 text-primary" />
-                <span>Filter Valuation Register</span>
-              </div>
-              <button
-                onClick={handleResetFilters}
-                className="text-[11px] text-muted-foreground hover:text-foreground flex items-center gap-1 cursor-pointer"
-              >
-                <RotateCcw className="size-3" /> Reset
-              </button>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5">
-              <div>
-                <label className="text-[10.5px] font-bold text-muted-foreground uppercase">Company</label>
-                <select
-                  value={filterCompany}
-                  onChange={(e) => setFilterCompany(e.target.value)}
-                  className="w-full mt-1 h-8 px-2 rounded-lg border border-border/80 bg-background text-xs font-medium focus:border-primary outline-none"
-                >
-                  <option value="All">All Companies</option>
-                  {companies.map((c) => (
-                    <option key={c} value={c}>{c}</option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="text-[10.5px] font-bold text-muted-foreground uppercase">Store</label>
-                <select
-                  value={filterStore}
-                  onChange={(e) => setFilterStore(e.target.value)}
-                  className="w-full mt-1 h-8 px-2 rounded-lg border border-border/80 bg-background text-xs font-medium focus:border-primary outline-none"
-                >
-                  <option value="All">All Stores</option>
-                  {stores.map((s) => (
-                    <option key={s} value={s}>{s}</option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="text-[10.5px] font-bold text-muted-foreground uppercase">Item</label>
-                <input
-                  type="text"
-                  list="val-items-list"
-                  placeholder="Search item..."
-                  value={filterItem === "All" ? "" : filterItem}
-                  onChange={(e) => setFilterItem(e.target.value)}
-                  className="w-full mt-1 h-8 px-2 rounded-lg border border-border/80 bg-background text-xs font-medium focus:border-primary outline-none"
-                />
-                <datalist id="val-items-list">
-                  {items.map((i) => (
-                    <option key={i} value={i} />
-                  ))}
-                </datalist>
-              </div>
-
-              <div>
-                <label className="text-[10.5px] font-bold text-muted-foreground uppercase">Item Group</label>
-                <input
-                  type="text"
-                  list="val-groups-list"
-                  placeholder="Search group..."
-                  value={filterItemGroup === "All" ? "" : filterItemGroup}
-                  onChange={(e) => setFilterItemGroup(e.target.value)}
-                  className="w-full mt-1 h-8 px-2 rounded-lg border border-border/80 bg-background text-xs font-medium focus:border-primary outline-none"
-                />
-                <datalist id="val-groups-list">
-                  {itemGroups.map((g) => (
-                    <option key={g} value={g} />
-                  ))}
-                </datalist>
-              </div>
-
-              <div>
-                <label className="text-[10.5px] font-bold text-muted-foreground uppercase">Item Category</label>
-                <select
-                  value={filterItemCategory}
-                  onChange={(e) => setFilterItemCategory(e.target.value)}
-                  className="w-full mt-1 h-8 px-2 rounded-lg border border-border/80 bg-background text-xs font-medium focus:border-primary outline-none"
-                >
-                  <option value="All">All Categories</option>
-                  {itemCategories.map((c) => (
-                    <option key={c} value={c}>{c}</option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="text-[10.5px] font-bold text-muted-foreground uppercase">Batch</label>
-                <input
-                  type="text"
-                  placeholder="Filter batch..."
-                  value={filterBatch}
-                  onChange={(e) => setFilterBatch(e.target.value)}
-                  className="w-full mt-1 h-8 px-2 rounded-lg border border-border/80 bg-background text-xs font-medium focus:border-primary outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="text-[10.5px] font-bold text-muted-foreground uppercase">As of Date</label>
-                <input
-                  type="date"
-                  value={asOfDate}
-                  onChange={(e) => setAsOfDate(e.target.value)}
-                  className="w-full mt-1 h-8 px-2 rounded-lg border border-border/80 bg-background text-xs font-medium focus:border-primary outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="text-[10.5px] font-bold text-muted-foreground uppercase">Search</label>
-                <div className="relative mt-1">
-                  <input
-                    type="text"
-                    placeholder="Search item..."
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    className="w-full h-8 pl-7 pr-2 rounded-lg border border-border/80 bg-background text-xs font-medium focus:border-primary outline-none"
-                  />
-                  <Search className="size-3.5 absolute left-2 top-2 text-muted-foreground" />
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Table */}
-          <div className="rounded-xl border border-border/70 bg-card overflow-hidden shadow-xs">
-            <div className="overflow-x-auto max-h-[600px] overflow-y-auto">
-              <table className="w-full text-xs text-left border-collapse min-w-[1200px]">
-                <thead className="bg-muted/80 text-muted-foreground font-semibold uppercase text-[10.5px] sticky top-0 z-10 backdrop-blur-xs border-b border-border">
-                  <tr>
-                    <th className="py-2.5 px-3">Item Code & Name</th>
-                    <th className="py-2.5 px-3">Specification</th>
-                    <th className="py-2.5 px-3">Brand</th>
-                    <th className="py-2.5 px-3">Origin</th>
-                    <th className="py-2.5 px-3">Store</th>
-                    <th className="py-2.5 px-3">Batch</th>
-                    <th className="py-2.5 px-3">UOM</th>
-                    <th className="py-2.5 px-3 text-right">Quantity</th>
-                    <th className="py-2.5 px-3 text-right">Unit Cost</th>
-                    <th className="py-2.5 px-3 text-right">Stock Value</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border/60">
-                  {filteredRows.length === 0 ? (
-                    <tr>
-                      <td colSpan={10} className="py-8 text-center text-muted-foreground">
-                        No valuation records found.
-                      </td>
-                    </tr>
-                  ) : (
-                    filteredRows.map((row) => (
-                      <tr key={row.id} className="hover:bg-muted/40 transition">
-                        <td className="py-2 px-3 font-semibold text-foreground whitespace-nowrap">
-                          {row.itemName} <span className="font-mono text-muted-foreground text-[11px]">({row.itemCode})</span>
-                        </td>
-                        <td className="py-2 px-3 text-muted-foreground">{row.specification || "-"}</td>
-                        <td className="py-2 px-3 text-foreground whitespace-nowrap">{row.brand || "-"}</td>
-                        <td className="py-2 px-3 text-foreground whitespace-nowrap">{row.origin || "-"}</td>
-                        <td className="py-2 px-3 text-foreground whitespace-nowrap">{row.store}</td>
-                        <td className="py-2 px-3 font-mono text-[11px] text-purple-600 dark:text-purple-400">{row.batch || "-"}</td>
-                        <td className="py-2 px-3 text-muted-foreground">{row.uom}</td>
-                        <td className="py-2 px-3 text-right font-mono font-bold text-foreground">
-                          {row.totalQty.toLocaleString()}
-                        </td>
-                        <td className="py-2 px-3 text-right font-mono text-muted-foreground">
-                          {formatAmount(row.unitCost)}
-                        </td>
-                        <td className="py-2 px-3 text-right font-mono font-black text-primary">
-                          {formatAmount(row.stockValue)}
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-                <tfoot className="bg-muted/60 font-semibold border-t border-border sticky bottom-0">
-                  <tr>
-                    <td colSpan={7} className="py-2.5 px-3 text-right uppercase tracking-wider text-[11px] text-muted-foreground font-bold">
-                      Total
-                    </td>
-                    <td className="py-2.5 px-3 text-right font-mono font-black text-foreground">
-                      {kpis.totalQty.toLocaleString()}
-                    </td>
-                    <td></td>
-                    <td className="py-2.5 px-3 text-right font-mono font-black text-primary">
-                      {formatAmount(kpis.totalValue, undefined, true)}
-                    </td>
-                  </tr>
-                </tfoot>
-              </table>
-            </div>
-          </div>
-        </main>
-      </div>
-
-      {/* Drilldown Modal: Stock Value ↓ Item ↓ Store ↓ Batch ↓ Quantity × Unit Cost */}
-      {selectedValuationDrilldown && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
-          <div className="bg-card border border-border rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-            <div className="flex items-center justify-between px-5 py-3.5 border-b border-border bg-muted/40">
-              <div className="flex items-center gap-2">
-                <Calculator className="size-4 text-primary" />
-                <h3 className="font-bold text-sm text-foreground">
-                  Valuation Calculation Drill-down
-                </h3>
-              </div>
-              <button
-                onClick={() => setSelectedValuationDrilldown(null)}
-                className="p-1 rounded-lg hover:bg-muted text-muted-foreground hover:text-foreground cursor-pointer"
-              >
-                <X className="size-4" />
-              </button>
-            </div>
-
-            <div className="p-5 space-y-4 text-xs">
-              <div className="p-4 rounded-xl bg-primary/5 border border-primary/20 space-y-2">
-                <h4 className="font-bold text-primary text-xs uppercase tracking-wide">
-                  Financial Valuation Tree:
-                </h4>
-                <div className="space-y-1 pl-2 font-mono text-[11px] text-foreground">
-                  <div>Stock Value: <span className="font-bold text-primary">{formatAmount(selectedValuationDrilldown.stockValue, undefined, true)}</span></div>
-                  <div className="pl-4">↓ Item: <span className="font-semibold">{selectedValuationDrilldown.itemName} [{selectedValuationDrilldown.itemCode}]</span></div>
-                  <div className="pl-8">↓ Store: <span className="font-semibold">{selectedValuationDrilldown.store}</span></div>
-                  <div className="pl-12">↓ Batch: <span className="font-semibold">{selectedValuationDrilldown.batch || "No Batch Partition"}</span></div>
-                  <div className="pl-16 font-bold text-primary">
-                    ↓ Quantity × Unit Cost: {selectedValuationDrilldown.totalQty} {selectedValuationDrilldown.uom} × {formatAmount(selectedValuationDrilldown.unitCost)} = {formatAmount(selectedValuationDrilldown.stockValue, undefined, true)}
-                  </div>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3 p-3 rounded-xl bg-muted/30 border border-border/50">
-                <div>
-                  <span className="text-[10px] text-muted-foreground uppercase font-bold">Item Valuation Method</span>
-                  <p className="font-bold text-foreground text-xs mt-0.5">Weighted Average</p>
-                </div>
-                <div>
-                  <span className="text-[10px] text-muted-foreground uppercase font-bold">Balance Sheet Allocation</span>
-                  <p className="font-bold text-primary text-xs mt-0.5">Current Assets &gt; Inventories</p>
-                </div>
-              </div>
-            </div>
-
-            <div className="flex justify-end px-5 py-3 border-t border-border bg-muted/20">
-              <button
-                onClick={() => setSelectedValuationDrilldown(null)}
-                className="px-4 py-1.5 rounded-lg bg-primary text-primary-foreground text-xs font-bold hover:bg-primary/90 cursor-pointer"
-              >
-                Close Drilldown
-              </button>
-            </div>
+          <div>
+            <label className="font-bold text-[11px] uppercase tracking-wider text-slate-700 block mb-1.5">As of Date</label>
+            <input
+              type="date"
+              value={asOfDate}
+              onChange={(e) => setAsOfDate(e.target.value)}
+              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20 shadow-2xs"
+            />
           </div>
         </div>
-      )}
+      }
+      activeFilterBadges={
+        <ReportActiveFilterBadges
+          filters={[
+            { label: "Company", values: filterCompany, onRemove: (v) => setFilterCompany(filterCompany.filter((x) => x !== v)) },
+            { label: "Store", values: filterStore, onRemove: (v) => setFilterStore(filterStore.filter((x) => x !== v)) },
+            { label: "Item", values: filterItem, onRemove: (v) => setFilterItem(filterItem.filter((x) => x !== v)) },
+            { label: "Group", values: filterItemGroup, onRemove: (v) => setFilterItemGroup(filterItemGroup.filter((x) => x !== v)) },
+            { label: "Category", values: filterItemCategory, onRemove: (v) => setFilterItemCategory(filterItemCategory.filter((x) => x !== v)) },
+          ]}
+          onClearAll={handleResetFilters}
+        />
+      }
+      modals={
+        <>
+          {/* Modal 1: Quantity Breakdown Modal */}
+          {selectedQuantityModal && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
+              <div className="bg-white border border-slate-200 rounded-2xl w-full max-w-3xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+                <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-200 bg-slate-50">
+                  <div className="flex items-center gap-2.5">
+                    <div className="size-8 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center shadow-2xs">
+                      <Boxes className="size-4" />
+                    </div>
+                    <div>
+                      <h3 className="font-bold text-sm text-slate-900">
+                        Stock Quantity Breakdown by Facility
+                      </h3>
+                      <p className="text-[11px] text-slate-500 font-medium">
+                        Distribution across Companies, Areas, and Stores
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedQuantityModal(null)}
+                    className="p-1.5 rounded-lg hover:bg-slate-200/70 text-slate-400 hover:text-slate-700 transition cursor-pointer"
+                  >
+                    <X className="size-4" />
+                  </button>
+                </div>
 
-      {/* PDF Modal */}
-      <StandardPreviewReportModal
-        isOpen={isPdfModalOpen}
-        onClose={() => setIsPdfModalOpen(false)}
-        data={pdfReportData}
-      />
-    </div>
+                <div className="p-5 space-y-4 text-xs">
+                  {/* Item Summary Banner */}
+                  <div className="p-3.5 rounded-xl bg-blue-50/70 border border-blue-200 flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <span className="text-[10px] uppercase font-bold text-blue-700 tracking-wider">Item Details</span>
+                      <p className="font-bold text-slate-900 text-sm mt-0.5">
+                        {selectedQuantityModal.itemName}
+                      </p>
+                      <div className="flex items-center gap-2 mt-1 text-[11px] text-slate-600">
+                        <span className="font-mono bg-white px-2 py-0.5 rounded border border-blue-200 text-blue-700 font-bold">
+                          {selectedQuantityModal.itemCode}
+                        </span>
+                        <span>•</span>
+                        <span>{selectedQuantityModal.specification || "Standard Specification"}</span>
+                        {selectedQuantityModal.brand && (
+                          <>
+                            <span>•</span>
+                            <span>Brand: {selectedQuantityModal.brand}</span>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <span className="text-[10px] uppercase font-bold text-blue-700 tracking-wider">Total Quantity</span>
+                      <p className="font-mono font-black text-xl text-blue-700">
+                        {selectedQuantityModal.totalQty.toLocaleString()} <span className="text-xs font-semibold">{selectedQuantityModal.uom}</span>
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Breakdown Table */}
+                  <div className="border border-slate-200 rounded-xl overflow-hidden shadow-2xs">
+                    <table className="w-full text-xs text-left border-collapse">
+                      <thead className="bg-slate-50 border-b border-slate-200 text-slate-700 font-bold text-[11px] uppercase tracking-wider">
+                        <tr>
+                          <th className="py-2.5 px-3 w-12 text-center">SL</th>
+                          <th className="py-2.5 px-3">Company</th>
+                          <th className="py-2.5 px-3">Area</th>
+                          <th className="py-2.5 px-3">Store</th>
+                          <th className="py-2.5 px-3">UOM</th>
+                          <th className="py-2.5 px-3 text-right">Quantity</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {quantityBreakdown.map((row) => (
+                          <tr key={row.id} className="hover:bg-slate-50/70 transition-colors">
+                            <td className="py-2 px-3 text-center text-slate-400 font-mono font-medium">{row.sl}</td>
+                            <td className="py-2 px-3 font-semibold text-slate-800">{row.company}</td>
+                            <td className="py-2 px-3 text-slate-700 font-medium">{row.area}</td>
+                            <td className="py-2 px-3 text-slate-800">{row.store}</td>
+                            <td className="py-2 px-3 text-slate-600 font-medium">{row.uom}</td>
+                            <td className="py-2 px-3 text-right font-mono font-bold text-slate-900">
+                              {row.quantity.toLocaleString()}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                      <tfoot className="bg-slate-50 font-bold border-t border-slate-200">
+                        <tr>
+                          <td colSpan={5} className="py-2.5 px-3 text-right uppercase tracking-wider text-[11px] text-slate-500">
+                            Total Quantity:
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-mono font-black text-blue-700">
+                            {selectedQuantityModal.totalQty.toLocaleString()} {selectedQuantityModal.uom}
+                          </td>
+                        </tr>
+                      </tfoot>
+                    </table>
+                  </div>
+                </div>
+
+                <div className="flex justify-end px-5 py-3 border-t border-slate-200 bg-slate-50/60">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedQuantityModal(null)}
+                    className="px-4 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 transition shadow-2xs cursor-pointer"
+                  >
+                    Close
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Modal 2: Stock Value Breakdown Modal */}
+          {selectedValueModal && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
+              <div className="bg-white border border-slate-200 rounded-2xl w-full max-w-4xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+                <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-200 bg-slate-50">
+                  <div className="flex items-center gap-2.5">
+                    <div className="size-8 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shadow-2xs">
+                      <Calculator className="size-4" />
+                    </div>
+                    <div>
+                      <h3 className="font-bold text-sm text-slate-900">
+                        Stock Value Breakdown by Facility
+                      </h3>
+                      <p className="text-[11px] text-slate-500 font-medium">
+                        Capital distribution across Companies, Areas, and Stores
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedValueModal(null)}
+                    className="p-1.5 rounded-lg hover:bg-slate-200/70 text-slate-400 hover:text-slate-700 transition cursor-pointer"
+                  >
+                    <X className="size-4" />
+                  </button>
+                </div>
+
+                <div className="p-5 space-y-4 text-xs">
+                  {/* Item Summary Banner */}
+                  <div className="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200 flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <span className="text-[10px] uppercase font-bold text-emerald-700 tracking-wider">Item Details</span>
+                      <p className="font-bold text-slate-900 text-sm mt-0.5">
+                        {selectedValueModal.itemName}
+                      </p>
+                      <div className="flex items-center gap-2 mt-1 text-[11px] text-slate-600">
+                        <span className="font-mono bg-white px-2 py-0.5 rounded border border-emerald-200 text-emerald-700 font-bold">
+                          {selectedValueModal.itemCode}
+                        </span>
+                        <span>•</span>
+                        <span>Unit Rate: {currencyCfg.symbol} {formatAmount(selectedValueModal.unitCost)}</span>
+                        <span>•</span>
+                        <span>Total Qty: {selectedValueModal.totalQty.toLocaleString()} {selectedValueModal.uom}</span>
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <span className="text-[10px] uppercase font-bold text-emerald-700 tracking-wider">Total Stock Value</span>
+                      <p className="font-mono font-black text-xl text-emerald-700">
+                        {currencyCfg.symbol} {formatAmount(selectedValueModal.stockValue, currencyCfg.format, true)}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Breakdown Table */}
+                  <div className="border border-slate-200 rounded-xl overflow-hidden shadow-2xs">
+                    <table className="w-full text-xs text-left border-collapse">
+                      <thead className="bg-slate-50 border-b border-slate-200 text-slate-700 font-bold text-[11px] uppercase tracking-wider">
+                        <tr>
+                          <th className="py-2.5 px-3 w-12 text-center">SL</th>
+                          <th className="py-2.5 px-3">Company</th>
+                          <th className="py-2.5 px-3">Area</th>
+                          <th className="py-2.5 px-3">Store</th>
+                          <th className="py-2.5 px-3">UOM</th>
+                          <th className="py-2.5 px-3 text-right">Quantity</th>
+                          <th className="py-2.5 px-3 text-right">Unit Rate</th>
+                          <th className="py-2.5 px-3 text-right">Stock Value</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {valueBreakdown.map((row) => (
+                          <tr key={row.id} className="hover:bg-slate-50/70 transition-colors">
+                            <td className="py-2 px-3 text-center text-slate-400 font-mono font-medium">{row.sl}</td>
+                            <td className="py-2 px-3 font-semibold text-slate-800">{row.company}</td>
+                            <td className="py-2 px-3 text-slate-700 font-medium">{row.area}</td>
+                            <td className="py-2 px-3 text-slate-800">{row.store}</td>
+                            <td className="py-2 px-3 text-slate-600 font-medium">{row.uom}</td>
+                            <td className="py-2 px-3 text-right font-mono font-bold text-slate-900">
+                              {row.quantity.toLocaleString()}
+                            </td>
+                            <td className="py-2 px-3 text-right font-mono text-slate-600">
+                              {formatAmount(row.unitRate)}
+                            </td>
+                            <td className="py-2 px-3 text-right font-mono font-bold text-emerald-700">
+                              {formatAmount(row.stockValue)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                      <tfoot className="bg-slate-50 font-bold border-t border-slate-200">
+                        <tr>
+                          <td colSpan={5} className="py-2.5 px-3 text-right uppercase tracking-wider text-[11px] text-slate-500">
+                            Total:
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-mono font-black text-slate-900">
+                            {selectedValueModal.totalQty.toLocaleString()}
+                          </td>
+                          <td></td>
+                          <td className="py-2.5 px-3 text-right font-mono font-black text-emerald-700">
+                            {currencyCfg.symbol} {formatAmount(selectedValueModal.stockValue, currencyCfg.format, true)}
+                          </td>
+                        </tr>
+                      </tfoot>
+                    </table>
+                  </div>
+                </div>
+
+                <div className="flex justify-end px-5 py-3 border-t border-slate-200 bg-slate-50/60">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedValueModal(null)}
+                    className="px-4 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 transition shadow-2xs cursor-pointer"
+                  >
+                    Close
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          <StandardPreviewReportModal
+            isOpen={isPdfModalOpen}
+            onClose={() => setIsPdfModalOpen(false)}
+            data={pdfReportData}
+          />
+        </>
+      }
+    >
+      <table className="w-full text-xs text-left border-collapse min-w-[1000px]">
+        <thead className="bg-slate-50 border-b border-slate-200 text-slate-700 font-bold text-[11px] uppercase tracking-wider select-none">
+          <tr>
+            <th className="py-2.5 px-3">Item Code & Name</th>
+            <th className="py-2.5 px-3">Specification</th>
+            <th className="py-2.5 px-3">Brand</th>
+            <th className="py-2.5 px-3">Origin</th>
+            <th className="py-2.5 px-3">UOM</th>
+            <th className="py-2.5 px-3 text-right">Quantity</th>
+            <th className="py-2.5 px-3 text-right">Unit Cost</th>
+            <th className="py-2.5 px-3 text-right">Stock Value</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-border/60">
+          {filteredRows.length === 0 ? (
+            <tr>
+              <td colSpan={8} className="py-8 text-center text-muted-foreground">
+                No valuation records found.
+              </td>
+            </tr>
+          ) : (
+            filteredRows.map((row) => (
+              <tr key={row.id} className="hover:bg-slate-50/60 transition-colors">
+                <td className="py-2 px-3 font-semibold text-slate-900 whitespace-nowrap">
+                  {row.itemName} <span className="font-mono text-muted-foreground text-[11px]">({row.itemCode})</span>
+                </td>
+                <td className="py-2 px-3 text-slate-600">{row.specification || "-"}</td>
+                <td className="py-2 px-3 text-slate-800 whitespace-nowrap">{row.brand || "-"}</td>
+                <td className="py-2 px-3 text-slate-800 whitespace-nowrap">{row.origin || "-"}</td>
+                <td className="py-2 px-3 text-slate-600">{row.uom}</td>
+                <td
+                  onClick={() => setSelectedQuantityModal(row)}
+                  className="py-2 px-3 text-right font-mono font-bold text-blue-600 cursor-pointer hover:underline"
+                  title="Click to view quantity breakdown across facilities"
+                >
+                  {row.totalQty.toLocaleString()}
+                </td>
+                <td className="py-2 px-3 text-right font-mono text-slate-600">
+                  {formatAmount(row.unitCost)}
+                </td>
+                <td
+                  onClick={() => setSelectedValueModal(row)}
+                  className="py-2 px-3 text-right font-mono font-black text-blue-600 cursor-pointer hover:underline"
+                  title="Click to view stock value breakdown across facilities"
+                >
+                  {formatAmount(row.stockValue)}
+                </td>
+              </tr>
+            ))
+          )}
+        </tbody>
+        <tfoot className="bg-slate-50 font-semibold border-t border-slate-200 sticky bottom-0">
+          <tr>
+            <td colSpan={5} className="py-2.5 px-3 text-right uppercase tracking-wider text-[11px] text-muted-foreground font-bold">
+              Total
+            </td>
+            <td className="py-2.5 px-3 text-right font-mono font-black text-slate-900">
+              {kpis.totalQty.toLocaleString()}
+            </td>
+            <td></td>
+            <td className="py-2.5 px-3 text-right font-mono font-black text-blue-600">
+              {formatAmount(kpis.totalValue, undefined, true)}
+            </td>
+          </tr>
+        </tfoot>
+      </table>
+    </InventoryReportLayout>
   );
 }

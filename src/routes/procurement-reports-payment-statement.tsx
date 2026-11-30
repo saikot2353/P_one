@@ -13,6 +13,10 @@ import {
   ChevronRight,
   ReceiptText,
 } from "lucide-react";
+import {
+  ReportMultiSelect,
+  ReportActiveFilterBadges,
+} from "@/components/reports/ReportMultiSelect";
 
 export const Route = createFileRoute("/procurement-reports-payment-statement")({
   head: () => ({
@@ -302,13 +306,17 @@ const LOCATION_OPTIONS = [
 
 function ProcurementReportsPaymentStatementPage() {
   // Filter States
-  const [billLocation, setBillLocation] = useState("PAL-Fabric Dyeing");
+  const [billLocation, setBillLocation] = useState<string[]>(["PAL-Fabric Dyeing"]);
   const [dateFrom, setDateFrom] = useState("2025-09-01");
   const [dateTo, setDateTo] = useState("2026-09-08");
 
   // Applied Filters
-  const [appliedFilters, setAppliedFilters] = useState({
-    billLocation: "PAL-Fabric Dyeing",
+  const [appliedFilters, setAppliedFilters] = useState<{
+    billLocation: string[];
+    dateFrom: string;
+    dateTo: string;
+  }>({
+    billLocation: ["PAL-Fabric Dyeing"],
     dateFrom: "2025-09-01",
     dateTo: "2026-09-08",
   });
@@ -337,7 +345,7 @@ function ProcurementReportsPaymentStatementPage() {
   const filteredRecords = useMemo(() => {
     return INITIAL_STATEMENT_RECORDS.filter((rec) => {
       // Location filter
-      if (appliedFilters.billLocation !== "All Locations" && rec.location !== appliedFilters.billLocation) {
+      if (appliedFilters.billLocation.length > 0 && !appliedFilters.billLocation.includes(rec.location)) {
         return false;
       }
       // Table search
@@ -437,25 +445,16 @@ function ProcurementReportsPaymentStatementPage() {
           </div>
 
           {/* Top Filter Card (Matching Screenshot 1 with blue left accent bar) */}
-          <div className="relative overflow-hidden bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg shadow-2xs before:content-[''] before:absolute before:left-0 before:top-0 before:bottom-0 before:w-1.5 before:bg-[#1890ff] p-5 pl-7">
+          <div className="relative overflow-hidden bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg shadow-2xs before:content-[''] before:absolute before:left-0 before:top-0 before:bottom-0 before:w-1.5 before:bg-[#1890ff] p-5 pl-7 space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-4 items-end">
               {/* Bill Location */}
-              <div>
-                <label className="block text-[12px] font-medium text-slate-700 dark:text-slate-300 mb-1">
-                  Bill Location
-                </label>
-                <select
-                  value={billLocation}
-                  onChange={(e) => setBillLocation(e.target.value)}
-                  className="w-full h-8 px-2.5 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded text-xs text-slate-800 dark:text-slate-100 outline-none focus:border-[#1890ff]"
-                >
-                  {LOCATION_OPTIONS.map((loc) => (
-                    <option key={loc} value={loc}>
-                      {loc}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <ReportMultiSelect
+                label="Bill Location"
+                options={LOCATION_OPTIONS.filter((loc) => loc !== "All Locations")}
+                selectedValues={billLocation}
+                onSelectionChange={setBillLocation}
+                placeholder="All Locations"
+              />
 
               {/* Date From */}
               <div>
@@ -505,6 +504,24 @@ function ProcurementReportsPaymentStatementPage() {
                 </button>
               </div>
             </div>
+
+            <ReportActiveFilterBadges
+              filters={[
+                {
+                  label: "Location",
+                  values: billLocation,
+                  onRemove: (v) => {
+                    const next = billLocation.filter((x) => x !== v);
+                    setBillLocation(next);
+                    setAppliedFilters((prev) => ({ ...prev, billLocation: next }));
+                  },
+                },
+              ]}
+              onClearAll={() => {
+                setBillLocation([]);
+                setAppliedFilters((prev) => ({ ...prev, billLocation: [] }));
+              }}
+            />
           </div>
 
           {/* Table Card (Matching Screenshot 1) */}

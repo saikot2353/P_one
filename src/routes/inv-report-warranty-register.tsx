@@ -1,7 +1,6 @@
 import { useState, useMemo, useEffect } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { InventorySidebar } from "@/components/dashboard/InventorySidebar";
-import { InventoryTopbar } from "@/components/dashboard/InventoryTopbar";
+import { InventoryReportLayout } from "@/components/inventory/InventoryReportLayout";
 import {
   FileSpreadsheet,
   Printer,
@@ -40,6 +39,10 @@ import {
   StandardPreviewReportModal,
   StandardReportData,
 } from "@/components/reports/StandardPreviewReportModal";
+import {
+  ReportMultiSelect,
+  ReportActiveFilterBadges,
+} from "@/components/reports/ReportMultiSelect";
 
 export const Route = createFileRoute("/inv-report-warranty-register")({
   head: () => ({
@@ -83,15 +86,13 @@ export function WarrantyRegisterPage() {
   const [quickFilter, setQuickFilter] = useState<QuickFilter>("All");
 
   // Filters
-  const [filterCompany, setFilterCompany] = useState("All");
-  const [filterStore, setFilterStore] = useState("All");
-  const [filterItemGroup, setFilterItemGroup] = useState("All");
-  const [filterItemCategory, setFilterItemCategory] = useState("All");
-  const [filterSupplier, setFilterSupplier] = useState("All");
-  const [filterWarrantyType, setFilterWarrantyType] = useState("All");
-  const [filterWarrantyStatus, setFilterWarrantyStatus] = useState<
-    "All" | WarrantyStatusType
-  >("All");
+  const [filterCompany, setFilterCompany] = useState<string[]>([]);
+  const [filterStore, setFilterStore] = useState<string[]>([]);
+  const [filterItemGroup, setFilterItemGroup] = useState<string[]>([]);
+  const [filterItemCategory, setFilterItemCategory] = useState<string[]>([]);
+  const [filterSupplier, setFilterSupplier] = useState<string[]>([]);
+  const [filterWarrantyType, setFilterWarrantyType] = useState<string[]>([]);
+  const [filterWarrantyStatus, setFilterWarrantyStatus] = useState<string[]>([]);
   const [filterStartDateFrom, setFilterStartDateFrom] = useState("");
   const [filterStartDateTo, setFilterStartDateTo] = useState("");
   const [filterEndDateFrom, setFilterEndDateFrom] = useState("");
@@ -196,21 +197,21 @@ export function WarrantyRegisterPage() {
         return false;
 
       // 2. Dropdown Filters
-      if (filterCompany !== "All" && row.company !== filterCompany) return false;
-      if (filterStore !== "All" && row.warehouseStore !== filterStore) return false;
-      if (filterItemGroup !== "All" && row.itemGroup !== filterItemGroup)
+      if (filterCompany.length > 0 && !filterCompany.includes(row.company)) return false;
+      if (filterStore.length > 0 && !filterStore.includes(row.warehouseStore)) return false;
+      if (filterItemGroup.length > 0 && !filterItemGroup.includes(row.itemGroup))
         return false;
-      if (filterItemCategory !== "All" && row.itemCategory !== filterItemCategory)
+      if (filterItemCategory.length > 0 && !filterItemCategory.includes(row.itemCategory))
         return false;
-      if (filterSupplier !== "All" && row.supplier !== filterSupplier) return false;
+      if (filterSupplier.length > 0 && !filterSupplier.includes(row.supplier)) return false;
       if (
-        filterWarrantyType !== "All" &&
-        row.warrantyType !== filterWarrantyType
+        filterWarrantyType.length > 0 &&
+        !filterWarrantyType.includes(row.warrantyType)
       )
         return false;
       if (
-        filterWarrantyStatus !== "All" &&
-        row.computedStatus !== filterWarrantyStatus
+        filterWarrantyStatus.length > 0 &&
+        !filterWarrantyStatus.includes(row.computedStatus)
       )
         return false;
 
@@ -256,13 +257,13 @@ export function WarrantyRegisterPage() {
 
   const handleResetFilters = () => {
     setQuickFilter("All");
-    setFilterCompany("All");
-    setFilterStore("All");
-    setFilterItemGroup("All");
-    setFilterItemCategory("All");
-    setFilterSupplier("All");
-    setFilterWarrantyType("All");
-    setFilterWarrantyStatus("All");
+    setFilterCompany([]);
+    setFilterStore([]);
+    setFilterItemGroup([]);
+    setFilterItemCategory([]);
+    setFilterSupplier([]);
+    setFilterWarrantyType([]);
+    setFilterWarrantyStatus([]);
     setFilterStartDateFrom("");
     setFilterStartDateTo("");
     setFilterEndDateFrom("");
@@ -516,461 +517,158 @@ export function WarrantyRegisterPage() {
   };
 
   return (
-    <div className="flex h-screen bg-background text-foreground font-sans antialiased overflow-hidden">
-      <InventorySidebar />
-
-      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        <InventoryTopbar />
-
-        <main className="flex-1 overflow-y-auto px-4 lg:px-7 py-5 space-y-4">
-          {/* Header Section */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-border/70">
-            <div>
-              {/* Breadcrumb */}
-              <div className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground mb-1">
-                <span>Inventory Management</span>
-                <ChevronRight className="size-3 text-muted-foreground/50" />
-                <span>Reports</span>
-                <ChevronRight className="size-3 text-muted-foreground/50" />
-                <span className="text-foreground font-semibold">Warranty Register</span>
-              </div>
-
-              <div className="flex items-center gap-2.5">
-                <h1 className="text-xl font-bold tracking-tight text-foreground">
-                  Warranty Register
-                </h1>
-                {/* Subtle & Professional Enterprise Badge */}
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-[11px] font-medium bg-muted/80 text-muted-foreground border border-border/80">
-                  <ShieldCheck className="size-3 text-primary/70 shrink-0" />
-                  <span>MRR Warranty Monitoring</span>
-                </span>
-              </div>
-            </div>
-
-            {/* Export & Action Buttons */}
-            <div className="flex items-center gap-2 flex-wrap shrink-0">
-              <button
-                type="button"
-                onClick={handleExportExcel}
-                className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-border/80 bg-card hover:bg-muted text-xs font-semibold text-emerald-600 dark:text-emerald-400 transition cursor-pointer shadow-2xs"
-                title="Export as Excel (.xls)"
-              >
-                <FileSpreadsheet className="size-3.5" />
-                <span>Excel</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleExportCSV}
-                className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-border/80 bg-card hover:bg-muted text-xs font-semibold text-blue-600 dark:text-blue-400 transition cursor-pointer shadow-2xs"
-                title="Export as CSV (.csv)"
-              >
-                <FileText className="size-3.5" />
-                <span>CSV</span>
-              </button>
-              <button
-                type="button"
-                onClick={handlePrintPDF}
-                className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-border/80 bg-card hover:bg-muted text-xs font-semibold text-amber-600 dark:text-amber-400 transition cursor-pointer shadow-2xs"
-                title="Print or Preview PDF"
-              >
-                <Printer className="size-3.5" />
-                <span>PDF / Print</span>
-              </button>
-            </div>
+    <InventoryReportLayout
+      onSearch={() => toast.info("Filters applied to warranty records.")}
+      onReset={handleResetFilters}
+      searchTerm={searchQuery}
+      onSearchTermChange={setSearchQuery}
+      searchPlaceholder="Search by Item Code, Name, MRR, PO, Brand, Supplier..."
+      onExportExcel={handleExportExcel}
+      onExportPdf={handlePrintPDF}
+      filterFields={
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
+          <ReportMultiSelect
+            label="Company"
+            options={companies}
+            selectedValues={filterCompany}
+            onSelectionChange={setFilterCompany}
+            placeholder="All Companies"
+          />
+          <ReportMultiSelect
+            label="Store"
+            options={stores}
+            selectedValues={filterStore}
+            onSelectionChange={setFilterStore}
+            placeholder="All Stores"
+          />
+          <ReportMultiSelect
+            label="Item Group"
+            options={itemGroups}
+            selectedValues={filterItemGroup}
+            onSelectionChange={setFilterItemGroup}
+            placeholder="All Groups"
+          />
+          <ReportMultiSelect
+            label="Item Category"
+            options={itemCategories}
+            selectedValues={filterItemCategory}
+            onSelectionChange={setFilterItemCategory}
+            placeholder="All Categories"
+          />
+          <ReportMultiSelect
+            label="Supplier"
+            options={suppliers}
+            selectedValues={filterSupplier}
+            onSelectionChange={setFilterSupplier}
+            placeholder="All Suppliers"
+          />
+          <ReportMultiSelect
+            label="Warranty Type"
+            options={warrantyTypes}
+            selectedValues={filterWarrantyType}
+            onSelectionChange={setFilterWarrantyType}
+            placeholder="All Types"
+          />
+          <ReportMultiSelect
+            label="Warranty Status"
+            options={["Active", "Expiring Soon", "Expired", "Upcoming"]}
+            selectedValues={filterWarrantyStatus}
+            onSelectionChange={setFilterWarrantyStatus}
+            placeholder="All Statuses"
+          />
+          <div>
+            <label className="font-bold text-[11px] uppercase tracking-wider text-slate-700 block mb-1.5">Quick Filter</label>
+            <select
+              value={quickFilter}
+              onChange={(e) => setQuickFilter(e.target.value as any)}
+              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20 shadow-2xs"
+            >
+              <option value="All">All Items</option>
+              <option value="Active">Active</option>
+              <option value="Expiring in 30 Days">Expiring in 30 Days</option>
+              <option value="Expiring in 60 Days">Expiring in 60 Days</option>
+              <option value="Expiring in 90 Days">Expiring in 90 Days</option>
+              <option value="Expired">Expired</option>
+            </select>
           </div>
-
-          {/* 4 Dynamic Summary KPI Cards */}
-          <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            {/* 1. Total Warranty Items */}
-            <div className="p-3.5 rounded-xl border border-border/80 bg-card shadow-2xs transition-all hover:border-border">
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">
-                  Total Warranty Items
-                </span>
-                <div className="p-1.5 rounded-md bg-muted text-muted-foreground">
-                  <Package className="size-3.5" />
-                </div>
-              </div>
-              <p className="text-2xl font-bold mt-1 text-foreground font-mono tracking-tight">
-                {overallKpis.totalItems}
-              </p>
-              <span className="text-[10.5px] text-muted-foreground flex items-center gap-1 mt-0.5">
-                Registered warranty records
-              </span>
-            </div>
-
-            {/* 2. Active Warranty (Green) */}
-            <div className="p-3.5 rounded-xl border border-emerald-500/20 bg-emerald-500/[0.04] dark:bg-emerald-950/10 shadow-2xs transition-all hover:border-emerald-500/40">
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400 uppercase tracking-wider">
-                  Active Warranty
-                </span>
-                <div className="p-1.5 rounded-md bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
-                  <CheckCircle2 className="size-3.5" />
-                </div>
-              </div>
-              <p className="text-2xl font-bold mt-1 text-emerald-700 dark:text-emerald-400 font-mono tracking-tight">
-                {overallKpis.activeWarranty}
-              </p>
-              <span className="text-[10.5px] text-emerald-600/80 dark:text-emerald-400/80 flex items-center gap-1 mt-0.5">
-                Within valid coverage period
-              </span>
-            </div>
-
-            {/* 3. Expiring Soon (Amber) */}
-            <div className="p-3.5 rounded-xl border border-amber-500/20 bg-amber-500/[0.04] dark:bg-amber-950/10 shadow-2xs transition-all hover:border-amber-500/40">
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] font-bold text-amber-700 dark:text-amber-400 uppercase tracking-wider">
-                  Expiring Soon
-                </span>
-                <div className="p-1.5 rounded-md bg-amber-500/15 text-amber-600 dark:text-amber-400">
-                  <AlertTriangle className="size-3.5" />
-                </div>
-              </div>
-              <p className="text-2xl font-bold mt-1 text-amber-700 dark:text-amber-400 font-mono tracking-tight">
-                {overallKpis.expiringSoon}
-              </p>
-              <span className="text-[10.5px] text-amber-600/80 dark:text-amber-400/80 flex items-center gap-1 mt-0.5 font-medium">
-                Expiring within next 30 days
-              </span>
-            </div>
-
-            {/* 4. Expired Warranty (Red) */}
-            <div className="p-3.5 rounded-xl border border-rose-500/20 bg-rose-500/[0.04] dark:bg-rose-950/10 shadow-2xs transition-all hover:border-rose-500/40">
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] font-bold text-rose-700 dark:text-rose-400 uppercase tracking-wider">
-                  Expired Warranty
-                </span>
-                <div className="p-1.5 rounded-md bg-rose-500/15 text-rose-600 dark:text-rose-400">
-                  <XCircle className="size-3.5" />
-                </div>
-              </div>
-              <p className="text-2xl font-bold mt-1 text-rose-700 dark:text-rose-400 font-mono tracking-tight">
-                {overallKpis.expiredWarranty}
-              </p>
-              <span className="text-[10.5px] text-rose-600/80 dark:text-rose-400/80 flex items-center gap-1 mt-0.5">
-                Coverage period has ended
-              </span>
-            </div>
+          <div>
+            <label className="font-bold text-[11px] uppercase tracking-wider text-slate-700 block mb-1.5">Start Date From</label>
+            <input
+              type="date"
+              value={filterStartDateFrom}
+              onChange={(e) => setFilterStartDateFrom(e.target.value)}
+              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20 shadow-2xs"
+            />
           </div>
-
-          {/* Quick Status Filter Tabs */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 border-b border-border/60 text-xs font-semibold">
-            {(
-              [
-                { id: "All", label: "All Items", count: enrichedItems.length },
-                { id: "Active", label: "Active", count: overallKpis.activeWarranty },
-                {
-                  id: "Expiring in 30 Days",
-                  label: "Expiring in 30 Days",
-                  count: enrichedItems.filter(
-                    (i) => i.remainingDays >= 0 && i.remainingDays <= 30
-                  ).length,
-                },
-                {
-                  id: "Expiring in 60 Days",
-                  label: "Expiring in 60 Days",
-                  count: enrichedItems.filter(
-                    (i) => i.remainingDays >= 0 && i.remainingDays <= 60
-                  ).length,
-                },
-                {
-                  id: "Expiring in 90 Days",
-                  label: "Expiring in 90 Days",
-                  count: enrichedItems.filter(
-                    (i) => i.remainingDays >= 0 && i.remainingDays <= 90
-                  ).length,
-                },
-                { id: "Expired", label: "Expired", count: overallKpis.expiredWarranty },
-              ] as const
-            ).map((tab) => {
-              const isSelected = quickFilter === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setQuickFilter(tab.id as QuickFilter)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all cursor-pointer flex items-center gap-1.5 ${
-                    isSelected
-                      ? "bg-primary text-primary-foreground shadow-xs"
-                      : "bg-card hover:bg-muted text-muted-foreground border border-border/70"
-                  }`}
-                >
-                  <span>{tab.label}</span>
-                  <span
-                    className={`text-[10.5px] px-1.5 py-0.2 rounded-full font-mono ${
-                      isSelected
-                        ? "bg-primary-foreground/20 text-primary-foreground"
-                        : "bg-muted text-foreground"
-                    }`}
-                  >
-                    {tab.count}
-                  </span>
-                </button>
-              );
-            })}
+          <div>
+            <label className="font-bold text-[11px] uppercase tracking-wider text-slate-700 block mb-1.5">Start Date To</label>
+            <input
+              type="date"
+              value={filterStartDateTo}
+              onChange={(e) => setFilterStartDateTo(e.target.value)}
+              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20 shadow-2xs"
+            />
           </div>
-
-          {/* Refined Filter & Search Panel */}
-          <div className="p-4 rounded-xl border border-border/80 bg-card shadow-2xs space-y-3.5">
-            <div className="flex items-center justify-between pb-2 border-b border-border/60">
-              <div className="flex items-center gap-1.5 text-xs font-bold text-foreground">
-                <Filter className="size-3.5 text-primary" />
-                <span>Filter & Search Criteria</span>
-              </div>
-              <button
-                type="button"
-                onClick={handleResetFilters}
-                className="text-[11px] font-semibold text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-border/70 hover:bg-muted transition-colors cursor-pointer"
-              >
-                <RotateCcw className="size-3" />
-                <span>Reset Filters</span>
-              </button>
-            </div>
-
-            {/* Row 1: Dropdown Filters */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
-              {/* Company */}
-              <div>
-                <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider block">
-                  Company
-                </label>
-                <select
-                  value={filterCompany}
-                  onChange={(e) => setFilterCompany(e.target.value)}
-                  className="w-full mt-1 h-8.5 px-2.5 rounded-lg border border-border/80 bg-background text-xs font-medium focus:border-primary outline-none transition-colors"
-                >
-                  <option value="All">All Companies</option>
-                  {companies.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Warehouse / Store */}
-              <div>
-                <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider block">
-                  Warehouse / Store
-                </label>
-                <select
-                  value={filterStore}
-                  onChange={(e) => setFilterStore(e.target.value)}
-                  className="w-full mt-1 h-8.5 px-2.5 rounded-lg border border-border/80 bg-background text-xs font-medium focus:border-primary outline-none transition-colors"
-                >
-                  <option value="All">All Stores</option>
-                  {stores.map((s) => (
-                    <option key={s} value={s}>
-                      {s}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Item Group */}
-              <div>
-                <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider block">
-                  Item Group
-                </label>
-                <select
-                  value={filterItemGroup}
-                  onChange={(e) => setFilterItemGroup(e.target.value)}
-                  className="w-full mt-1 h-8.5 px-2.5 rounded-lg border border-border/80 bg-background text-xs font-medium focus:border-primary outline-none transition-colors"
-                >
-                  <option value="All">All Item Groups</option>
-                  {itemGroups.map((g) => (
-                    <option key={g} value={g}>
-                      {g}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Item Category */}
-              <div>
-                <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider block">
-                  Item Category
-                </label>
-                <select
-                  value={filterItemCategory}
-                  onChange={(e) => setFilterItemCategory(e.target.value)}
-                  className="w-full mt-1 h-8.5 px-2.5 rounded-lg border border-border/80 bg-background text-xs font-medium focus:border-primary outline-none transition-colors"
-                >
-                  <option value="All">All Categories</option>
-                  {itemCategories.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Supplier */}
-              <div>
-                <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider block">
-                  Supplier
-                </label>
-                <select
-                  value={filterSupplier}
-                  onChange={(e) => setFilterSupplier(e.target.value)}
-                  className="w-full mt-1 h-8.5 px-2.5 rounded-lg border border-border/80 bg-background text-xs font-medium focus:border-primary outline-none transition-colors"
-                >
-                  <option value="All">All Suppliers</option>
-                  {suppliers.map((s) => (
-                    <option key={s} value={s}>
-                      {s}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Warranty Type */}
-              <div>
-                <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider block">
-                  Warranty Type
-                </label>
-                <select
-                  value={filterWarrantyType}
-                  onChange={(e) => setFilterWarrantyType(e.target.value)}
-                  className="w-full mt-1 h-8.5 px-2.5 rounded-lg border border-border/80 bg-background text-xs font-medium focus:border-primary outline-none transition-colors"
-                >
-                  <option value="All">All Warranty Types</option>
-                  {warrantyTypes.map((w) => (
-                    <option key={w} value={w}>
-                      {w}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            {/* Row 2: Status, Date Ranges, Search by Code/Name/MRR */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 pt-1">
-              {/* Warranty Status */}
-              <div>
-                <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider block">
-                  Warranty Status
-                </label>
-                <select
-                  value={filterWarrantyStatus}
-                  onChange={(e) =>
-                    setFilterWarrantyStatus(e.target.value as any)
-                  }
-                  className="w-full mt-1 h-8.5 px-2.5 rounded-lg border border-border/80 bg-background text-xs font-medium focus:border-primary outline-none transition-colors"
-                >
-                  <option value="All">All Statuses</option>
-                  <option value="Active">Active</option>
-                  <option value="Expiring Soon">Expiring Soon (≤30d)</option>
-                  <option value="Expired">Expired</option>
-                  <option value="Upcoming">Upcoming</option>
-                </select>
-              </div>
-
-              {/* Warranty Start Date Range */}
-              <div>
-                <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider block">
-                  Start Date Range
-                </label>
-                <div className="grid grid-cols-2 gap-1.5 mt-1">
-                  <input
-                    type="date"
-                    value={filterStartDateFrom}
-                    onChange={(e) => setFilterStartDateFrom(e.target.value)}
-                    placeholder="From"
-                    className="w-full h-8.5 px-2 rounded-lg border border-border/80 bg-background text-[11px] font-medium focus:border-primary outline-none"
-                    title="Start Date From"
-                  />
-                  <input
-                    type="date"
-                    value={filterStartDateTo}
-                    onChange={(e) => setFilterStartDateTo(e.target.value)}
-                    placeholder="To"
-                    className="w-full h-8.5 px-2 rounded-lg border border-border/80 bg-background text-[11px] font-medium focus:border-primary outline-none"
-                    title="Start Date To"
-                  />
-                </div>
-              </div>
-
-              {/* Warranty End Date Range */}
-              <div>
-                <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider block">
-                  End Date Range (Expiry)
-                </label>
-                <div className="grid grid-cols-2 gap-1.5 mt-1">
-                  <input
-                    type="date"
-                    value={filterEndDateFrom}
-                    onChange={(e) => setFilterEndDateFrom(e.target.value)}
-                    placeholder="From"
-                    className="w-full h-8.5 px-2 rounded-lg border border-border/80 bg-background text-[11px] font-medium focus:border-primary outline-none"
-                    title="End Date From"
-                  />
-                  <input
-                    type="date"
-                    value={filterEndDateTo}
-                    onChange={(e) => setFilterEndDateTo(e.target.value)}
-                    placeholder="To"
-                    className="w-full h-8.5 px-2 rounded-lg border border-border/80 bg-background text-[11px] font-medium focus:border-primary outline-none"
-                    title="End Date To"
-                  />
-                </div>
-              </div>
-
-              {/* Search by Item Code / Name / MRR No */}
-              <div className="sm:col-span-2">
-                <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider block">
-                  Search Item Code / Item Name / MRR No.
-                </label>
-                <div className="relative mt-1">
-                  <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground pointer-events-none" />
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search by Item Code, Name, MRR No, PO/WO, Brand, or Supplier..."
-                    className="w-full h-8.5 pl-8 pr-8 rounded-lg border border-border/80 bg-background text-xs font-medium focus:border-primary outline-none shadow-2xs transition-colors"
-                  />
-                  {searchQuery && (
-                    <button
-                      type="button"
-                      onClick={() => setSearchQuery("")}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
-                    >
-                      <X className="size-3.5" />
-                    </button>
-                  )}
-                </div>
-              </div>
-            </div>
+          <div>
+            <label className="font-bold text-[11px] uppercase tracking-wider text-slate-700 block mb-1.5">Expiry Date From</label>
+            <input
+              type="date"
+              value={filterEndDateFrom}
+              onChange={(e) => setFilterEndDateFrom(e.target.value)}
+              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20 shadow-2xs"
+            />
           </div>
-
-          {/* Results Summary & Counter */}
-          <div className="flex items-center justify-between text-xs text-muted-foreground px-0.5">
-            <span>
-              Showing{" "}
-              <span className="font-bold text-foreground">
-                {filteredRows.length}
-              </span>{" "}
-              of{" "}
-              <span className="font-bold text-foreground">
-                {enrichedItems.length}
-              </span>{" "}
-              actual warranty records from Material Receive transactions
-            </span>
-            {filteredRows.length === 0 && (
-              <span className="text-amber-600 dark:text-amber-400 font-semibold">
-                No warranty records match current filter criteria.
-              </span>
-            )}
+          <div>
+            <label className="font-bold text-[11px] uppercase tracking-wider text-slate-700 block mb-1.5">Expiry Date To</label>
+            <input
+              type="date"
+              value={filterEndDateTo}
+              onChange={(e) => setFilterEndDateTo(e.target.value)}
+              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20 shadow-2xs"
+            />
           </div>
+        </div>
+      }
+      activeFilterBadges={
+        <ReportActiveFilterBadges
+          filters={[
+            { label: "Company", values: filterCompany, onRemove: (v) => setFilterCompany(filterCompany.filter((x) => x !== v)) },
+            { label: "Store", values: filterStore, onRemove: (v) => setFilterStore(filterStore.filter((x) => x !== v)) },
+            { label: "Group", values: filterItemGroup, onRemove: (v) => setFilterItemGroup(filterItemGroup.filter((x) => x !== v)) },
+            { label: "Category", values: filterItemCategory, onRemove: (v) => setFilterItemCategory(filterItemCategory.filter((x) => x !== v)) },
+            { label: "Supplier", values: filterSupplier, onRemove: (v) => setFilterSupplier(filterSupplier.filter((x) => x !== v)) },
+            { label: "Type", values: filterWarrantyType, onRemove: (v) => setFilterWarrantyType(filterWarrantyType.filter((x) => x !== v)) },
+            { label: "Status", values: filterWarrantyStatus, onRemove: (v) => setFilterWarrantyStatus(filterWarrantyStatus.filter((x) => x !== v)) },
+          ]}
+          onClearAll={handleResetFilters}
+        />
+      }
+      modals={
+        <>
+                {/* Attachment Modal */}
+      {attachmentModalItem && (
+        <WarrantyAttachmentModal
+          item={attachmentModalItem}
+          onClose={() => setAttachmentModalItem(null)}
+          onDownload={(att) =>
+            handleDownloadAttachmentFile(att, attachmentModalItem)
+          }
+        />
+      )}
 
-          {/* Main Data Table */}
-          <div className="rounded-xl border border-border bg-card shadow-2xs overflow-hidden">
-            <div className="overflow-x-auto">
+      {/* Standard PDF Print Preview Modal */}
+      {isPdfModalOpen && pdfReportData && (
+        <StandardPreviewReportModal
+          data={pdfReportData}
+          onClose={() => setIsPdfModalOpen(false)}
+        />
+      )}
+        </>
+      }
+    >
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
-                  <tr className="border-b border-border bg-muted/60 text-muted-foreground font-semibold text-[11px] tracking-wide select-none">
+                  <tr className="border-b border-border bg-slate-50 border-b border-slate-200 text-slate-700 font-bold text-[11px] uppercase tracking-wider select-none">
                     <th className="py-3 px-3 text-center w-12">SL.</th>
                     <th className="py-3 px-3 min-w-[110px]">Item Code</th>
                     <th className="py-3 px-3 min-w-[220px]">Item Name</th>
@@ -1000,7 +698,7 @@ export function WarrantyRegisterPage() {
                     </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-border/60">
+                <tbody className="divide-y divide-slate-100">
                   {filteredRows.map((row, idx) => {
                     const status = row.computedStatus;
                     const remaining = row.remainingDays;
@@ -1008,7 +706,7 @@ export function WarrantyRegisterPage() {
                     return (
                       <tr
                         key={row.id}
-                        className="hover:bg-muted/30 transition-colors group text-foreground"
+                        className="hover:bg-slate-50/60 transition-colors group text-foreground"
                       >
                         {/* SL */}
                         <td className="py-2.5 px-3 text-center text-muted-foreground font-mono text-[11px]">
@@ -1213,32 +911,10 @@ export function WarrantyRegisterPage() {
                   )}
                 </tbody>
               </table>
-            </div>
-          </div>
-        </main>
-      </div>
-
-      {/* Attachment Modal */}
-      {attachmentModalItem && (
-        <WarrantyAttachmentModal
-          item={attachmentModalItem}
-          onClose={() => setAttachmentModalItem(null)}
-          onDownload={(att) =>
-            handleDownloadAttachmentFile(att, attachmentModalItem)
-          }
-        />
-      )}
-
-      {/* Standard PDF Print Preview Modal */}
-      {isPdfModalOpen && pdfReportData && (
-        <StandardPreviewReportModal
-          data={pdfReportData}
-          onClose={() => setIsPdfModalOpen(false)}
-        />
-      )}
-    </div>
+    </InventoryReportLayout>
   );
 }
+
 
 // ─── Attachment Modal Component ─────────────────────────────────────────────
 

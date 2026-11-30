@@ -21,6 +21,10 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import {
+  ReportMultiSelect,
+  ReportActiveFilterBadges,
+} from "@/components/reports/ReportMultiSelect";
+import {
   INITIAL_MOVEMENT_DATA,
   ItemMovementRow,
 } from "@/lib/reports-mock-data";
@@ -47,10 +51,10 @@ export const Route = createFileRoute("/inv-report-item-movement")({
 
 export function ItemMovementRegisterPage() {
   // Filters
-  const [filterItem, setFilterItem] = useState("All");
-  const [filterFromStore, setFilterFromStore] = useState("All");
-  const [filterToStore, setFilterToStore] = useState("All");
-  const [filterTxType, setFilterTxType] = useState("All");
+  const [filterItem, setFilterItem] = useState<string[]>([]);
+  const [filterFromStore, setFilterFromStore] = useState<string[]>([]);
+  const [filterToStore, setFilterToStore] = useState<string[]>([]);
+  const [filterTxType, setFilterTxType] = useState<string[]>([]);
   const [filterBatch, setFilterBatch] = useState("");
   const [filterLocation, setFilterLocation] = useState("");
   const [fromDate, setFromDate] = useState("2026-09-01");
@@ -64,22 +68,27 @@ export function ItemMovementRegisterPage() {
 
   // Filter options
   const items = useMemo(
-    () => Array.from(new Set(INITIAL_MOVEMENT_DATA.map((m) => m.itemName))),
+    () => Array.from(new Set(INITIAL_MOVEMENT_DATA.map((m) => m.itemName))).sort(),
     []
   );
+  const txTypes = ["Material Issue", "Inter-Company Transfer", "Return to Store"];
   const stores = useMemo(() => {
     const froms = INITIAL_MOVEMENT_DATA.map((m) => m.fromStore);
     const tos = INITIAL_MOVEMENT_DATA.map((m) => m.toStore);
-    return Array.from(new Set([...froms, ...tos]));
+    return Array.from(new Set([...froms, ...tos])).sort();
   }, []);
 
   const filteredRows = useMemo(() => {
     return INITIAL_MOVEMENT_DATA.filter((row) => {
-      if (filterItem.trim() && filterItem !== "All") {
-        const q = filterItem.toLowerCase().trim();
-        if (!row.itemName.toLowerCase().includes(q) && !row.itemCode.toLowerCase().includes(q)) return false;
+      if (filterItem.length > 0) {
+        const matches = filterItem.some(
+          (it) => row.itemName === it || row.itemCode === it
+        );
+        if (!matches) return false;
       }
-      if (filterTxType !== "All" && row.transaction !== filterTxType) return false;
+      if (filterTxType.length > 0 && !filterTxType.includes(row.transaction)) return false;
+      if (filterFromStore.length > 0 && !filterFromStore.includes(row.fromStore)) return false;
+      if (filterToStore.length > 0 && !filterToStore.includes(row.toStore)) return false;
       if (filterBatch.trim() && !row.batch.toLowerCase().includes(filterBatch.toLowerCase().trim()))
         return false;
       if (filterLocation.trim() && !row.location.toLowerCase().includes(filterLocation.toLowerCase().trim()))
@@ -102,6 +111,8 @@ export function ItemMovementRegisterPage() {
   }, [
     filterItem,
     filterTxType,
+    filterFromStore,
+    filterToStore,
     filterBatch,
     filterLocation,
     fromDate,
@@ -110,10 +121,10 @@ export function ItemMovementRegisterPage() {
   ]);
 
   const handleResetFilters = () => {
-    setFilterItem("All");
-    setFilterFromStore("All");
-    setFilterToStore("All");
-    setFilterTxType("All");
+    setFilterItem([]);
+    setFilterFromStore([]);
+    setFilterToStore([]);
+    setFilterTxType([]);
     setFilterBatch("");
     setFilterLocation("");
     setFromDate("2026-09-01");
@@ -311,36 +322,21 @@ export function ItemMovementRegisterPage() {
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
-              <div>
-                <label className="text-[10.5px] font-bold text-muted-foreground uppercase">Item</label>
-                <input
-                  type="text"
-                  list="movement-items-list"
-                  placeholder="Search item name/code..."
-                  value={filterItem === "All" ? "" : filterItem}
-                  onChange={(e) => setFilterItem(e.target.value)}
-                  className="w-full mt-1 h-8 px-2 rounded-lg border border-border/80 bg-background text-xs font-medium focus:border-primary outline-none"
-                />
-                <datalist id="movement-items-list">
-                  {items.map((i) => (
-                    <option key={i} value={i} />
-                  ))}
-                </datalist>
-              </div>
+              <ReportMultiSelect
+                label="Item"
+                options={items}
+                selectedValues={filterItem}
+                onSelectionChange={setFilterItem}
+                placeholder="All Items"
+              />
 
-              <div>
-                <label className="text-[10.5px] font-bold text-muted-foreground uppercase">Transaction</label>
-                <select
-                  value={filterTxType}
-                  onChange={(e) => setFilterTxType(e.target.value)}
-                  className="w-full mt-1 h-8 px-2 rounded-lg border border-border/80 bg-background text-xs font-medium focus:border-primary outline-none"
-                >
-                  <option value="All">All Types</option>
-                  <option value="Material Issue">Material Issue</option>
-                  <option value="Inter-Company Transfer">Inter-Company Transfer</option>
-                  <option value="Return to Store">Return to Store</option>
-                </select>
-              </div>
+              <ReportMultiSelect
+                label="Transaction"
+                options={txTypes}
+                selectedValues={filterTxType}
+                onSelectionChange={setFilterTxType}
+                placeholder="All Types"
+              />
 
               <div>
                 <label className="text-[10.5px] font-bold text-muted-foreground uppercase">Batch</label>
@@ -384,6 +380,17 @@ export function ItemMovementRegisterPage() {
                 />
               </div>
             </div>
+
+            <ReportActiveFilterBadges
+              groups={[
+                { label: "Item", values: filterItem, onRemove: (v) => setFilterItem((p) => p.filter((x) => x !== v)), color: "emerald" },
+                { label: "Transaction", values: filterTxType, onRemove: (v) => setFilterTxType((p) => p.filter((x) => x !== v)), color: "blue" },
+              ]}
+              onClearAll={() => {
+                setFilterItem([]);
+                setFilterTxType([]);
+              }}
+            />
           </div>
 
           {/* Table */}

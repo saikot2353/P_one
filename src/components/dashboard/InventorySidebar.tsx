@@ -401,6 +401,18 @@ export const nav: NavItem[] = [
         label: "Month-wise Supplier Return",
         to: "/inv-report-monthly-supplier-return",
       },
+      {
+        label: "Department Wise General Cost Report",
+        to: "/inv-report-department-general-cost",
+      },
+      {
+        label: "Department Wise Yearly General Cost",
+        to: "/inv-report-department-yearly-general-cost",
+      },
+      {
+        label: "Yearly Dept Item Used Summary",
+        to: "/inv-report-department-yearly-item-summary",
+      },
     ],
   },
 ];

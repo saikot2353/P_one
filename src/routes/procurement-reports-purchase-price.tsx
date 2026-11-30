@@ -15,6 +15,10 @@ import {
   ChevronRight,
   TrendingUp,
 } from "lucide-react";
+import {
+  ReportMultiSelect,
+  ReportActiveFilterBadges,
+} from "@/components/reports/ReportMultiSelect";
 
 export const Route = createFileRoute("/procurement-reports-purchase-price")({
   head: () => ({
@@ -438,14 +442,18 @@ const GROUP_OPTIONS = [
 
 function ProcurementReportsPurchasePricePage() {
   // Filter states
-  const [storeName, setStoreName] = useState("General Item Store");
-  const [groupName, setGroupName] = useState("Furniture_FixedAssets");
+  const [storeName, setStoreName] = useState<string[]>(["General Item Store"]);
+  const [groupName, setGroupName] = useState<string[]>(["Furniture_FixedAssets"]);
   const [itemNameInput, setItemNameInput] = useState("");
 
   // Applied filters
-  const [appliedFilters, setAppliedFilters] = useState({
-    storeName: "General Item Store",
-    groupName: "Furniture_FixedAssets",
+  const [appliedFilters, setAppliedFilters] = useState<{
+    storeName: string[];
+    groupName: string[];
+    itemName: string;
+  }>({
+    storeName: ["General Item Store"],
+    groupName: ["Furniture_FixedAssets"],
     itemName: "",
   });
 
@@ -476,11 +484,11 @@ function ProcurementReportsPurchasePricePage() {
   const filteredRecords = useMemo(() => {
     return INITIAL_PURCHASE_PRICE_ITEMS.filter((item) => {
       // Store filter
-      if (appliedFilters.storeName !== "All Stores" && item.storeName !== appliedFilters.storeName) {
+      if (appliedFilters.storeName.length > 0 && !appliedFilters.storeName.includes(item.storeName)) {
         return false;
       }
       // Group filter
-      if (appliedFilters.groupName !== "All Groups" && item.groupName !== appliedFilters.groupName) {
+      if (appliedFilters.groupName.length > 0 && !appliedFilters.groupName.includes(item.groupName)) {
         return false;
       }
       // Item name filter
@@ -589,43 +597,25 @@ function ProcurementReportsPurchasePricePage() {
           </div>
 
           {/* Top Filter Card (Matching Screenshot 1 with blue left accent bar) */}
-          <div className="relative overflow-hidden bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg shadow-2xs before:content-[''] before:absolute before:left-0 before:top-0 before:bottom-0 before:w-1.5 before:bg-[#1890ff] p-5 pl-7">
+          <div className="relative overflow-hidden bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg shadow-2xs before:content-[''] before:absolute before:left-0 before:top-0 before:bottom-0 before:w-1.5 before:bg-[#1890ff] p-5 pl-7 space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 items-end">
               {/* Store Name */}
-              <div>
-                <label className="block text-[12px] font-medium text-slate-700 dark:text-slate-300 mb-1">
-                  Store Name
-                </label>
-                <select
-                  value={storeName}
-                  onChange={(e) => setStoreName(e.target.value)}
-                  className="w-full h-8 px-2.5 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded text-xs text-slate-800 dark:text-slate-100 outline-none focus:border-[#1890ff]"
-                >
-                  {STORE_OPTIONS.map((st) => (
-                    <option key={st} value={st}>
-                      {st}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <ReportMultiSelect
+                label="Store Name"
+                options={STORE_OPTIONS.filter((st) => st !== "All Stores")}
+                selectedValues={storeName}
+                onSelectionChange={setStoreName}
+                placeholder="All Stores"
+              />
 
               {/* Group Name */}
-              <div>
-                <label className="block text-[12px] font-medium text-slate-700 dark:text-slate-300 mb-1">
-                  Group Name
-                </label>
-                <select
-                  value={groupName}
-                  onChange={(e) => setGroupName(e.target.value)}
-                  className="w-full h-8 px-2.5 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded text-xs text-slate-800 dark:text-slate-100 outline-none focus:border-[#1890ff]"
-                >
-                  {GROUP_OPTIONS.map((grp) => (
-                    <option key={grp} value={grp}>
-                      {grp}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <ReportMultiSelect
+                label="Group Name"
+                options={GROUP_OPTIONS.filter((grp) => grp !== "All Groups")}
+                selectedValues={groupName}
+                onSelectionChange={setGroupName}
+                placeholder="All Groups"
+              />
 
               {/* Item Name */}
               <div>
@@ -652,6 +642,34 @@ function ProcurementReportsPurchasePricePage() {
                 </button>
               </div>
             </div>
+
+            <ReportActiveFilterBadges
+              filters={[
+                {
+                  label: "Store",
+                  values: storeName,
+                  onRemove: (v) => {
+                    const next = storeName.filter((x) => x !== v);
+                    setStoreName(next);
+                    setAppliedFilters((prev) => ({ ...prev, storeName: next }));
+                  },
+                },
+                {
+                  label: "Group",
+                  values: groupName,
+                  onRemove: (v) => {
+                    const next = groupName.filter((x) => x !== v);
+                    setGroupName(next);
+                    setAppliedFilters((prev) => ({ ...prev, groupName: next }));
+                  },
+                },
+              ]}
+              onClearAll={() => {
+                setStoreName([]);
+                setGroupName([]);
+                setAppliedFilters((prev) => ({ ...prev, storeName: [], groupName: [] }));
+              }}
+            />
           </div>
 
           {/* Table Card (Matching Screenshot 1) */}

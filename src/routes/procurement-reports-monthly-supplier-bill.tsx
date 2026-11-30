@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, Fragment } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { ProcurementSidebar } from "@/components/dashboard/ProcurementSidebar";
 import { ProcurementTopbar } from "@/components/dashboard/ProcurementTopbar";
@@ -28,6 +28,10 @@ import {
   StandardPreviewReportModal,
   StandardReportData,
 } from "@/components/reports/StandardPreviewReportModal";
+import {
+  ReportMultiSelect,
+  ReportActiveFilterBadges,
+} from "@/components/reports/ReportMultiSelect";
 
 export const Route = createFileRoute("/procurement-reports-monthly-supplier-bill")({
   head: () => ({
@@ -48,11 +52,11 @@ export function MonthWiseSupplierBillReportPage() {
   const currencyCfg = getActiveCurrencyConfig();
 
   // Filters
-  const [filterCompany, setFilterCompany] = useState("All");
-  const [filterSupplier, setFilterSupplier] = useState("All");
-  const [filterBillStatus, setFilterBillStatus] = useState("All");
+  const [filterCompany, setFilterCompany] = useState<string[]>([]);
+  const [filterSupplier, setFilterSupplier] = useState<string[]>([]);
+  const [filterBillStatus, setFilterBillStatus] = useState<string[]>([]);
   const [filterPoWo, setFilterPoWo] = useState("");
-  const [filterBillType, setFilterBillType] = useState("All");
+  const [filterBillType, setFilterBillType] = useState<string[]>([]);
   const [fromMonth, setFromMonth] = useState("2026-01");
   const [toMonth, setToMonth] = useState("2026-12");
   const [searchQuery, setSearchQuery] = useState("");
@@ -72,11 +76,11 @@ export function MonthWiseSupplierBillReportPage() {
     const activeBadges: string[] = [];
 
     if (comp && comp !== "All" && comp !== "All Organizations") {
-      setFilterCompany(comp);
+      setFilterCompany([comp]);
       activeBadges.push(`Org: ${comp}`);
     }
     if (supp && supp !== "All" && supp !== "All Suppliers") {
-      setFilterSupplier(supp);
+      setFilterSupplier([supp]);
       activeBadges.push(`Supplier: ${supp}`);
     }
     if (fromM) setFromMonth(fromM);
@@ -123,10 +127,10 @@ export function MonthWiseSupplierBillReportPage() {
   // Filtered rows
   const filteredRows = useMemo(() => {
     return INITIAL_SUPPLIER_BILL_REPORT_DATA.filter((row) => {
-      if (filterCompany !== "All" && row.company !== filterCompany) return false;
-      if (filterSupplier !== "All" && row.supplier !== filterSupplier) return false;
-      if (filterBillStatus !== "All" && row.status !== filterBillStatus) return false;
-      if (filterBillType !== "All" && row.billType !== filterBillType) return false;
+      if (filterCompany.length > 0 && !filterCompany.includes(row.company)) return false;
+      if (filterSupplier.length > 0 && !filterSupplier.includes(row.supplier)) return false;
+      if (filterBillStatus.length > 0 && !filterBillStatus.includes(row.status)) return false;
+      if (filterBillType.length > 0 && !filterBillType.includes(row.billType)) return false;
       if (filterPoWo.trim() && !row.poWoNo.toLowerCase().includes(filterPoWo.toLowerCase().trim()))
         return false;
 
@@ -192,11 +196,11 @@ export function MonthWiseSupplierBillReportPage() {
   }, [filteredRows]);
 
   const handleResetFilters = () => {
-    setFilterCompany("All");
-    setFilterSupplier("All");
-    setFilterBillStatus("All");
+    setFilterCompany([]);
+    setFilterSupplier([]);
+    setFilterBillStatus([]);
     setFilterPoWo("");
-    setFilterBillType("All");
+    setFilterBillType([]);
     setFromMonth("2026-01");
     setToMonth("2026-12");
     setSearchQuery("");
@@ -486,66 +490,40 @@ export function MonthWiseSupplierBillReportPage() {
 
             <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
               {/* Company */}
-              <div>
-                <label className="text-[10.5px] font-bold text-muted-foreground uppercase">Company</label>
-                <select
-                  value={filterCompany}
-                  onChange={(e) => setFilterCompany(e.target.value)}
-                  className="w-full mt-1 h-8 px-2 rounded-lg border border-border/80 bg-background text-xs font-medium focus:border-primary outline-none"
-                >
-                  <option value="All">All Companies</option>
-                  {companies.map((c) => (
-                    <option key={c} value={c}>{c}</option>
-                  ))}
-                </select>
-              </div>
+              <ReportMultiSelect
+                label="Company"
+                options={companies}
+                selectedValues={filterCompany}
+                onSelectionChange={setFilterCompany}
+                placeholder="All Companies"
+              />
 
               {/* Supplier */}
-              <div>
-                <label className="text-[10.5px] font-bold text-muted-foreground uppercase">Supplier / Vendor</label>
-                <select
-                  value={filterSupplier}
-                  onChange={(e) => setFilterSupplier(e.target.value)}
-                  className="w-full mt-1 h-8 px-2 rounded-lg border border-border/80 bg-background text-xs font-medium focus:border-primary outline-none"
-                >
-                  <option value="All">All Suppliers</option>
-                  {suppliers.map((s) => (
-                    <option key={s} value={s}>{s}</option>
-                  ))}
-                </select>
-              </div>
+              <ReportMultiSelect
+                label="Supplier / Vendor"
+                options={suppliers}
+                selectedValues={filterSupplier}
+                onSelectionChange={setFilterSupplier}
+                placeholder="All Suppliers"
+              />
 
               {/* Bill Status */}
-              <div>
-                <label className="text-[10.5px] font-bold text-muted-foreground uppercase">Bill Status</label>
-                <select
-                  value={filterBillStatus}
-                  onChange={(e) => setFilterBillStatus(e.target.value)}
-                  className="w-full mt-1 h-8 px-2 rounded-lg border border-border/80 bg-background text-xs font-medium focus:border-primary outline-none"
-                >
-                  <option value="All">All Statuses</option>
-                  <option value="Approved">Approved</option>
-                  <option value="Submitted">Submitted</option>
-                  <option value="Paid">Paid</option>
-                  <option value="Pending">Pending</option>
-                </select>
-              </div>
+              <ReportMultiSelect
+                label="Bill Status"
+                options={["Approved", "Submitted", "Paid", "Pending"]}
+                selectedValues={filterBillStatus}
+                onSelectionChange={setFilterBillStatus}
+                placeholder="All Statuses"
+              />
 
               {/* Bill Type */}
-              <div>
-                <label className="text-[10.5px] font-bold text-muted-foreground uppercase">Bill Type</label>
-                <select
-                  value={filterBillType}
-                  onChange={(e) => setFilterBillType(e.target.value)}
-                  className="w-full mt-1 h-8 px-2 rounded-lg border border-border/80 bg-background text-xs font-medium focus:border-primary outline-none"
-                >
-                  <option value="All">All Types</option>
-                  <option value="Local">Local</option>
-                  <option value="Foreign">Foreign</option>
-                  <option value="Service">Service</option>
-                  <option value="Work Order">Work Order</option>
-                </select>
-              </div>
+              <ReportMultiSelect
+                label="Bill Type"
+                options={["Local", "Foreign", "Service", "Work Order"]}
+                selectedValues={filterBillType}
+                onSelectionChange={setFilterBillType}
+                placeholder="All Types"
+              />
 
               {/* PO/WO No */}
               <div>
@@ -581,29 +559,39 @@ export function MonthWiseSupplierBillReportPage() {
                 />
               </div>
             </div>
+
+            <ReportActiveFilterBadges
+              filters={[
+                { label: "Company", values: filterCompany, onRemove: (v) => setFilterCompany(filterCompany.filter((x) => x !== v)) },
+                { label: "Supplier", values: filterSupplier, onRemove: (v) => setFilterSupplier(filterSupplier.filter((x) => x !== v)) },
+                { label: "Status", values: filterBillStatus, onRemove: (v) => setFilterBillStatus(filterBillStatus.filter((x) => x !== v)) },
+                { label: "Type", values: filterBillType, onRemove: (v) => setFilterBillType(filterBillType.filter((x) => x !== v)) },
+              ]}
+              onClearAll={handleResetFilters}
+            />
           </div>
 
           {/* Grouped Month-wise Supplier Bill Table */}
           <div className="rounded-xl border border-border/70 bg-card overflow-hidden shadow-xs">
             <div className="overflow-x-auto max-h-[600px] overflow-y-auto">
-              <table className="w-full text-xs text-left border-collapse min-w-[1550px]">
-                <thead className="bg-muted/80 text-muted-foreground font-semibold uppercase text-[10.5px] sticky top-0 z-10 backdrop-blur-xs border-b border-border">
+              <table className="w-full text-xs text-left border-collapse min-w-[1600px]">
+                <thead className="bg-muted text-muted-foreground font-semibold uppercase text-[10.5px] sticky top-0 z-10 backdrop-blur-xs border-b border-border">
                   <tr>
-                    <th className="py-2.5 px-3 whitespace-nowrap">Month</th>
-                    <th className="py-2.5 px-3 whitespace-nowrap">Bill Date</th>
-                    <th className="py-2.5 px-3 whitespace-nowrap">Bill No.</th>
-                    <th className="py-2.5 px-3 whitespace-nowrap">Supplier / Vendor</th>
-                    <th className="py-2.5 px-3 whitespace-nowrap">PO/WO No.</th>
-                    <th className="py-2.5 px-3 whitespace-nowrap">MRR No.</th>
-                    <th className="py-2.5 px-3 text-right whitespace-nowrap">Total Qty</th>
-                    <th className="py-2.5 px-3 text-right whitespace-nowrap">Bill Amount</th>
-                    <th className="py-2.5 px-3 text-right whitespace-nowrap">Discount</th>
-                    <th className="py-2.5 px-3 text-right whitespace-nowrap">Tax</th>
-                    <th className="py-2.5 px-3 text-right whitespace-nowrap">VAT</th>
-                    <th className="py-2.5 px-3 text-right whitespace-nowrap">Other Charges</th>
-                    <th className="py-2.5 px-3 text-right whitespace-nowrap">Total Amount</th>
-                    <th className="py-2.5 px-3 text-center whitespace-nowrap">Status</th>
-                    <th className="py-2.5 px-3 text-center whitespace-nowrap">Action</th>
+                    <th className="py-2.5 px-3 whitespace-nowrap min-w-[95px]">Month</th>
+                    <th className="py-2.5 px-3 whitespace-nowrap min-w-[100px]">Bill Date</th>
+                    <th className="py-2.5 px-3 whitespace-nowrap min-w-[130px]">Bill No.</th>
+                    <th className="py-2.5 px-3 whitespace-nowrap min-w-[190px]">Supplier / Vendor</th>
+                    <th className="py-2.5 px-3 whitespace-nowrap min-w-[125px]">PO/WO No.</th>
+                    <th className="py-2.5 px-3 whitespace-nowrap min-w-[125px]">MRR No.</th>
+                    <th className="py-2.5 px-3 text-right whitespace-nowrap min-w-[95px]">Total Qty</th>
+                    <th className="py-2.5 px-3 text-right whitespace-nowrap min-w-[115px]">Bill Amount</th>
+                    <th className="py-2.5 px-3 text-right whitespace-nowrap min-w-[95px]">Discount</th>
+                    <th className="py-2.5 px-3 text-right whitespace-nowrap min-w-[95px]">Tax</th>
+                    <th className="py-2.5 px-3 text-right whitespace-nowrap min-w-[95px]">VAT</th>
+                    <th className="py-2.5 px-3 text-right whitespace-nowrap min-w-[115px]">Other Charges</th>
+                    <th className="py-2.5 px-3 text-right whitespace-nowrap min-w-[130px]">Total Amount</th>
+                    <th className="py-2.5 px-3 text-center whitespace-nowrap min-w-[90px]">Status</th>
+                    <th className="py-2.5 px-3 text-center whitespace-nowrap min-w-[70px]">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border/60">
@@ -624,7 +612,7 @@ export function MonthWiseSupplierBillReportPage() {
                       const groupTotal = group.rows.reduce((s, r) => s + r.totalAmount, 0);
 
                       return (
-                        <tbody key={monthKey} className="divide-y divide-border/50">
+                        <Fragment key={monthKey}>
                           {/* Group Header */}
                           <tr className="bg-primary/5 font-bold text-primary border-t-2 border-primary/20">
                             <td colSpan={15} className="py-2 px-3 text-xs tracking-wide">
@@ -636,7 +624,7 @@ export function MonthWiseSupplierBillReportPage() {
                                     ({group.rows.length} invoices)
                                   </span>
                                 </span>
-                                <span className="text-xs font-mono">
+                                <span className="text-xs font-mono font-bold">
                                   Month Net Payable: {formatAmount(groupTotal, undefined, true)}
                                 </span>
                               </div>
@@ -712,23 +700,23 @@ export function MonthWiseSupplierBillReportPage() {
 
                           {/* Monthly Subtotal */}
                           <tr className="bg-muted/60 font-bold text-foreground border-b-2 border-border/80">
-                            <td colSpan={6} className="py-2 px-3 text-right text-[11px] uppercase tracking-wide">
+                            <td colSpan={6} className="py-2 px-3 text-right text-[11px] uppercase tracking-wide whitespace-nowrap">
                               Subtotal for {group.label}:
                             </td>
-                            <td className="py-2 px-3 text-right font-mono font-bold text-foreground">
+                            <td className="py-2 px-3 text-right font-mono font-bold text-foreground whitespace-nowrap">
                               {groupQty.toLocaleString()}
                             </td>
-                            <td className="py-2 px-3 text-right font-mono">{formatAmount(groupBillAmt)}</td>
-                            <td className="py-2 px-3 text-right font-mono">{formatAmount(groupDiscount)}</td>
-                            <td className="py-2 px-3 text-right font-mono">{formatAmount(groupTax)}</td>
-                            <td className="py-2 px-3 text-right font-mono">{formatAmount(groupVat)}</td>
-                            <td className="py-2 px-3 text-right font-mono">{formatAmount(groupOther)}</td>
-                            <td className="py-2 px-3 text-right font-mono text-primary font-bold">
+                            <td className="py-2 px-3 text-right font-mono whitespace-nowrap">{formatAmount(groupBillAmt)}</td>
+                            <td className="py-2 px-3 text-right font-mono whitespace-nowrap">{formatAmount(groupDiscount)}</td>
+                            <td className="py-2 px-3 text-right font-mono whitespace-nowrap">{formatAmount(groupTax)}</td>
+                            <td className="py-2 px-3 text-right font-mono whitespace-nowrap">{formatAmount(groupVat)}</td>
+                            <td className="py-2 px-3 text-right font-mono whitespace-nowrap">{formatAmount(groupOther)}</td>
+                            <td className="py-2 px-3 text-right font-mono text-primary font-bold whitespace-nowrap">
                               {formatAmount(groupTotal)}
                             </td>
                             <td colSpan={2}></td>
                           </tr>
-                        </tbody>
+                        </Fragment>
                       );
                     })
                   )}
@@ -738,31 +726,31 @@ export function MonthWiseSupplierBillReportPage() {
                 {filteredRows.length > 0 && (
                   <tfoot className="bg-primary/10 text-foreground font-black border-t-2 border-primary/30 sticky bottom-0">
                     <tr>
-                      <td colSpan={6} className="py-3 px-3 text-right text-xs uppercase tracking-wider text-primary">
+                      <td colSpan={6} className="py-3 px-3 text-right text-xs uppercase tracking-wider text-primary whitespace-nowrap">
                         OVERALL GRAND TOTAL:
                       </td>
-                      <td className="py-3 px-3 text-right font-mono text-xs font-black text-primary">
+                      <td className="py-3 px-3 text-right font-mono text-xs font-black text-primary whitespace-nowrap">
                         {overallTotals.quantity.toLocaleString()}
                       </td>
-                      <td className="py-3 px-3 text-right font-mono text-xs">
+                      <td className="py-3 px-3 text-right font-mono text-xs whitespace-nowrap">
                         {formatAmount(overallTotals.billAmount)}
                       </td>
-                      <td className="py-3 px-3 text-right font-mono text-xs">
+                      <td className="py-3 px-3 text-right font-mono text-xs whitespace-nowrap">
                         {formatAmount(overallTotals.discount)}
                       </td>
-                      <td className="py-3 px-3 text-right font-mono text-xs">
+                      <td className="py-3 px-3 text-right font-mono text-xs whitespace-nowrap">
                         {formatAmount(overallTotals.tax)}
                       </td>
-                      <td className="py-3 px-3 text-right font-mono text-xs">
+                      <td className="py-3 px-3 text-right font-mono text-xs whitespace-nowrap">
                         {formatAmount(overallTotals.vat)}
                       </td>
-                      <td className="py-3 px-3 text-right font-mono text-xs">
+                      <td className="py-3 px-3 text-right font-mono text-xs whitespace-nowrap">
                         {formatAmount(overallTotals.other)}
                       </td>
-                      <td className="py-3 px-3 text-right font-mono text-sm text-primary font-black">
+                      <td className="py-3 px-3 text-right font-mono text-sm text-primary font-black whitespace-nowrap">
                         {formatAmount(overallTotals.total, undefined, true)}
                       </td>
-                      <td colSpan={2} className="py-3 px-3 text-center text-[10px] text-muted-foreground">
+                      <td colSpan={2} className="py-3 px-3 text-center text-[10px] text-muted-foreground whitespace-nowrap">
                         {filteredRows.length} Bills Total
                       </td>
                     </tr>

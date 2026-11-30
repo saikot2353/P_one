@@ -10,32 +10,34 @@ import {
   ChevronDown,
   Building2,
   X,
+  Layers,
+  ArrowRight,
+  ShieldCheck,
 } from "lucide-react";
 import { SupplierInvitationRecord } from "@/lib/supplier-portal/types";
 import { getStoredInvitations, resetSupplierPortalData } from "@/lib/supplier-portal/storage";
 import { toast } from "sonner";
+import { Link } from "@tanstack/react-router";
 
 interface Props {
   invitation: SupplierInvitationRecord;
+  activeForm?: "entry" | "preview" | "submitted";
   isSaving?: boolean;
-  lastSavedTime: string | null;
+  lastSavedTime?: string | null;
   onSelectInvitation?: (token: string) => void;
-  onSwitchInvitation?: (token: string) => void;
   onResetData?: () => void;
-  currentStep?: number;
 }
 
 export function SupplierPortalHeader({
   invitation,
+  activeForm = "entry",
   isSaving = false,
-  lastSavedTime,
+  lastSavedTime = null,
   onSelectInvitation,
-  onSwitchInvitation,
   onResetData,
 }: Props) {
   const [showDemoModal, setShowDemoModal] = useState(false);
   const allInvitations = getStoredInvitations();
-  const handleSwitch = onSwitchInvitation || onSelectInvitation;
 
   // Compute countdown to submission deadline
   const deadline = new Date(invitation.csInfo.submissionDeadline);
@@ -61,11 +63,11 @@ export function SupplierPortalHeader({
           <div className="flex items-center gap-2">
             <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-blue-50 text-[#4169E1] font-bold border border-blue-200 text-[11px]">
               <span className="size-1.5 rounded-full bg-[#4169E1] animate-pulse" />
-              STANDALONE SUPPLIER PORTAL
+              OFFICIAL SUPPLIER PORTAL
             </span>
             <span className="text-slate-300 hidden sm:inline">•</span>
             <span className="text-[#64748B] font-medium hidden sm:inline">
-              Comparative Statement E-Quotation Platform
+              Pakiza Group Enterprise Procurement Subsystem
             </span>
           </div>
 
@@ -94,202 +96,195 @@ export function SupplierPortalHeader({
               title="Switch between sample supplier invitations"
             >
               <Sparkles className="size-3 text-[#4169E1]" />
-              <span>Switch Demo ({allInvitations.length})</span>
+              <span>Switch Supplier ({allInvitations.length})</span>
               <ChevronDown className="size-3 text-[#64748B]" />
             </button>
 
-            {/* Reset Demo Data Button */}
+            {/* Reset Seed Button */}
             <button
               type="button"
               onClick={handleReset}
-              className="h-7 px-2.5 rounded-lg hover:bg-slate-100 text-[#64748B] hover:text-[#172554] text-xs transition flex items-center gap-1 cursor-pointer"
-              title="Reset demonstration data"
+              className="h-7 px-2.5 rounded-lg bg-white hover:bg-slate-50 text-[#64748B] hover:text-[#172554] border border-[#E2E8F0] text-xs font-medium flex items-center gap-1.5 transition shadow-2xs cursor-pointer"
+              title="Reset all supplier portal demo data back to defaults"
             >
               <RotateCcw className="size-3 text-[#4169E1]" />
-              <span className="hidden md:inline font-medium">Reset Demo</span>
+              <span className="hidden sm:inline">Reset Seed</span>
             </button>
           </div>
         </div>
       </div>
 
-      {/* Main Brand & Invitation Header */}
+      {/* Primary Navigation / Meta Header */}
       <div className="max-w-[1600px] mx-auto px-4 sm:px-8 lg:px-12 py-3.5 flex flex-col md:flex-row md:items-center justify-between gap-4">
-        {/* Left: Organization & Portal Title */}
+        {/* Brand & Supplier Info */}
         <div className="flex items-center gap-3.5">
-          <div className="size-11 rounded-xl bg-[#4169E1] flex items-center justify-center text-white font-black text-xl shadow-md shadow-[#4169E1]/20 shrink-0">
+          <div className="w-11 h-11 rounded-xl bg-[#4169E1] flex items-center justify-center font-black text-white text-xl shadow-md shadow-[#4169E1]/20 shrink-0">
             P
           </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-base sm:text-lg font-extrabold tracking-tight text-[#172554]">
-                PAKIZA GROUP
-              </h1>
-              <span className="text-[11px] px-2 py-0.5 rounded-md bg-blue-50 text-[#4169E1] font-bold border border-blue-200">
-                OFFICIAL RFQ
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="font-extrabold text-[#172554] text-base sm:text-lg tracking-tight">
+                Pakiza Group
+              </span>
+              <span className="text-slate-300">•</span>
+              <span className="text-sm sm:text-base font-bold text-foreground truncate">
+                {invitation.supplierMaster.supplierName}
+              </span>
+              <span className="px-2 py-0.5 rounded-md bg-slate-100 text-[#64748B] text-[10px] font-mono font-bold">
+                {invitation.supplierMaster.supplierCode}
               </span>
             </div>
-            <p className="text-xs text-[#64748B] truncate max-w-xl font-medium mt-0.5">
-              {invitation.csInfo.csSubject}
-            </p>
+            <div className="flex items-center gap-2 text-xs text-[#64748B] mt-0.5 flex-wrap">
+              <span>CS Ref: <strong className="text-foreground">{invitation.csInfo.csNumber}</strong></span>
+              <span>&bull;</span>
+              <span className="truncate max-w-md hidden sm:inline">{invitation.csInfo.csSubject}</span>
+            </div>
           </div>
         </div>
 
-        {/* Right: Supplier & Deadline Badges */}
-        <div className="flex items-center gap-2.5 flex-wrap sm:flex-nowrap">
-          {/* Supplier Info Badge */}
-          <div className="px-3 py-1.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] flex items-center gap-2.5 text-left shadow-2xs">
-            <Building2 className="size-4 text-[#4169E1] shrink-0" />
-            <div>
-              <div className="text-[10px] uppercase font-bold text-[#64748B] tracking-wider">
-                Invited Supplier
-              </div>
-              <div className="text-xs font-bold text-[#172554] truncate max-w-[180px]">
-                {invitation.supplierMaster.supplierName}
-              </div>
-            </div>
+        {/* Workflow Badges & Countdown */}
+        <div className="flex items-center gap-3 flex-wrap">
+          {/* Two-Form Workflow Indicator */}
+          <div className="inline-flex items-center rounded-xl bg-slate-100 p-1 border border-border text-xs font-bold">
+            <span
+              className={`px-3 py-1 rounded-lg transition-all ${
+                activeForm === "entry"
+                  ? "bg-white text-primary shadow-xs font-black"
+                  : "text-muted-foreground"
+              }`}
+            >
+              1. Quotation Entry
+            </span>
+            <span
+              className={`px-3 py-1 rounded-lg transition-all ${
+                activeForm === "preview"
+                  ? "bg-white text-primary shadow-xs font-black"
+                  : "text-muted-foreground"
+              }`}
+            >
+              2. Review &amp; Submit
+            </span>
           </div>
 
-          {/* Submission Deadline Badge */}
+          {/* Submission Deadline countdown badge */}
           <div
-            className={`px-3 py-1.5 rounded-xl border flex items-center gap-2.5 text-left shadow-2xs ${
+            className={`px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-2 ${
               isExpired
-                ? "bg-rose-50 border-rose-200 text-rose-800"
+                ? "bg-red-50 text-red-700 border-red-200"
                 : diffDays <= 3
-                ? "bg-amber-50 border-amber-200 text-amber-800"
-                : "bg-blue-50 border-blue-200 text-[#172554]"
+                ? "bg-amber-50 text-amber-700 border-amber-200"
+                : "bg-blue-50 text-[#4169E1] border-blue-200"
             }`}
           >
-            <Clock
-              className={`size-4 shrink-0 ${
-                isExpired
-                  ? "text-rose-600"
-                  : diffDays <= 3
-                  ? "text-amber-600"
-                  : "text-[#4169E1]"
-              }`}
-            />
-            <div>
-              <div className="text-[10px] uppercase font-bold tracking-wider opacity-75">
-                Submission Deadline
-              </div>
-              <div className="text-xs font-bold whitespace-nowrap">
-                {isExpired
-                  ? "Deadline Expired"
-                  : `${diffDays} Day${diffDays === 1 ? "" : "s"} Remaining (${new Date(
-                      invitation.csInfo.submissionDeadline
-                    ).toLocaleDateString("en-US", {
-                      month: "short",
-                      day: "numeric",
-                    })})`}
-              </div>
-            </div>
+            <Clock className="w-3.5 h-3.5 shrink-0" />
+            <span>
+              {isExpired
+                ? "Submission Closed"
+                : `Deadline: ${diffDays} day${diffDays === 1 ? "" : "s"} left`}
+            </span>
           </div>
         </div>
       </div>
 
-      {/* Demo Switcher Modal */}
+      {/* Switch Demo Modal */}
       {showDemoModal && (
-        <div
-          className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150"
-          onClick={() => setShowDemoModal(false)}
-        >
-          <div
-            className="w-full max-w-2xl bg-white border border-[#E2E8F0] rounded-2xl p-6 shadow-2xl text-[#172554] space-y-4"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between pb-3 border-b border-[#E2E8F0]">
-              <div className="flex items-center gap-2">
-                <Sparkles className="size-5 text-[#4169E1]" />
-                <h3 className="text-base font-bold text-[#172554]">
-                  Switch Demonstration Supplier Invitation
-                </h3>
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in">
+          <div className="bg-white rounded-2xl max-w-2xl w-full border border-border shadow-2xl overflow-hidden animate-in zoom-in-95">
+            <div className="p-5 border-b border-border flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <Sparkles className="w-5 h-5 text-primary" />
+                <div>
+                  <h3 className="font-bold text-foreground text-base">
+                    Switch Supplier / Invitation
+                  </h3>
+                  <p className="text-xs text-muted-foreground">
+                    Select an invitation scenario to test different tender specifications and items.
+                  </p>
+                </div>
               </div>
               <button
                 type="button"
                 onClick={() => setShowDemoModal(false)}
-                className="size-8 rounded-lg hover:bg-slate-100 text-[#64748B] hover:text-[#172554] flex items-center justify-center transition cursor-pointer"
+                className="p-1.5 rounded-lg text-muted-foreground hover:bg-slate-100 transition cursor-pointer"
               >
-                <X className="size-4" />
+                <X className="w-4 h-4" />
               </button>
             </div>
 
-            <p className="text-xs text-[#64748B]">
-              Select any of the realistic pre-configured supplier invitations below to experience
-              different CS items, quotation workflows, statuses, and historical revisions:
-            </p>
-
-            <div className="space-y-2.5 max-h-[60vh] overflow-y-auto pr-1">
+            <div className="p-5 max-h-[60vh] overflow-y-auto space-y-3">
               {allInvitations.map((inv) => {
-                const isCurrent =
+                const isSelected =
                   inv.invitationToken.toLowerCase() ===
                   invitation.invitationToken.toLowerCase();
+
                 return (
                   <div
                     key={inv.invitationToken}
                     onClick={() => {
+                      if (onSelectInvitation) onSelectInvitation(inv.invitationToken);
                       setShowDemoModal(false);
-                      if (handleSwitch) {
-                        handleSwitch(inv.invitationToken);
-                      } else {
-                        window.location.href = `/supplier-portal/invitation/${inv.invitationToken}`;
-                      }
                     }}
-                    className={`p-3.5 rounded-xl border transition cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-                      isCurrent
-                        ? "bg-blue-50/80 border-[#4169E1] text-[#172554] shadow-xs"
-                        : "bg-white border-[#E2E8F0] hover:border-[#4169E1]/50 hover:bg-[#F8FAFC] text-[#172554]"
+                    className={`p-4 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-4 ${
+                      isSelected
+                        ? "bg-primary/5 border-primary shadow-xs ring-1 ring-primary/30"
+                        : "bg-white hover:bg-slate-50 border-border"
                     }`}
                   >
-                    <div className="space-y-1">
+                    <div className="min-w-0">
                       <div className="flex items-center gap-2">
-                        <span className="font-bold text-sm text-[#172554]">
+                        <span className="font-bold text-foreground text-sm">
                           {inv.supplierMaster.supplierName}
                         </span>
-                        <span className="text-[10px] px-2 py-0.5 rounded-md font-semibold bg-slate-100 text-[#64748B] font-mono">
+                        <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-700">
                           {inv.supplierMaster.supplierCode}
                         </span>
-                        <span
-                          className={`text-[10px] px-2 py-0.5 rounded-full font-bold border ${
-                            inv.invitationStatus === "Submitted"
-                              ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                              : inv.invitationStatus === "Revision Approved"
-                              ? "bg-cyan-50 text-cyan-700 border-cyan-200"
-                              : inv.invitationStatus === "Draft"
-                              ? "bg-amber-50 text-amber-700 border-amber-200"
-                              : "bg-blue-50 text-[#4169E1] border-blue-200"
-                          }`}
-                        >
-                          {inv.invitationStatus}
-                        </span>
                       </div>
-                      <div className="text-xs text-[#64748B]">
-                        <span className="font-semibold text-[#172554]">
-                          {inv.csInfo.csNumber}
-                        </span>{" "}
-                        • {inv.csInfo.csSubject}
-                      </div>
-                      <div className="text-[11px] text-[#64748B]">
-                        {inv.items.length} Items to Quote • Currency:{" "}
-                        <strong className="text-[#172554]">{inv.csInfo.currency}</strong> • Version{" "}
-                        {inv.currentQuotation.version}
+                      <span className="text-xs text-muted-foreground mt-0.5 block truncate">
+                        CS: <strong className="text-foreground">{inv.csInfo.csNumber}</strong> &bull; {inv.csInfo.csSubject}
+                      </span>
+                      <div className="flex items-center gap-3 text-[11px] text-muted-foreground mt-1.5">
+                        <span>{inv.items.length} tender items</span>
+                        <span>&bull;</span>
+                        <span className="font-mono">Ref: {inv.quotationData?.quotationRef || "QT-2026"}</span>
                       </div>
                     </div>
 
-                    <div className="shrink-0 flex items-center gap-2">
-                      {isCurrent ? (
-                        <span className="px-3 py-1.5 rounded-lg bg-[#4169E1] text-white text-xs font-bold flex items-center gap-1 shadow-xs">
-                          <CheckCircle2 className="size-3.5" />
-                          <span>Active</span>
+                    <div className="text-right shrink-0">
+                      <span
+                        className={`text-[10px] uppercase font-extrabold px-2.5 py-1 rounded-full border ${
+                          inv.invitationStatus === "Submitted"
+                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                            : "bg-amber-50 text-amber-700 border-amber-200"
+                        }`}
+                      >
+                        {inv.invitationStatus}
+                      </span>
+                      {isSelected ? (
+                        <span className="text-xs font-bold text-primary block mt-1">
+                          Current
                         </span>
                       ) : (
-                        <span className="px-3 py-1.5 rounded-lg bg-slate-100 text-[#64748B] hover:text-[#172554] text-xs font-semibold">
-                          Open Portal →
+                        <span className="text-xs text-muted-foreground hover:text-primary block mt-1">
+                          Switch &rarr;
                         </span>
                       )}
                     </div>
                   </div>
                 );
               })}
+            </div>
+
+            <div className="p-4 border-t border-border bg-slate-50 flex items-center justify-between">
+              <span className="text-xs text-muted-foreground">
+                All records persist safely in browser Local Storage (<span className="font-mono text-primary">cripton_sqp_*</span>).
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowDemoModal(false)}
+                className="px-4 py-2 rounded-xl bg-white border border-border text-xs font-bold text-foreground hover:bg-slate-100 transition cursor-pointer"
+              >
+                Close
+              </button>
             </div>
           </div>
         </div>

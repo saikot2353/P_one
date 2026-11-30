@@ -1,20 +1,25 @@
 /**
- * Supplier Quotation Portal - Local Storage Persistence Layer
- * Completely isolated namespace: "cripton_sqp_*"
- * Protects existing ERP storage keys and guarantees zero cross-module pollution.
+ * Supplier Quotation Portal - Local Storage Persistence & CS Synchronization Layer
+ * Storage namespace: "cripton_sqp_*"
+ * Synchronizes with Procurement Comparative Statement: "proc_comparative_statements_v2"
  */
 
-import { SupplierInvitationRecord, QuotationStatus } from "./types";
-import { SEED_INVITATIONS, createQuotationSnapshot } from "./mock-data";
+import { SupplierInvitationRecord, TwoFormQuotationData } from "./types";
+import { SEED_INVITATIONS } from "./mock-data";
+import {
+  getStoredComparativeStatements,
+  setStoredComparativeStatements,
+  ComparativeStatement,
+} from "@/lib/procurement-requisition-data";
 
-export const STORAGE_KEY_INVITATIONS = "cripton_sqp_invitations_v1";
-export const STORAGE_KEY_ACTIVE_TOKEN = "cripton_sqp_active_token_v1";
+export const STORAGE_KEY_INVITATIONS = "cripton_sqp_invitations_v2";
+export const STORAGE_KEY_ACTIVE_TOKEN = "cripton_sqp_active_token_v2";
 
 let memoryInvitations: SupplierInvitationRecord[] | null = null;
 
 /**
  * Retrieves all invitations from browser Local Storage.
- * Auto-seeds with sample demonstration records if empty.
+ * Auto-seeds with initial demonstration records if empty.
  */
 export function getStoredInvitations(): SupplierInvitationRecord[] {
   if (typeof window === "undefined") {
@@ -30,7 +35,7 @@ export function getStoredInvitations(): SupplierInvitationRecord[] {
       }
     }
   } catch (err) {
-    console.error("[Supplier Portal Storage] Failed to read invitations from Local Storage:", err);
+    console.error("[Supplier Portal Storage] Failed to read invitations:", err);
   }
 
   // First-time initialization: Seed sample data
@@ -40,7 +45,7 @@ export function getStoredInvitations(): SupplierInvitationRecord[] {
 }
 
 /**
- * Saves all invitations to browser Local Storage with quota protection.
+ * Saves all invitations to browser Local Storage.
  */
 export function saveStoredInvitations(invitations: SupplierInvitationRecord[]): boolean {
   memoryInvitations = invitations;
@@ -52,11 +57,6 @@ export function saveStoredInvitations(invitations: SupplierInvitationRecord[]): 
     return true;
   } catch (err: unknown) {
     console.error("[Supplier Portal Storage] Local Storage save failed:", err);
-    if ((err as Error)?.name === "QuotaExceededError" || (err as Error)?.name === "NS_ERROR_DOM_QUOTA_REACHED") {
-      alert(
-        "Warning: Browser Local Storage quota exceeded. Please reduce file attachment sizes or remove older attachments to preserve quotation data.",
-      );
-    }
     return false;
   }
 }
@@ -78,6 +78,9 @@ export function getInvitationByToken(token: string): SupplierInvitationRecord | 
     record.invitationStatus = "Link Opened";
     record.firstOpenedDate = new Date().toISOString();
     record.lastUpdatedDate = new Date().toISOString();
+    if (record.quotationData) {
+      record.quotationData.status = "Link Opened";
+    }
     saveInvitation(record);
   }
 
@@ -91,7 +94,7 @@ export function saveInvitation(record: SupplierInvitationRecord): boolean {
   record.lastUpdatedDate = new Date().toISOString();
   const all = getStoredInvitations();
   const idx = all.findIndex(
-    (inv) => inv.invitationToken.toLowerCase() === record.invitationToken.toLowerCase(),
+    (inv) => inv.invitationToken.toLowerCase() === record.invitationToken.toLowerCase()
   );
 
   if (idx !== -1) {
@@ -104,8 +107,252 @@ export function saveInvitation(record: SupplierInvitationRecord): boolean {
 }
 
 /**
- * Resets Supplier Portal data back to fresh demonstration state.
- * Strictly clears ONLY "cripton_sqp_*" keys. Does NOT touch any ERP data.
+ * Saves quotation draft state
+ */
+export function saveQuotationDraft(
+  token: string,
+  quotationData: TwoFormQuotationData
+): boolean {
+  const inv = getInvitationByToken(token);
+  if (!inv) return false;
+
+  quotationData.status = "Draft";
+  quotationData.lastSavedAt = new Date().toISOString();
+  inv.quotationData = quotationData;
+  inv.invitationStatus = "Draft";
+
+  return saveInvitation(inv);
+}
+
+/**
+ * Submits quotation, marks status as Submitted, and syncs directly to CS Entry.
+ */
+export function submitQuotation(
+  token: string,
+  quotationData: TwoFormQuotationData
+): { success: boolean; record: SupplierInvitationRecord | null; syncedToCS: boolean } {
+  const inv = getInvitationByToken(token);
+  if (!inv) return { success: false, record: null, syncedToCS: false };
+
+  const now = new Date().toISOString();
+  quotationData.status = "Submitted";
+  quotationData.submittedAt = now;
+  quotationData.declarationAccepted = true;
+  quotationData.lastSavedAt = now;
+
+  inv.quotationData = quotationData;
+  inv.invitationStatus = "Submitted";
+  inv.lastUpdatedDate = now;
+
+  saveInvitation(inv);
+
+  // Synchronize directly with Procurement Comparative Statement
+  const csSynced = syncQuotationToComparativeStatement(quotationData.csNumber, quotationData);
+
+  return { success: true, record: inv, syncedToCS: csSynced };
+}
+
+/**
+ * Automatically transfers the quotation information to the corresponding CS Entry.
+ * 1. Populates quotation reference, date, lead time, and payment terms.
+ * 2. Populates item-wise quoted rates and calculated totals in the correct supplier column.
+ * 3. Populates supplier-wise Gross Quoted Amount, Discount, VAT, Tax/AIT, Other Charges, and Net Payable Total.
+ * 4. Strictly preserves procurement fields: Supplier Ranking, Recommended Supplier, Justification, Final Selection.
+ */
+export function syncQuotationToComparativeStatement(
+  csNumber: string,
+  quotation: TwoFormQuotationData
+): boolean {
+  if (typeof window === "undefined" || !csNumber) return false;
+
+  try {
+    const csList = getStoredComparativeStatements();
+    const cleanCsNo = csNumber.trim().toUpperCase();
+
+    let targetCS = csList.find((cs) => cs.csNumber.toUpperCase() === cleanCsNo);
+
+    // If target CS doesn't exist yet in proc_comparative_statements_v2, create a base CS record so data is never dropped
+    if (!targetCS) {
+      targetCS = {
+        id: `cs-${Date.now()}`,
+        csNumber: quotation.csNumber,
+        csDate: quotation.csDate || new Date().toISOString().split("T")[0],
+        department: quotation.department || "Procurement & Commercial",
+        procurementType: "Goods",
+        status: "Draft",
+        preparedBy: "Procurement Officer",
+        suppliers: [],
+        items: [],
+        attachments: [],
+      };
+      csList.push(targetCS);
+    }
+
+    const supplierId = quotation.supplierId || `sup-${Date.now()}`;
+    const supplierName = quotation.supplierName;
+    const supplierCode = quotation.supplierCode || "SUP-001";
+
+    // 1. Update or append Supplier record in targetCS.suppliers
+    if (!Array.isArray(targetCS.suppliers)) {
+      targetCS.suppliers = [];
+    }
+
+    const existingSupIdx = targetCS.suppliers.findIndex(
+      (s: any) =>
+        (s.supplierId && s.supplierId === supplierId) ||
+        (s.supplierName && s.supplierName.trim().toLowerCase() === supplierName.trim().toLowerCase())
+    );
+
+    const supRecord: any = {
+      supplierId,
+      supplierCode,
+      supplierName,
+      quotationRef: quotation.quotationRef,
+      quotationNo: quotation.quotationRef,
+      quotationDate: quotation.quotationDate,
+      quotationValidity: "30 Days",
+      contactPerson: quotation.contactPerson || "Authorized Representative",
+      contactNumber: quotation.mobile || "+880 1700-000000",
+      deliveryLeadDays: quotation.leadTimeDays,
+      leadTime: quotation.leadTimeDays,
+      paymentTerms: quotation.paymentTerms,
+      grossAmount: quotation.financialSummary.grossQuotedAmount,
+      discountAmount: quotation.financialSummary.discountAmount,
+      netQuotedAmount: quotation.financialSummary.netAfterDiscount,
+      vatPercentage: quotation.financialSummary.vatPercent,
+      vatAmount: quotation.financialSummary.vatAmount,
+      taxPercentage: quotation.financialSummary.taxPercent,
+      taxAmount: quotation.financialSummary.taxAmount,
+      otherCharges: quotation.financialSummary.otherCharges,
+      finalPayableAmount: quotation.financialSummary.netPayableTotal,
+      // Preserve existing ranking or default
+      rank: existingSupIdx !== -1 ? targetCS.suppliers[existingSupIdx].rank || existingSupIdx + 1 : targetCS.suppliers.length + 1,
+      technicalCompliance: "Compliant" as const,
+      commercialCompliance: "Compliant" as const,
+      remarks: "Quotation received & synchronized via Supplier Portal",
+    };
+
+    if (existingSupIdx !== -1) {
+      targetCS.suppliers[existingSupIdx] = {
+        ...targetCS.suppliers[existingSupIdx],
+        ...supRecord,
+      };
+    } else {
+      targetCS.suppliers.push(supRecord);
+    }
+
+    // 2. Update item-wise quoted rates in targetCS.items
+    if (!Array.isArray(targetCS.items) || targetCS.items.length === 0) {
+      // Initialize items from quotation if CS had none
+      targetCS.items = quotation.items.map((it, idx) => ({
+        id: `item-${idx + 1}`,
+        prItemId: it.itemId || `pri-${idx + 1}`,
+        itemCode: it.itemCode,
+        itemName: it.itemName,
+        specification: it.specification,
+        brand: it.brand,
+        origin: it.origin,
+        uom: it.uom,
+        quantity: it.requiredQuantity,
+        estimatedUnitPrice: it.prUnitRate,
+        estimatedTotalPrice: it.requiredQuantity * it.prUnitRate,
+        quotes: {
+          [supplierId]: {
+            unitPrice: it.quotedUnitRate,
+            totalPrice: it.quotedTotal,
+            deliveryDays: quotation.leadTimeDays,
+            compliance: "Compliant" as const,
+            remarks: "Quoted via Supplier Portal",
+          },
+        },
+      }));
+    } else {
+      // Map existing CS items and set quotation rates for this supplier
+      targetCS.items = targetCS.items.map((csItem: any, idx: number) => {
+        // Find matching item in quotation
+        const matched =
+          quotation.items.find(
+            (qIt) =>
+              (qIt.itemId && qIt.itemId === csItem.prItemId) ||
+              (qIt.itemId && qIt.itemId === csItem.id) ||
+              (qIt.itemCode && qIt.itemCode === csItem.itemCode) ||
+              (qIt.itemName && qIt.itemName.toLowerCase() === (csItem.itemName || "").toLowerCase())
+          ) || quotation.items[idx];
+
+        const existingQuotes = csItem.quotes || {};
+
+        if (matched) {
+          return {
+            ...csItem,
+            quotes: {
+              ...existingQuotes,
+              [supplierId]: {
+                unitPrice: matched.quotedUnitRate,
+                totalPrice: matched.quotedTotal,
+                deliveryDays: quotation.leadTimeDays,
+                compliance: "Compliant" as const,
+                remarks: "Quoted via Supplier Portal",
+              },
+            },
+          };
+        }
+        return csItem;
+      });
+    }
+
+    // 3. Update targetCS.itemComparison if present
+    if (Array.isArray(targetCS.itemComparison) && targetCS.itemComparison.length > 0) {
+      targetCS.itemComparison = targetCS.itemComparison.map((row: any, idx: number) => {
+        const matched = quotation.items[idx];
+        if (matched) {
+          return {
+            ...row,
+            supplierQuotes: {
+              ...(row.supplierQuotes || {}),
+              [supplierId]: {
+                supplierId,
+                unitPrice: matched.quotedUnitRate,
+                totalPrice: matched.quotedTotal,
+                quotedRemarks: "Submitted via Supplier Portal",
+              },
+            },
+          };
+        }
+        return row;
+      });
+    }
+
+    // 4. Update targetCS.supplierSummaries if present
+    if (Array.isArray(targetCS.supplierSummaries)) {
+      const summaryIdx = targetCS.supplierSummaries.findIndex((s: any) => s.supplierId === supplierId);
+      const summaryRow = {
+        supplierId,
+        supplierName,
+        quotedAmount: quotation.financialSummary.grossQuotedAmount,
+        discount: quotation.financialSummary.discountAmount,
+        vat: quotation.financialSummary.vatAmount,
+        tax: quotation.financialSummary.taxAmount,
+        otherCharges: quotation.financialSummary.otherCharges,
+        netAmount: quotation.financialSummary.netPayableTotal,
+      };
+      if (summaryIdx !== -1) {
+        targetCS.supplierSummaries[summaryIdx] = summaryRow;
+      } else {
+        targetCS.supplierSummaries.push(summaryRow);
+      }
+    }
+
+    // Persist changes to CS Storage
+    setStoredComparativeStatements(csList);
+    return true;
+  } catch (err) {
+    console.error("[Supplier Portal] Error syncing quotation to CS:", err);
+    return false;
+  }
+}
+
+/**
+ * Resets Supplier Portal data back to fresh seed demonstration records.
  */
 export function resetSupplierPortalData(): SupplierInvitationRecord[] {
   if (typeof window !== "undefined") {
@@ -120,173 +367,3 @@ export function resetSupplierPortalData(): SupplierInvitationRecord[] {
   saveStoredInvitations(fresh);
   return fresh;
 }
-
-/**
- * Records that an invitation link was opened by the supplier.
- */
-export function recordInvitationOpened(token: string): void {
-  getInvitationByToken(token);
-}
-
-/**
- * Saves a live draft of the supplier's quotation and contact information.
- */
-export function saveInvitationDraft(
-  token: string,
-  quotation: SupplierInvitationRecord["currentQuotation"],
-  supplierContact?: SupplierInvitationRecord["supplierContact"]
-): boolean {
-  const inv = getInvitationByToken(token);
-  if (!inv) return false;
-  inv.currentQuotation = quotation;
-  if (supplierContact) {
-    inv.supplierContact = supplierContact;
-  }
-  if (inv.invitationStatus === "Invitation Sent" || inv.invitationStatus === "Link Opened") {
-    inv.invitationStatus = "Draft";
-    inv.currentQuotation.status = "Draft";
-  }
-  return saveInvitation(inv);
-}
-
-/**
- * Validates and submits a quotation.
- * Locks the quotation into "Submitted" status and stamps the submission timestamp.
- */
-export function submitQuotation(
-  token: string,
-  declarationAccepted = true,
-): SupplierInvitationRecord | null {
-  const inv = getInvitationByToken(token);
-  if (!inv) return null;
-
-  // Generate official quotation reference if not already formatted
-  if (!inv.currentQuotation.quotationReference || inv.currentQuotation.quotationReference.includes("Draft")) {
-    const randomSuffix = Math.floor(1000 + Math.random() * 9000);
-    const supCode = inv.supplierMaster.supplierCode.replace(/[^A-Z0-9]/gi, "");
-    inv.currentQuotation.quotationReference = `QT-${supCode}-2026-${randomSuffix}-V${inv.currentQuotation.version}`;
-  }
-
-  const now = new Date().toISOString();
-  inv.currentQuotation.declarationAccepted = declarationAccepted;
-  inv.currentQuotation.submittedAt = now;
-  inv.currentQuotation.status = "Submitted";
-  inv.invitationStatus = "Submitted";
-
-  saveInvitation(inv);
-  return inv;
-}
-
-/**
- * Requests revision for a submitted quotation.
- */
-export function requestRevision(
-  token: string,
-  reason: string,
-): SupplierInvitationRecord | null {
-  const inv = getInvitationByToken(token);
-  if (!inv) return null;
-
-  const now = new Date().toISOString();
-  inv.currentQuotation.status = "Revision Requested";
-  inv.invitationStatus = "Revision Requested";
-  inv.currentQuotation.revisionReason = reason.trim();
-  inv.currentQuotation.revisionRequestedAt = now;
-
-  saveInvitation(inv);
-  return inv;
-}
-
-/**
- * Simulates the Procurement Authority's decision on a revision request
- * (Allows full end-to-end evaluation of the revision lifecycle in Phase 1 without an internal portal!)
- */
-export function simulateProcurementDecision(
-  token: string,
-  decision: "Approved" | "Rejected",
-  remarks = "Approved by Procurement Evaluation Committee for commercial clarification.",
-): SupplierInvitationRecord | null {
-  const inv = getInvitationByToken(token);
-  if (!inv) return null;
-
-  const now = new Date().toISOString();
-
-  if (decision === "Approved") {
-    // 1. Snapshot the current version into revisionHistory
-    const snapshot = createQuotationSnapshot(inv);
-    inv.revisionHistory.unshift({
-      id: `rev-${Date.now()}`,
-      version: inv.currentQuotation.version,
-      quotationReference: inv.currentQuotation.quotationReference,
-      submittedAt: inv.currentQuotation.submittedAt || now,
-      status: "Submitted",
-      revisionReason: inv.currentQuotation.revisionReason,
-      revisionRequestedAt: inv.currentQuotation.revisionRequestedAt,
-      revisionDecision: "Approved",
-      decisionRemarks: remarks,
-      decisionDate: now,
-      snapshot,
-    });
-
-    // 2. Increment version and unlock for editing
-    inv.currentQuotation.version += 1;
-    inv.currentQuotation.status = "Revision Approved";
-    inv.invitationStatus = "Revision Approved";
-    inv.currentQuotation.quotationReference = `${inv.currentQuotation.quotationReference.replace(/-V\d+$/i, "")}-V${inv.currentQuotation.version}`;
-  } else {
-    // Rejected
-    inv.currentQuotation.status = "Revision Rejected";
-    inv.invitationStatus = "Revision Rejected";
-  }
-
-  saveInvitation(inv);
-  return inv;
-}
-
-
-/**
- * Checks storage footprint of the Supplier Portal
- */
-export function checkStorageFootprint(): {
-  usedKb: number;
-  totalEntries: number;
-  statusText: string;
-} {
-  if (typeof window === "undefined") {
-    return { usedKb: 0, totalEntries: 0, statusText: "Offline" };
-  }
-
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY_INVITATIONS) || "";
-    const bytes = new Blob([raw]).size;
-    const usedKb = Math.round(bytes / 1024);
-    const totalEntries = getStoredInvitations().length;
-
-    return {
-      usedKb,
-      totalEntries,
-      statusText: usedKb > 3500 ? "Storage Warning (>3.5MB)" : "Healthy",
-    };
-  } catch {
-    return { usedKb: 0, totalEntries: 0, statusText: "Unknown" };
-  }
-}
-
-/**
- * Convenient alias for getStoredInvitations
- */
-export const getInvitations = getStoredInvitations;
-
-/**
- * Format bytes to readable string (e.g. 512 KB, 1.2 MB)
- */
-export function formatBytes(bytes: number, decimals = 1): string {
-  if (!bytes || bytes <= 0) return "0 B";
-  const k = 1024;
-  const dm = decimals < 0 ? 0 : decimals;
-  const sizes = ["B", "KB", "MB", "GB"];
-  const i = Math.floor(Math.log(bytes) / Math.log(k));
-  return parseFloat((bytes / Math.pow(k, i)).toFixed(dm)) + " " + sizes[i];
-}
-
-

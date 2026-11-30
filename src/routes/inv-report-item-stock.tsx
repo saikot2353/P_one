@@ -1,7 +1,6 @@
 import { useState, useMemo, useEffect } from "react";
 import { createFileRoute, useNavigate, useSearch } from "@tanstack/react-router";
-import { InventorySidebar } from "@/components/dashboard/InventorySidebar";
-import { InventoryTopbar } from "@/components/dashboard/InventoryTopbar";
+import { InventoryReportLayout } from "@/components/inventory/InventoryReportLayout";
 import {
   FileSpreadsheet,
   Printer,
@@ -21,6 +20,10 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import { toast } from "sonner";
+import {
+  ReportMultiSelect,
+  ReportActiveFilterBadges,
+} from "@/components/reports/ReportMultiSelect";
 import {
   INITIAL_STOCK_BALANCE_DATA,
   ItemStockBreakdownRow,
@@ -59,9 +62,15 @@ export function ItemStockRegisterPage() {
 
   // Filters
   const [filterCompany, setFilterCompany] = useState("All");
-  const [filterStore, setFilterStore] = useState("All");
+  const [filterStore, setFilterStore] = useState<string[]>([]);
   const [filterLocation, setFilterLocation] = useState("");
   const [filterBatch, setFilterBatch] = useState("");
+  const availableStores = [
+    "Yarn Store (PKCL)",
+    "Central Warehouse (Savar)",
+    "Chemical Store",
+    "General Store (PWFL)",
+  ];
   const [filterFromDate, setFilterFromDate] = useState(() => {
     const d = new Date();
     d.setDate(d.getDate() - 90);
@@ -207,7 +216,7 @@ export function ItemStockRegisterPage() {
   // Filtered breakdown
   const filteredBreakdown = useMemo(() => {
     return rawBreakdown.filter((row) => {
-      if (filterStore !== "All" && row.store !== filterStore) return false;
+      if (filterStore.length > 0 && !filterStore.includes(row.store)) return false;
       if (filterLocation.trim() && !row.location.toLowerCase().includes(filterLocation.toLowerCase().trim()))
         return false;
       if (filterBatch.trim() && !row.batch.toLowerCase().includes(filterBatch.toLowerCase().trim()))
@@ -316,310 +325,101 @@ export function ItemStockRegisterPage() {
   };
 
   return (
-    <div className="flex h-screen bg-background text-foreground font-sans antialiased overflow-hidden">
-      <InventorySidebar />
-
-      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        <InventoryTopbar />
-
-        <main className="flex-1 overflow-y-auto px-4 lg:px-7 py-5 space-y-4">
-          {/* Header & Export Bar */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-border/60">
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-                <h1 className="text-xl font-bold tracking-tight text-foreground">
-                  Item Stock Register
-                </h1>
-                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20">
-                  Item Focal Register
-                </span>
-              </div>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                Complete focal ledger of a single product with storage partitions, inflows/outflows, and audit trail.
-              </p>
-            </div>
-
-            <div className="flex items-center gap-2 flex-wrap">
-              <button
-                onClick={() => setIsItemSearchModalOpen(true)}
-                className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-lg bg-primary text-primary-foreground text-xs font-bold hover:bg-primary/90 transition cursor-pointer shadow-xs"
-              >
-                <Search className="size-3.5" />
-                <span>Search Item</span>
-              </button>
-              <button
-                onClick={handleExportExcel}
-                className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-border/70 bg-card hover:bg-muted text-xs font-semibold text-emerald-600 dark:text-emerald-400 transition cursor-pointer shadow-xs"
-              >
-                <FileSpreadsheet className="size-3.5" />
-                <span>Excel</span>
-              </button>
-              <button
-                onClick={handleExportCSV}
-                className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-border/70 bg-card hover:bg-muted text-xs font-semibold text-blue-600 dark:text-blue-400 transition cursor-pointer shadow-xs"
-              >
-                <FileText className="size-3.5" />
-                <span>CSV</span>
-              </button>
-              <button
-                onClick={handlePrintPDF}
-                className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-border/70 bg-card hover:bg-muted text-xs font-semibold text-amber-600 dark:text-amber-400 transition cursor-pointer shadow-xs"
-              >
-                <Printer className="size-3.5" />
-                <span>PDF / Print</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Item Summary Card */}
-          <div className="p-4 rounded-xl border border-primary/20 bg-primary/5 space-y-2 shadow-xs">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Package className="size-5 text-primary" />
-                <div>
-                  <h2 className="font-bold text-base text-foreground flex items-center gap-2">
-                    {activeItem.itemName}
-                    <span className="font-mono text-xs text-primary font-normal">
-                      [{activeItem.itemCode}]
-                    </span>
-                    {activeItem.trackingType === "Batch" ? (
-                      <span className="px-2 py-0.5 rounded text-[10px] font-black bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20">
-                        B
-                      </span>
-                    ) : (
-                      <span className="px-2 py-0.5 rounded text-[10px] font-black bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20">
-                        L
-                      </span>
-                    )}
-                  </h2>
-                  <p className="text-xs text-muted-foreground mt-0.5">
-                    {activeItem.specification}
-                  </p>
-                </div>
-              </div>
-              <button
-                onClick={() => setIsItemSearchModalOpen(true)}
-                className="text-xs text-primary hover:underline font-semibold flex items-center gap-1 cursor-pointer"
-              >
-                Switch Item <ArrowRight className="size-3" />
-              </button>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3 pt-2 border-t border-primary/10 text-xs">
-              <div>
-                <span className="text-[10px] text-muted-foreground uppercase font-bold">Brand</span>
-                <p className="font-semibold text-foreground">{activeItem.brand}</p>
-              </div>
-              <div>
-                <span className="text-[10px] text-muted-foreground uppercase font-bold">Origin</span>
-                <p className="font-semibold text-foreground">{activeItem.origin}</p>
-              </div>
-              <div>
-                <span className="text-[10px] text-muted-foreground uppercase font-bold">UOM</span>
-                <p className="font-semibold text-foreground">{activeItem.uom}</p>
-              </div>
-              <div>
-                <span className="text-[10px] text-muted-foreground uppercase font-bold">Unit Cost</span>
-                <p className="font-mono font-semibold text-foreground">{formatAmount(activeItem.unitCost, undefined, true)}</p>
-              </div>
-              <div>
-                <span className="text-[10px] text-muted-foreground uppercase font-bold">Item Group</span>
-                <p className="font-semibold text-foreground">{activeItem.itemGroup}</p>
-              </div>
-              <div>
-                <span className="text-[10px] text-muted-foreground uppercase font-bold">Item Category</span>
-                <p className="font-semibold text-foreground">{activeItem.itemCategory}</p>
-              </div>
-            </div>
-          </div>
-
-          {/* Stock Summary Metrics (9 metrics) */}
-          <div className="grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-9 gap-2">
-            <div className="p-2.5 rounded-xl border border-border/70 bg-card text-center">
-              <span className="text-[10px] text-muted-foreground font-semibold uppercase">Opening Stock</span>
-              <p className="text-sm font-bold font-mono mt-1 text-foreground">{stockSummary.openingStock}</p>
-            </div>
-            <div className="p-2.5 rounded-xl border border-emerald-500/20 bg-emerald-500/5 text-center">
-              <span className="text-[10px] text-emerald-600 font-semibold uppercase">Total Received</span>
-              <p className="text-sm font-bold font-mono mt-1 text-emerald-600">+{stockSummary.totalReceived}</p>
-            </div>
-            <div className="p-2.5 rounded-xl border border-rose-500/20 bg-rose-500/5 text-center">
-              <span className="text-[10px] text-rose-600 font-semibold uppercase">Total Issued</span>
-              <p className="text-sm font-bold font-mono mt-1 text-rose-600">-{stockSummary.totalIssued}</p>
-            </div>
-            <div className="p-2.5 rounded-xl border border-blue-500/20 bg-blue-500/5 text-center">
-              <span className="text-[10px] text-blue-600 font-semibold uppercase">Transfer In</span>
-              <p className="text-sm font-bold font-mono mt-1 text-blue-600">+{stockSummary.transferIn}</p>
-            </div>
-            <div className="p-2.5 rounded-xl border border-blue-500/20 bg-blue-500/5 text-center">
-              <span className="text-[10px] text-blue-600 font-semibold uppercase">Transfer Out</span>
-              <p className="text-sm font-bold font-mono mt-1 text-blue-600">-{stockSummary.transferOut}</p>
-            </div>
-            <div className="p-2.5 rounded-xl border border-amber-500/20 bg-amber-500/5 text-center">
-              <span className="text-[10px] text-amber-600 font-semibold uppercase">Returns</span>
-              <p className="text-sm font-bold font-mono mt-1 text-amber-600">+{stockSummary.returns}</p>
-            </div>
-            <div className="p-2.5 rounded-xl border border-purple-500/20 bg-purple-500/5 text-center">
-              <span className="text-[10px] text-purple-600 font-semibold uppercase">Adjustments</span>
-              <p className="text-sm font-bold font-mono mt-1 text-purple-600">{stockSummary.adjustments >= 0 ? `+${stockSummary.adjustments}` : stockSummary.adjustments}</p>
-            </div>
-            <div className="p-2.5 rounded-xl border border-red-500/20 bg-red-500/5 text-center">
-              <span className="text-[10px] text-red-600 font-semibold uppercase">Write-Off</span>
-              <p className="text-sm font-bold font-mono mt-1 text-red-600">-{stockSummary.writeOff}</p>
-            </div>
-            <div className="p-2.5 rounded-xl border border-primary/30 bg-primary/10 text-center">
-              <span className="text-[10px] text-primary font-bold uppercase">Current Stock</span>
-              <p className="text-sm font-bold font-mono mt-1 text-primary">{stockSummary.currentStock}</p>
-            </div>
-          </div>
-
-          {/* Filter Bar */}
-          <div className="p-3.5 rounded-xl border border-border/70 bg-card/60 backdrop-blur-xs flex flex-wrap gap-2.5 items-center justify-between shadow-xs">
-            <div className="flex flex-wrap gap-2.5 items-center flex-1">
-              <div>
-                <label className="text-[10.5px] font-bold text-muted-foreground uppercase">Store</label>
-                <select
-                  value={filterStore}
-                  onChange={(e) => setFilterStore(e.target.value)}
-                  className="w-36 mt-1 h-8 px-2 rounded-lg border border-border/80 bg-background text-xs font-medium focus:border-primary outline-none"
-                >
-                  <option value="All">All Stores</option>
-                  <option value="Yarn Store (PKCL)">Yarn Store (PKCL)</option>
-                  <option value="Central Warehouse (Savar)">Central Warehouse (Savar)</option>
-                  <option value="Chemical Store">Chemical Store</option>
-                  <option value="General Store (PWFL)">General Store (PWFL)</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="text-[10.5px] font-bold text-muted-foreground uppercase">Location</label>
-                <input
-                  type="text"
-                  placeholder="Filter location..."
-                  value={filterLocation}
-                  onChange={(e) => setFilterLocation(e.target.value)}
-                  className="w-36 mt-1 h-8 px-2 rounded-lg border border-border/80 bg-background text-xs font-medium focus:border-primary outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="text-[10.5px] font-bold text-muted-foreground uppercase">Batch</label>
-                <input
-                  type="text"
-                  placeholder="Filter batch..."
-                  value={filterBatch}
-                  onChange={(e) => setFilterBatch(e.target.value)}
-                  className="w-36 mt-1 h-8 px-2 rounded-lg border border-border/80 bg-background text-xs font-medium focus:border-primary outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="text-[10.5px] font-bold text-muted-foreground uppercase">From Date</label>
-                <input
-                  type="date"
-                  value={filterFromDate}
-                  onChange={(e) => setFilterFromDate(e.target.value)}
-                  className="w-36 mt-1 h-8 px-2 rounded-lg border border-border/80 bg-background text-xs font-medium focus:border-primary outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="text-[10.5px] font-bold text-muted-foreground uppercase">To Date</label>
-                <input
-                  type="date"
-                  value={filterToDate}
-                  onChange={(e) => setFilterToDate(e.target.value)}
-                  className="w-36 mt-1 h-8 px-2 rounded-lg border border-border/80 bg-background text-xs font-medium focus:border-primary outline-none"
-                />
-              </div>
-            </div>
-
-            <button
-              onClick={() => {
-                setFilterStore("All");
-                setFilterLocation("");
-                setFilterBatch("");
-                const d = new Date();
-                d.setDate(d.getDate() - 90);
-                setFilterFromDate(d.toISOString().slice(0, 10));
-                setFilterToDate(new Date().toISOString().slice(0, 10));
-              }}
-              className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1 cursor-pointer pt-3"
+    <InventoryReportLayout
+      onSearch={() => toast.info("Filters applied to item stock records.")}
+      onReset={() => {
+        setFilterStore([]);
+        setFilterLocation("");
+        setFilterBatch("");
+        const d = new Date();
+        d.setDate(d.getDate() - 90);
+        setFilterFromDate(d.toISOString().slice(0, 10));
+        setFilterToDate(new Date().toISOString().slice(0, 10));
+        toast.info("Filters reset to default.");
+      }}
+      searchTerm={modalSearchTerm}
+      onSearchTermChange={setModalSearchTerm}
+      searchPlaceholder="Search breakdown store, location, batch..."
+      onExportExcel={handleExportExcel}
+      onExportPdf={handlePrintPDF}
+      filterFields={
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
+          <div className="sm:col-span-2">
+            <label className="font-bold text-[11px] uppercase tracking-wider text-slate-700 block mb-1.5 flex items-center gap-1 select-none">
+              <Package className="w-3.5 h-3.5 text-blue-600" />
+              Select Item
+            </label>
+            <select
+              value={selectedItemCode}
+              onChange={(e) => setSelectedItemCode(e.target.value)}
+              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20 shadow-2xs"
             >
-              <RotateCcw className="size-3" /> Reset
-            </button>
+              {INITIAL_STOCK_BALANCE_DATA.map((item) => (
+                <option key={item.id} value={item.itemCode}>
+                  {item.itemCode} - {item.itemName} ({item.brand})
+                </option>
+              ))}
+            </select>
           </div>
-
-          {/* Stock Breakdown Table */}
-          <div className="rounded-xl border border-border/70 bg-card overflow-hidden shadow-xs">
-            <div className="p-3 bg-muted/40 border-b border-border flex items-center justify-between">
-              <span className="text-xs font-bold text-foreground">
-                Stock Breakdown by Store, Location, and Batch
-              </span>
-              <span className="text-[11px] text-muted-foreground font-mono">
-                Click any row for Transaction History Drill-down
-              </span>
-            </div>
-
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs text-left border-collapse">
-                <thead className="bg-muted/80 text-muted-foreground font-semibold uppercase text-[10.5px] border-b border-border">
-                  <tr>
-                    <th className="py-2.5 px-3">Store</th>
-                    <th className="py-2.5 px-3">Location</th>
-                    <th className="py-2.5 px-3">Batch</th>
-                    <th className="py-2.5 px-3 text-right">Opening</th>
-                    <th className="py-2.5 px-3 text-right">In</th>
-                    <th className="py-2.5 px-3 text-right">Out</th>
-                    <th className="py-2.5 px-3 text-right font-bold text-primary">Balance</th>
-                    <th className="py-2.5 px-3 text-center">Drill-down</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border/60">
-                  {filteredBreakdown.map((row, idx) => (
-                    <tr
-                      key={idx}
-                      onClick={() => setSelectedDrilldownBatch(row)}
-                      className="hover:bg-muted/40 cursor-pointer transition"
-                    >
-                      <td className="py-2 px-3 font-semibold text-foreground">{row.store}</td>
-                      <td className="py-2 px-3 text-muted-foreground font-mono">{row.location}</td>
-                      <td className="py-2 px-3 font-mono font-medium text-purple-600 dark:text-purple-400">
-                        {row.batch}
-                      </td>
-                      <td className="py-2 px-3 text-right font-mono">{row.opening.toLocaleString()}</td>
-                      <td className="py-2 px-3 text-right font-mono text-emerald-600 font-semibold">
-                        +{row.inQty.toLocaleString()}
-                      </td>
-                      <td className="py-2 px-3 text-right font-mono text-rose-500 font-semibold">
-                        -{row.outQty.toLocaleString()}
-                      </td>
-                      <td className="py-2 px-3 text-right font-mono font-black text-primary text-sm">
-                        {row.balance.toLocaleString()} {activeItem.uom}
-                      </td>
-                      <td className="py-2 px-3 text-center">
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setSelectedDrilldownBatch(row);
-                          }}
-                          className="px-2 py-1 rounded bg-primary/10 hover:bg-primary/20 text-primary font-bold text-[10.5px] flex items-center gap-1 mx-auto"
-                        >
-                          <History className="size-3" />
-                          <span>History</span>
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+          <ReportMultiSelect
+            label="Store"
+            icon={<Building2 className="w-3.5 h-3.5 text-blue-600" />}
+            options={availableStores}
+            selectedValues={filterStore}
+            onSelectionChange={setFilterStore}
+            placeholder="All Stores"
+          />
+          <div>
+            <label className="font-bold text-[11px] uppercase tracking-wider text-slate-700 block mb-1.5">Location</label>
+            <input
+              type="text"
+              placeholder="Filter location..."
+              value={filterLocation}
+              onChange={(e) => setFilterLocation(e.target.value)}
+              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20 shadow-2xs"
+            />
           </div>
-        </main>
-      </div>
-
-      {/* Item Search Modal */}
+          <div>
+            <label className="font-bold text-[11px] uppercase tracking-wider text-slate-700 block mb-1.5">Batch No.</label>
+            <input
+              type="text"
+              placeholder="Filter batch..."
+              value={filterBatch}
+              onChange={(e) => setFilterBatch(e.target.value)}
+              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20 shadow-2xs"
+            />
+          </div>
+          <div>
+            <label className="font-bold text-[11px] uppercase tracking-wider text-slate-700 block mb-1.5">From Date</label>
+            <input
+              type="date"
+              value={filterFromDate}
+              onChange={(e) => setFilterFromDate(e.target.value)}
+              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20 shadow-2xs"
+            />
+          </div>
+          <div>
+            <label className="font-bold text-[11px] uppercase tracking-wider text-slate-700 block mb-1.5">To Date</label>
+            <input
+              type="date"
+              value={filterToDate}
+              onChange={(e) => setFilterToDate(e.target.value)}
+              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20 shadow-2xs"
+            />
+          </div>
+        </div>
+      }
+      activeFilterBadges={
+        <ReportActiveFilterBadges
+          groups={[
+            { label: "Store", values: filterStore, onRemove: (v) => setFilterStore((p) => p.filter((x) => x !== v)), color: "purple" },
+          ]}
+          onClearAll={() => setFilterStore([])}
+        />
+      }
+      modals={
+        <>
+                {/* Item Search Modal */}
       {isItemSearchModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
           <div className="bg-card border border-border rounded-2xl w-full max-w-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
@@ -793,6 +593,60 @@ export function ItemStockRegisterPage() {
         onClose={() => setIsPdfModalOpen(false)}
         data={pdfReportData}
       />
-    </div>
+        </>
+      }
+    >
+              <table className="w-full text-xs text-left border-collapse">
+                <thead className="bg-muted/80 text-muted-foreground font-semibold uppercase text-[10.5px] border-b border-border">
+                  <tr>
+                    <th className="py-2.5 px-3">Store</th>
+                    <th className="py-2.5 px-3">Location</th>
+                    <th className="py-2.5 px-3">Batch</th>
+                    <th className="py-2.5 px-3 text-right">Opening</th>
+                    <th className="py-2.5 px-3 text-right">In</th>
+                    <th className="py-2.5 px-3 text-right">Out</th>
+                    <th className="py-2.5 px-3 text-right font-bold text-primary">Balance</th>
+                    <th className="py-2.5 px-3 text-center">Drill-down</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {filteredBreakdown.map((row, idx) => (
+                    <tr
+                      key={idx}
+                      onClick={() => setSelectedDrilldownBatch(row)}
+                      className="hover:bg-slate-50/60 cursor-pointer transition"
+                    >
+                      <td className="py-2 px-3 font-semibold text-foreground">{row.store}</td>
+                      <td className="py-2 px-3 text-muted-foreground font-mono">{row.location}</td>
+                      <td className="py-2 px-3 font-mono font-medium text-purple-600 dark:text-purple-400">
+                        {row.batch}
+                      </td>
+                      <td className="py-2 px-3 text-right font-mono">{row.opening.toLocaleString()}</td>
+                      <td className="py-2 px-3 text-right font-mono text-emerald-600 font-semibold">
+                        +{row.inQty.toLocaleString()}
+                      </td>
+                      <td className="py-2 px-3 text-right font-mono text-rose-500 font-semibold">
+                        -{row.outQty.toLocaleString()}
+                      </td>
+                      <td className="py-2 px-3 text-right font-mono font-black text-primary text-sm">
+                        {row.balance.toLocaleString()} {activeItem.uom}
+                      </td>
+                      <td className="py-2 px-3 text-center">
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedDrilldownBatch(row);
+                          }}
+                          className="px-2 py-1 rounded bg-primary/10 hover:bg-primary/20 text-primary font-bold text-[10.5px] flex items-center gap-1 mx-auto"
+                        >
+                          <History className="size-3" />
+                          <span>History</span>
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+    </InventoryReportLayout>
   );
 }

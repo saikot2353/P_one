@@ -32,6 +32,10 @@ import {
   StandardPreviewReportModal,
   StandardReportData,
 } from "@/components/reports/StandardPreviewReportModal";
+import {
+  ReportMultiSelect,
+  ReportActiveFilterBadges,
+} from "@/components/reports/ReportMultiSelect";
 
 export const Route = createFileRoute("/procurement-reports-monthly-purchase")({
   head: () => ({
@@ -52,14 +56,14 @@ export function MonthWisePurchaseReportPage() {
   const currencyCfg = getActiveCurrencyConfig();
 
   // Filters
-  const [filterCompany, setFilterCompany] = useState("All");
-  const [filterSupplier, setFilterSupplier] = useState("All");
+  const [filterCompany, setFilterCompany] = useState<string[]>([]);
+  const [filterSupplier, setFilterSupplier] = useState<string[]>([]);
   const [filterPoWo, setFilterPoWo] = useState("");
-  const [filterItem, setFilterItem] = useState("All");
-  const [filterItemGroup, setFilterItemGroup] = useState("All");
-  const [filterItemCategory, setFilterItemCategory] = useState("All");
-  const [filterBrand, setFilterBrand] = useState("All");
-  const [filterOrigin, setFilterOrigin] = useState("All");
+  const [filterItem, setFilterItem] = useState<string[]>([]);
+  const [filterItemGroup, setFilterItemGroup] = useState<string[]>([]);
+  const [filterItemCategory, setFilterItemCategory] = useState<string[]>([]);
+  const [filterBrand, setFilterBrand] = useState<string[]>([]);
+  const [filterOrigin, setFilterOrigin] = useState<string[]>([]);
   const [fromDate, setFromDate] = useState("2026-01-01");
   const [toDate, setToDate] = useState("2026-12-31");
   const [searchQuery, setSearchQuery] = useState("");
@@ -80,25 +84,25 @@ export function MonthWisePurchaseReportPage() {
     const activeBadges: string[] = [];
 
     if (comp && comp !== "All" && comp !== "All Organizations") {
-      setFilterCompany(comp);
+      setFilterCompany([comp]);
       activeBadges.push(`Org: ${comp}`);
     }
     if (supp && supp !== "All" && supp !== "All Suppliers") {
-      setFilterSupplier(supp);
+      setFilterSupplier([supp]);
       activeBadges.push(`Supplier: ${supp}`);
     }
     if (cat && cat !== "All") {
-      setFilterItemCategory(cat);
+      setFilterItemCategory([cat]);
       activeBadges.push(`Category: ${cat}`);
     }
     const itm = sp.get("item");
     if (itm && itm !== "All") {
-      setFilterItem(itm);
+      setFilterItem([itm]);
       activeBadges.push(`Item: ${itm}`);
     }
     const countryParam = sp.get("country") || sp.get("origin");
     if (countryParam && countryParam !== "All") {
-      setFilterOrigin(countryParam);
+      setFilterOrigin([countryParam]);
       activeBadges.push(`Country: ${countryParam}`);
     }
     if (from) setFromDate(from);
@@ -177,28 +181,15 @@ export function MonthWisePurchaseReportPage() {
   // Filtered rows
   const filteredRows = useMemo(() => {
     return INITIAL_PURCHASE_REPORT_DATA.filter((row) => {
-      if (filterCompany !== "All" && row.company !== filterCompany) return false;
-      if (filterSupplier.trim() && filterSupplier !== "All") {
-        if (!row.supplier.toLowerCase().includes(filterSupplier.toLowerCase().trim())) return false;
-      }
+      if (filterCompany.length > 0 && !filterCompany.includes(row.company)) return false;
+      if (filterSupplier.length > 0 && !filterSupplier.includes(row.supplier)) return false;
       if (filterPoWo.trim() && !row.poWoNo.toLowerCase().includes(filterPoWo.toLowerCase().trim()))
         return false;
-      if (filterItem.trim() && filterItem !== "All") {
-        const q = filterItem.toLowerCase().trim();
-        if (!row.itemName.toLowerCase().includes(q) && !row.itemCode.toLowerCase().includes(q)) return false;
-      }
-      if (filterItemGroup.trim() && filterItemGroup !== "All") {
-        if (!row.itemGroup.toLowerCase().includes(filterItemGroup.toLowerCase().trim())) return false;
-      }
-      if (filterItemCategory.trim() && filterItemCategory !== "All") {
-        if (!row.itemCategory.toLowerCase().includes(filterItemCategory.toLowerCase().trim())) return false;
-      }
-      if (filterBrand.trim() && filterBrand !== "All") {
-        if (!row.brand.toLowerCase().includes(filterBrand.toLowerCase().trim())) return false;
-      }
-      if (filterOrigin.trim() && filterOrigin !== "All") {
-        if (!row.origin.toLowerCase().includes(filterOrigin.toLowerCase().trim())) return false;
-      }
+      if (filterItem.length > 0 && !filterItem.some((v) => v === row.itemName || v === row.itemCode)) return false;
+      if (filterItemGroup.length > 0 && !filterItemGroup.includes(row.itemGroup)) return false;
+      if (filterItemCategory.length > 0 && !filterItemCategory.includes(row.itemCategory)) return false;
+      if (filterBrand.length > 0 && !filterBrand.includes(row.brand)) return false;
+      if (filterOrigin.length > 0 && !filterOrigin.includes(row.origin)) return false;
 
       // Date range filter
       if (fromDate && row.purchaseDate < fromDate) return false;
@@ -251,14 +242,14 @@ export function MonthWisePurchaseReportPage() {
   }, [filteredRows]);
 
   const handleResetFilters = () => {
-    setFilterCompany("All");
-    setFilterSupplier("All");
+    setFilterCompany([]);
+    setFilterSupplier([]);
     setFilterPoWo("");
-    setFilterItem("All");
-    setFilterItemGroup("All");
-    setFilterItemCategory("All");
-    setFilterBrand("All");
-    setFilterOrigin("All");
+    setFilterItem([]);
+    setFilterItemGroup([]);
+    setFilterItemCategory([]);
+    setFilterBrand([]);
+    setFilterOrigin([]);
     setFromDate("2026-01-01");
     setToDate("2026-12-31");
     setSearchQuery("");
@@ -548,38 +539,22 @@ export function MonthWisePurchaseReportPage() {
 
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
               {/* Company */}
-              <div>
-                <label className="text-[10.5px] font-bold text-muted-foreground uppercase">Company</label>
-                <select
-                  value={filterCompany}
-                  onChange={(e) => setFilterCompany(e.target.value)}
-                  className="w-full mt-1 h-8 px-2 rounded-lg border border-border/80 bg-background text-xs font-medium focus:border-primary outline-none"
-                >
-                  <option value="All">All Companies</option>
-                  {companies.map((c) => (
-                    <option key={c} value={c}>{c}</option>
-                  ))}
-                </select>
-              </div>
+              <ReportMultiSelect
+                label="Company"
+                options={companies}
+                selectedValues={filterCompany}
+                onSelectionChange={setFilterCompany}
+                placeholder="All Companies"
+              />
 
-              {/* Supplier (Searchable) */}
-              <div>
-                <label className="text-[10.5px] font-bold text-muted-foreground uppercase">Supplier / Vendor</label>
-                <input
-                  type="text"
-                  list="purchase-rep-suppliers"
-                  placeholder="Search supplier..."
-                  value={filterSupplier === "All" ? "" : filterSupplier}
-                  onChange={(e) => setFilterSupplier(e.target.value || "All")}
-                  className="w-full mt-1 h-8 px-2 rounded-lg border border-border/80 bg-background text-xs font-medium focus:border-primary outline-none"
-                />
-                <datalist id="purchase-rep-suppliers">
-                  <option value="All">All Suppliers</option>
-                  {suppliers.map((s) => (
-                    <option key={s} value={s} />
-                  ))}
-                </datalist>
-              </div>
+              {/* Supplier */}
+              <ReportMultiSelect
+                label="Supplier / Vendor"
+                options={suppliers}
+                selectedValues={filterSupplier}
+                onSelectionChange={setFilterSupplier}
+                placeholder="All Suppliers"
+              />
 
               {/* PO/WO No */}
               <div>
@@ -615,101 +590,64 @@ export function MonthWisePurchaseReportPage() {
                 />
               </div>
 
-              {/* Item (Searchable) */}
-              <div>
-                <label className="text-[10.5px] font-bold text-muted-foreground uppercase">Item</label>
-                <input
-                  type="text"
-                  list="purchase-rep-items"
-                  placeholder="Search item..."
-                  value={filterItem === "All" ? "" : filterItem}
-                  onChange={(e) => setFilterItem(e.target.value || "All")}
-                  className="w-full mt-1 h-8 px-2 rounded-lg border border-border/80 bg-background text-xs font-medium focus:border-primary outline-none"
-                />
-                <datalist id="purchase-rep-items">
-                  <option value="All">All Items</option>
-                  {items.map((i) => (
-                    <option key={i} value={i} />
-                  ))}
-                </datalist>
-              </div>
+              {/* Item */}
+              <ReportMultiSelect
+                label="Item"
+                options={items}
+                selectedValues={filterItem}
+                onSelectionChange={setFilterItem}
+                placeholder="All Items"
+              />
 
-              {/* Item Group (Searchable) */}
-              <div>
-                <label className="text-[10.5px] font-bold text-muted-foreground uppercase">Item Group</label>
-                <input
-                  type="text"
-                  list="purchase-rep-groups"
-                  placeholder="Search group..."
-                  value={filterItemGroup === "All" ? "" : filterItemGroup}
-                  onChange={(e) => setFilterItemGroup(e.target.value || "All")}
-                  className="w-full mt-1 h-8 px-2 rounded-lg border border-border/80 bg-background text-xs font-medium focus:border-primary outline-none"
-                />
-                <datalist id="purchase-rep-groups">
-                  <option value="All">All Groups</option>
-                  {itemGroups.map((g) => (
-                    <option key={g} value={g} />
-                  ))}
-                </datalist>
-              </div>
+              {/* Item Group */}
+              <ReportMultiSelect
+                label="Item Group"
+                options={itemGroups}
+                selectedValues={filterItemGroup}
+                onSelectionChange={setFilterItemGroup}
+                placeholder="All Groups"
+              />
 
-              {/* Item Category (Searchable) */}
-              <div>
-                <label className="text-[10.5px] font-bold text-muted-foreground uppercase">Item Category</label>
-                <input
-                  type="text"
-                  list="purchase-rep-categories"
-                  placeholder="Search category..."
-                  value={filterItemCategory === "All" ? "" : filterItemCategory}
-                  onChange={(e) => setFilterItemCategory(e.target.value || "All")}
-                  className="w-full mt-1 h-8 px-2 rounded-lg border border-border/80 bg-background text-xs font-medium focus:border-primary outline-none"
-                />
-                <datalist id="purchase-rep-categories">
-                  <option value="All">All Categories</option>
-                  {itemCategories.map((c) => (
-                    <option key={c} value={c} />
-                  ))}
-                </datalist>
-              </div>
+              {/* Item Category */}
+              <ReportMultiSelect
+                label="Item Category"
+                options={itemCategories}
+                selectedValues={filterItemCategory}
+                onSelectionChange={setFilterItemCategory}
+                placeholder="All Categories"
+              />
 
-              {/* Brand (Searchable) */}
-              <div>
-                <label className="text-[10.5px] font-bold text-muted-foreground uppercase">Brand</label>
-                <input
-                  type="text"
-                  list="purchase-rep-brands"
-                  placeholder="Search brand..."
-                  value={filterBrand === "All" ? "" : filterBrand}
-                  onChange={(e) => setFilterBrand(e.target.value || "All")}
-                  className="w-full mt-1 h-8 px-2 rounded-lg border border-border/80 bg-background text-xs font-medium focus:border-primary outline-none"
-                />
-                <datalist id="purchase-rep-brands">
-                  <option value="All">All Brands</option>
-                  {brands.map((b) => (
-                    <option key={b} value={b} />
-                  ))}
-                </datalist>
-              </div>
+              {/* Brand */}
+              <ReportMultiSelect
+                label="Brand"
+                options={brands}
+                selectedValues={filterBrand}
+                onSelectionChange={setFilterBrand}
+                placeholder="All Brands"
+              />
 
-              {/* Origin (Searchable) */}
-              <div>
-                <label className="text-[10.5px] font-bold text-muted-foreground uppercase">Origin</label>
-                <input
-                  type="text"
-                  list="purchase-rep-origins"
-                  placeholder="Search origin..."
-                  value={filterOrigin === "All" ? "" : filterOrigin}
-                  onChange={(e) => setFilterOrigin(e.target.value || "All")}
-                  className="w-full mt-1 h-8 px-2 rounded-lg border border-border/80 bg-background text-xs font-medium focus:border-primary outline-none"
-                />
-                <datalist id="purchase-rep-origins">
-                  <option value="All">All Origins</option>
-                  {origins.map((o) => (
-                    <option key={o} value={o} />
-                  ))}
-                </datalist>
-              </div>
+              {/* Origin */}
+              <ReportMultiSelect
+                label="Origin"
+                options={origins}
+                selectedValues={filterOrigin}
+                onSelectionChange={setFilterOrigin}
+                placeholder="All Origins"
+              />
             </div>
+
+            <ReportActiveFilterBadges
+              filters={[
+                { label: "Company", values: filterCompany, onRemove: (v) => setFilterCompany(filterCompany.filter((x) => x !== v)) },
+                { label: "Supplier", values: filterSupplier, onRemove: (v) => setFilterSupplier(filterSupplier.filter((x) => x !== v)) },
+                { label: "Item", values: filterItem, onRemove: (v) => setFilterItem(filterItem.filter((x) => x !== v)) },
+                { label: "Group", values: filterItemGroup, onRemove: (v) => setFilterItemGroup(filterItemGroup.filter((x) => x !== v)) },
+                { label: "Category", values: filterItemCategory, onRemove: (v) => setFilterItemCategory(filterItemCategory.filter((x) => x !== v)) },
+                { label: "Brand", values: filterBrand, onRemove: (v) => setFilterBrand(filterBrand.filter((x) => x !== v)) },
+                { label: "Origin", values: filterOrigin, onRemove: (v) => setFilterOrigin(filterOrigin.filter((x) => x !== v)) },
+              ]}
+              onClearAll={handleResetFilters}
+            />
 
             {/* Quick search */}
             <div className="pt-1 border-t border-border/50">

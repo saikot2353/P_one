@@ -263,6 +263,9 @@ const searchableMenus: SearchMenuLink[] = [
   { label: "Month-wise Material Receive", parent: "Inventory Reports", to: "/inv-report-monthly-receive", description: "Monthly inward inventory report" },
   { label: "Month-wise Material Issue", parent: "Inventory Reports", to: "/inv-report-monthly-issue", description: "Monthly outward inventory report" },
   { label: "Month-wise Supplier Return", parent: "Inventory Reports", to: "/inv-report-monthly-supplier-return", description: "Monthly supplier return debit note report" },
+  { label: "Department Wise General Cost Report", parent: "Inventory Reports", to: "/inv-report-department-general-cost", description: "Department-wise general cost report" },
+  { label: "Department Wise Yearly General Cost", parent: "Inventory Reports", to: "/inv-report-department-yearly-general-cost", description: "Department-wise monthly general cost report for 2026" },
+  { label: "Yearly Dept Item Used Summary", parent: "Inventory Reports", to: "/inv-report-department-yearly-item-summary", description: "Department-wise item consumption and usage summary report" },
   // Compliance
   { label: "Statutory Compliance Audit", parent: "Compliance", to: "/" },
   { label: "Tax Reports", parent: "Compliance", to: "/" },

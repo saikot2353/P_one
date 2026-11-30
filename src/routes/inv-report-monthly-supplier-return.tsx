@@ -1,3 +1,4 @@
+import { InventoryReportLayout } from "@/components/inventory/InventoryReportLayout";
 import { useState, useMemo, useEffect } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { InventorySidebar } from "@/components/dashboard/InventorySidebar";
@@ -16,6 +17,10 @@ import {
   ArrowLeft,
 } from "lucide-react";
 import { toast } from "sonner";
+import {
+  ReportMultiSelect,
+  ReportActiveFilterBadges,
+} from "@/components/reports/ReportMultiSelect";
 import {
   INITIAL_SUPPLIER_RETURN_REPORT_DATA,
   SupplierReturnReportRow,
@@ -46,12 +51,12 @@ export function MonthWiseSupplierStockReturnReportPage() {
   const currencyCfg = getActiveCurrencyConfig();
 
   // Filters
-  const [filterCompany, setFilterCompany] = useState("All");
-  const [filterStore, setFilterStore] = useState("All");
-  const [filterSupplier, setFilterSupplier] = useState("All");
-  const [filterItem, setFilterItem] = useState("All");
-  const [filterItemGroup, setFilterItemGroup] = useState("All");
-  const [filterItemCategory, setFilterItemCategory] = useState("All");
+  const [filterCompany, setFilterCompany] = useState<string[]>([]);
+  const [filterStore, setFilterStore] = useState<string[]>([]);
+  const [filterSupplier, setFilterSupplier] = useState<string[]>([]);
+  const [filterItem, setFilterItem] = useState<string[]>([]);
+  const [filterItemGroup, setFilterItemGroup] = useState<string[]>([]);
+  const [filterItemCategory, setFilterItemCategory] = useState<string[]>([]);
   const [filterBatch, setFilterBatch] = useState("");
   const [filterLocation, setFilterLocation] = useState("");
   const [fromMonth, setFromMonth] = useState("2026-08");
@@ -74,15 +79,15 @@ export function MonthWiseSupplierStockReturnReportPage() {
     const activeBadges: string[] = [];
 
     if (comp && comp !== "All" && comp !== "All Organizations") {
-      setFilterCompany(comp);
+      setFilterCompany([comp]);
       activeBadges.push(`Org: ${comp}`);
     }
     if (supp && supp !== "All" && supp !== "All Suppliers") {
-      setFilterSupplier(supp);
+      setFilterSupplier([supp]);
       activeBadges.push(`Supplier: ${supp}`);
     }
     if (cat && cat !== "All") {
-      setFilterItemCategory(cat);
+      setFilterItemCategory([cat]);
       activeBadges.push(`Category: ${cat}`);
     }
     if (fromM) setFromMonth(fromM);
@@ -142,21 +147,17 @@ export function MonthWiseSupplierStockReturnReportPage() {
 
   const filteredRows = useMemo(() => {
     return INITIAL_SUPPLIER_RETURN_REPORT_DATA.filter((row) => {
-      if (filterCompany !== "All" && row.company !== filterCompany) return false;
-      if (filterStore !== "All" && row.store !== filterStore) return false;
-      if (filterSupplier.trim() && filterSupplier !== "All") {
-        const q = filterSupplier.toLowerCase().trim();
-        if (!row.supplier.toLowerCase().includes(q)) return false;
+      if (filterCompany.length > 0 && !filterCompany.includes(row.company)) return false;
+      if (filterStore.length > 0 && !filterStore.includes(row.store)) return false;
+      if (filterSupplier.length > 0 && !filterSupplier.includes(row.supplier)) return false;
+      if (filterItem.length > 0) {
+        const matches = filterItem.some(
+          (it) => row.itemName === it || row.itemCode === it
+        );
+        if (!matches) return false;
       }
-      if (filterItem.trim() && filterItem !== "All") {
-        const q = filterItem.toLowerCase().trim();
-        if (!row.itemName.toLowerCase().includes(q) && !row.itemCode.toLowerCase().includes(q)) return false;
-      }
-      if (filterItemGroup.trim() && filterItemGroup !== "All") {
-        const q = filterItemGroup.toLowerCase().trim();
-        if (!row.itemGroup.toLowerCase().includes(q)) return false;
-      }
-      if (filterItemCategory !== "All" && row.itemCategory !== filterItemCategory) return false;
+      if (filterItemGroup.length > 0 && !filterItemGroup.includes(row.itemGroup)) return false;
+      if (filterItemCategory.length > 0 && !filterItemCategory.includes(row.itemCategory)) return false;
       if (filterBatch.trim() && !row.batch.toLowerCase().includes(filterBatch.toLowerCase().trim()))
         return false;
       if (filterLocation.trim() && !row.location.toLowerCase().includes(filterLocation.toLowerCase().trim()))
@@ -215,12 +216,12 @@ export function MonthWiseSupplierStockReturnReportPage() {
   const totalValue = useMemo(() => filteredRows.reduce((s, r) => s + r.returnValue, 0), [filteredRows]);
 
   const handleResetFilters = () => {
-    setFilterCompany("All");
-    setFilterStore("All");
-    setFilterSupplier("All");
-    setFilterItem("All");
-    setFilterItemGroup("All");
-    setFilterItemCategory("All");
+    setFilterCompany([]);
+    setFilterStore([]);
+    setFilterSupplier([]);
+    setFilterItem([]);
+    setFilterItemGroup([]);
+    setFilterItemCategory([]);
     setFilterBatch("");
     setFilterLocation("");
     setFromMonth("2026-08");
@@ -288,18 +289,92 @@ export function MonthWiseSupplierStockReturnReportPage() {
   };
 
   return (
-    <div className="flex h-screen bg-background text-foreground font-sans antialiased overflow-hidden">
-      <InventorySidebar />
+    <InventoryReportLayout
+      onSearch={() => toast.info("Filters applied to monthly supplier returns.")}
+      onReset={handleResetFilters}
+      searchTerm={searchQuery}
+      onSearchTermChange={setSearchQuery}
+      searchPlaceholder="Search month, return records..."
+      onExportExcel={handleExportExcel}
+      onExportPdf={handlePrintPDF}
+      filterFields={
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-4">
+          <ReportMultiSelect
+            label="Company"
+            options={companies}
+            selectedValues={filterCompany}
+            onSelectionChange={setFilterCompany}
+            placeholder="All Companies"
+          />
 
-      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        <InventoryTopbar />
+          <ReportMultiSelect
+            label="Warehouse / Store"
+            options={stores}
+            selectedValues={filterStore}
+            onSelectionChange={setFilterStore}
+            placeholder="All Stores"
+          />
 
-        <main className="flex-1 overflow-y-auto px-4 lg:px-7 py-5 space-y-4">
+          <ReportMultiSelect
+            label="Supplier / Vendor"
+            options={suppliers}
+            selectedValues={filterSupplier}
+            onSelectionChange={setFilterSupplier}
+            placeholder="All Suppliers"
+          />
+
+          <ReportMultiSelect
+            label="Item"
+            options={items}
+            selectedValues={filterItem}
+            onSelectionChange={setFilterItem}
+            placeholder="All Items"
+          />
+
+          <ReportMultiSelect
+            label="Item Group"
+            options={itemGroups}
+            selectedValues={filterItemGroup}
+            onSelectionChange={setFilterItemGroup}
+            placeholder="All Groups"
+          />
+
+          <ReportMultiSelect
+            label="Item Category"
+            options={itemCategories}
+            selectedValues={filterItemCategory}
+            onSelectionChange={setFilterItemCategory}
+            placeholder="All Categories"
+          />
+
+          <div>
+            <label className="font-bold text-[11px] uppercase tracking-wider text-slate-700 block mb-1.5 select-none">From Month</label>
+            <input
+              type="month"
+              value={fromMonth}
+              onChange={(e) => setFromMonth(e.target.value)}
+              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20 shadow-2xs"
+            />
+          </div>
+
+          <div>
+            <label className="font-bold text-[11px] uppercase tracking-wider text-slate-700 block mb-1.5 select-none">To Month</label>
+            <input
+              type="month"
+              value={toMonth}
+              onChange={(e) => setToMonth(e.target.value)}
+              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20 shadow-2xs"
+            />
+          </div>
+        </div>
+      }
+      activeFilterBadges={
+        <div className="space-y-2">
           {returnTo && (
-            <div className="bg-gradient-to-r from-rose-50 via-amber-50 to-rose-50 border border-rose-200 text-rose-950 px-4 py-3 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+            <div className="bg-gradient-to-r from-rose-50 via-amber-50 to-rose-50 border border-rose-200 text-rose-950 px-4 py-2.5 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
               <div className="flex items-center gap-3">
-                <div className="p-2 rounded-xl bg-rose-600 text-white shadow-xs">
-                  <ArrowLeft className="size-4" />
+                <div className="p-1.5 rounded-lg bg-rose-600 text-white shadow-xs">
+                  <ArrowLeft className="size-3.5" />
                 </div>
                 <div>
                   <div className="flex items-center gap-2">
@@ -319,255 +394,94 @@ export function MonthWiseSupplierStockReturnReportPage() {
               <button
                 type="button"
                 onClick={() => navigate({ to: returnTo as any })}
-                className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition-all shadow-sm cursor-pointer self-start sm:self-auto shrink-0"
+                className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition-all shadow-sm cursor-pointer self-start sm:self-auto shrink-0"
               >
                 <ArrowLeft className="size-3.5" /> Back to Dashboard
               </button>
             </div>
           )}
+          <ReportActiveFilterBadges
+            groups={[
+              { label: "Company", values: filterCompany, onRemove: (v) => setFilterCompany((p) => p.filter((x) => x !== v)), color: "blue" },
+              { label: "Store", values: filterStore, onRemove: (v) => setFilterStore((p) => p.filter((x) => x !== v)), color: "purple" },
+              { label: "Supplier", values: filterSupplier, onRemove: (v) => setFilterSupplier((p) => p.filter((x) => x !== v)), color: "indigo" },
+              { label: "Item", values: filterItem, onRemove: (v) => setFilterItem((p) => p.filter((x) => x !== v)), color: "emerald" },
+              { label: "Group", values: filterItemGroup, onRemove: (v) => setFilterItemGroup((p) => p.filter((x) => x !== v)), color: "slate" },
+              { label: "Category", values: filterItemCategory, onRemove: (v) => setFilterItemCategory((p) => p.filter((x) => x !== v)), color: "amber" },
+            ]}
+            onClearAll={() => {
+              setFilterCompany([]);
+              setFilterStore([]);
+              setFilterSupplier([]);
+              setFilterItem([]);
+              setFilterItemGroup([]);
+              setFilterItemCategory([]);
+            }}
+          />
+        </div>
+      }
+      modals={
+        <>
+          <StandardPreviewReportModal
+            isOpen={isPdfModalOpen}
+            onClose={() => setIsPdfModalOpen(false)}
+            data={pdfReportData}
+          />
+        </>
+      }
+    >
+      <table className="w-full text-xs text-left border-collapse min-w-[700px]">
+        <thead className="bg-slate-50 border-b border-slate-200 text-slate-700 font-bold text-[11px] uppercase tracking-wider select-none">
+          <tr>
+            <th className="py-2.5 px-4 font-bold">Month</th>
+            <th className="py-2.5 px-4 text-right font-bold">Return Quantity</th>
+            <th className="py-2.5 px-4 text-right font-bold">Value (৳)</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-border/60">
+          {monthlySummaries.length === 0 ? (
+            <tr>
+              <td colSpan={3} className="py-8 text-center text-muted-foreground">
+                No supplier return records found.
+              </td>
+            </tr>
+          ) : (
+            monthlySummaries.map((row) => (
+              <tr key={row.month} className="hover:bg-slate-50/60 transition-colors">
+                <td className="py-2.5 px-4 font-semibold text-slate-900 flex items-center gap-2">
+                  <Calendar className="size-3.5 text-blue-600" />
+                  <span>{row.monthLabel}</span>
+                  <span className="text-[10px] text-muted-foreground font-normal">
+                    ({row.count} records)
+                  </span>
+                </td>
+                <td className="py-2.5 px-4 text-right font-mono font-bold text-amber-600">
+                  {row.totalQty.toLocaleString()}
+                </td>
+                <td className="py-2.5 px-4 text-right font-mono font-bold text-slate-900">
+                  {formatAmount(row.totalVal, undefined, true)}
+                </td>
+              </tr>
+            ))
+          )}
+        </tbody>
 
-          {/* Header & Export Bar */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-border/60">
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="h-2 w-2 rounded-full bg-amber-500 animate-pulse" />
-                <h1 className="text-xl font-bold tracking-tight text-foreground">
-                  Month-wise Supplier Stock Return Report
-                </h1>
-                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
-                  Monthly Rejection & Debit Notes
-                </span>
-              </div>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                Monthly aggregated rejected materials sent back to vendors with PO, MRR links, and financial debit note values.
-              </p>
-            </div>
-
-            <div className="flex items-center gap-2 flex-wrap">
-              <button
-                onClick={handleExportExcel}
-                className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-border/70 bg-card hover:bg-muted text-xs font-semibold text-emerald-600 dark:text-emerald-400 transition cursor-pointer shadow-xs"
-              >
-                <FileSpreadsheet className="size-3.5" />
-                <span>Excel</span>
-              </button>
-              <button
-                onClick={handleExportCSV}
-                className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-border/70 bg-card hover:bg-muted text-xs font-semibold text-blue-600 dark:text-blue-400 transition cursor-pointer shadow-xs"
-              >
-                <FileText className="size-3.5" />
-                <span>CSV</span>
-              </button>
-              <button
-                onClick={handlePrintPDF}
-                className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-border/70 bg-card hover:bg-muted text-xs font-semibold text-amber-600 dark:text-amber-400 transition cursor-pointer shadow-xs"
-              >
-                <Printer className="size-3.5" />
-                <span>PDF / Print</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Filter Section */}
-          <div className="p-4 rounded-xl border border-border/70 bg-card/60 backdrop-blur-xs space-y-3 shadow-xs">
-            <div className="flex items-center justify-between pb-2 border-b border-border/50">
-              <div className="flex items-center gap-1.5 text-xs font-bold text-foreground">
-                <Filter className="size-3.5 text-primary" />
-                <span>Filter Supplier Returns</span>
-              </div>
-              <button
-                onClick={handleResetFilters}
-                className="text-[11px] text-muted-foreground hover:text-foreground flex items-center gap-1 cursor-pointer"
-              >
-                <RotateCcw className="size-3" /> Reset
-              </button>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5">
-              <div>
-                <label className="text-[10.5px] font-bold text-muted-foreground uppercase">Company</label>
-                <select
-                  value={filterCompany}
-                  onChange={(e) => setFilterCompany(e.target.value)}
-                  className="w-full mt-1 h-8 px-2 rounded-lg border border-border/80 bg-background text-xs font-medium focus:border-primary outline-none"
-                >
-                  <option value="All">All Companies</option>
-                  {companies.map((c) => (
-                    <option key={c} value={c}>{c}</option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="text-[10.5px] font-bold text-muted-foreground uppercase">Warehouse / Store</label>
-                <select
-                  value={filterStore}
-                  onChange={(e) => setFilterStore(e.target.value)}
-                  className="w-full mt-1 h-8 px-2 rounded-lg border border-border/80 bg-background text-xs font-medium focus:border-primary outline-none"
-                >
-                  <option value="All">All Stores</option>
-                  {stores.map((s) => (
-                    <option key={s} value={s}>{s}</option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="text-[10.5px] font-bold text-muted-foreground uppercase">Supplier / Vendor</label>
-                <input
-                  type="text"
-                  list="supplier-return-options"
-                  placeholder="Search supplier..."
-                  value={filterSupplier === "All" ? "" : filterSupplier}
-                  onChange={(e) => setFilterSupplier(e.target.value || "All")}
-                  className="w-full mt-1 h-8 px-2 rounded-lg border border-border/80 bg-background text-xs font-medium focus:border-primary outline-none"
-                />
-                <datalist id="supplier-return-options">
-                  <option value="All">All Suppliers</option>
-                  {suppliers.map((s) => (
-                    <option key={s} value={s} />
-                  ))}
-                </datalist>
-              </div>
-
-              <div>
-                <label className="text-[10.5px] font-bold text-muted-foreground uppercase">Item</label>
-                <input
-                  type="text"
-                  list="item-return-options"
-                  placeholder="Search item..."
-                  value={filterItem === "All" ? "" : filterItem}
-                  onChange={(e) => setFilterItem(e.target.value || "All")}
-                  className="w-full mt-1 h-8 px-2 rounded-lg border border-border/80 bg-background text-xs font-medium focus:border-primary outline-none"
-                />
-                <datalist id="item-return-options">
-                  <option value="All">All Items</option>
-                  {items.map((i) => (
-                    <option key={i} value={i} />
-                  ))}
-                </datalist>
-              </div>
-
-              <div>
-                <label className="text-[10.5px] font-bold text-muted-foreground uppercase">Item Group</label>
-                <input
-                  type="text"
-                  list="group-return-options"
-                  placeholder="Search group..."
-                  value={filterItemGroup === "All" ? "" : filterItemGroup}
-                  onChange={(e) => setFilterItemGroup(e.target.value || "All")}
-                  className="w-full mt-1 h-8 px-2 rounded-lg border border-border/80 bg-background text-xs font-medium focus:border-primary outline-none"
-                />
-                <datalist id="group-return-options">
-                  <option value="All">All Groups</option>
-                  {itemGroups.map((g) => (
-                    <option key={g} value={g} />
-                  ))}
-                </datalist>
-              </div>
-
-              <div>
-                <label className="text-[10.5px] font-bold text-muted-foreground uppercase">Item Category</label>
-                <select
-                  value={filterItemCategory}
-                  onChange={(e) => setFilterItemCategory(e.target.value)}
-                  className="w-full mt-1 h-8 px-2 rounded-lg border border-border/80 bg-background text-xs font-medium focus:border-primary outline-none"
-                >
-                  <option value="All">All Categories</option>
-                  {itemCategories.map((c) => (
-                    <option key={c} value={c}>{c}</option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="text-[10.5px] font-bold text-muted-foreground uppercase">From Month</label>
-                <input
-                  type="month"
-                  value={fromMonth}
-                  onChange={(e) => setFromMonth(e.target.value)}
-                  className="w-full mt-1 h-8 px-2 rounded-lg border border-border/80 bg-background text-xs font-medium focus:border-primary outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="text-[10.5px] font-bold text-muted-foreground uppercase">To Month</label>
-                <input
-                  type="month"
-                  value={toMonth}
-                  onChange={(e) => setToMonth(e.target.value)}
-                  className="w-full mt-1 h-8 px-2 rounded-lg border border-border/80 bg-background text-xs font-medium focus:border-primary outline-none"
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* Table */}
-          <div className="rounded-xl border border-border/70 bg-card overflow-hidden shadow-xs">
-            <div className="overflow-x-auto max-h-[600px] overflow-y-auto">
-              <table className="w-full text-xs text-left border-collapse">
-                <thead className="bg-muted/80 text-muted-foreground font-semibold uppercase text-[10.5px] sticky top-0 z-10 backdrop-blur-xs border-b border-border">
-                  <tr>
-                    <th className="py-2.5 px-4 font-bold">Month</th>
-                    <th className="py-2.5 px-4 text-right font-bold">Return Quantity</th>
-                    <th className="py-2.5 px-4 text-right font-bold">Value (৳)</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border/60">
-                  {monthlySummaries.length === 0 ? (
-                    <tr>
-                      <td colSpan={3} className="py-8 text-center text-muted-foreground">
-                        No supplier return records found.
-                      </td>
-                    </tr>
-                  ) : (
-                    monthlySummaries.map((row) => (
-                      <tr key={row.month} className="hover:bg-muted/40 transition">
-                        <td className="py-2.5 px-4 font-semibold text-foreground flex items-center gap-2">
-                          <Calendar className="size-3.5 text-primary" />
-                          <span>{row.monthLabel}</span>
-                          <span className="text-[10px] text-muted-foreground font-normal">
-                            ({row.count} records)
-                          </span>
-                        </td>
-                        <td className="py-2.5 px-4 text-right font-mono font-bold text-amber-600">
-                          {row.totalQty.toLocaleString()}
-                        </td>
-                        <td className="py-2.5 px-4 text-right font-mono font-bold text-foreground">
-                          {formatAmount(row.totalVal, undefined, true)}
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-
-                {monthlySummaries.length > 0 && (
-                  <tfoot className="bg-primary/10 text-foreground font-black border-t-2 border-primary/30">
-                    <tr>
-                      <td className="py-3 px-4 text-left text-xs uppercase tracking-wider text-primary font-bold">
-                        OVERALL TOTAL
-                      </td>
-                      <td className="py-3 px-4 text-right font-mono text-sm text-foreground font-bold">
-                        {totalQty.toLocaleString()}
-                      </td>
-                      <td className="py-3 px-4 text-right font-mono text-sm text-amber-600 font-black">
-                        {formatAmount(totalValue, undefined, true)}
-                      </td>
-                    </tr>
-                  </tfoot>
-                )}
-              </table>
-            </div>
-          </div>
-        </main>
-      </div>
-
-      {/* PDF Modal */}
-      <StandardPreviewReportModal
-        isOpen={isPdfModalOpen}
-        onClose={() => setIsPdfModalOpen(false)}
-        data={pdfReportData}
-      />
-    </div>
+        {monthlySummaries.length > 0 && (
+          <tfoot className="bg-slate-50 text-slate-900 font-black border-t-2 border-slate-200">
+            <tr>
+              <td className="py-3 px-4 text-left text-xs uppercase tracking-wider text-blue-700 font-bold">
+                OVERALL TOTAL
+              </td>
+              <td className="py-3 px-4 text-right font-mono text-sm text-slate-900 font-bold">
+                {totalQty.toLocaleString()}
+              </td>
+              <td className="py-3 px-4 text-right font-mono text-sm text-amber-600 font-black">
+                {formatAmount(totalValue, undefined, true)}
+              </td>
+            </tr>
+          </tfoot>
+        )}
+      </table>
+    </InventoryReportLayout>
   );
 }

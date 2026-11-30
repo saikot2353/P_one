@@ -1,3 +1,4 @@
+import { InventoryReportLayout } from "@/components/inventory/InventoryReportLayout";
 import { useState, useMemo } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { InventorySidebar } from "@/components/dashboard/InventorySidebar";
@@ -26,6 +27,10 @@ import {
 import { formatAmount } from "@/lib/currency-format-utils";
 import { exportToCSV, exportToExcel } from "@/lib/report-export-utils";
 import {
+  ReportMultiSelect,
+  ReportActiveFilterBadges,
+} from "@/components/reports/ReportMultiSelect";
+import {
   StandardPreviewReportModal,
   StandardReportData,
 } from "@/components/reports/StandardPreviewReportModal";
@@ -47,13 +52,13 @@ export const Route = createFileRoute("/inv-report-stock-transfer")({
 export function StockTransferRegisterPage() {
   // Filters
   const [filterTransferId, setFilterTransferId] = useState("");
-  const [filterFromCompany, setFilterFromCompany] = useState("All");
-  const [filterToCompany, setFilterToCompany] = useState("All");
-  const [filterFromStore, setFilterFromStore] = useState("All");
-  const [filterToStore, setFilterToStore] = useState("All");
-  const [filterItem, setFilterItem] = useState("All");
+  const [filterFromCompany, setFilterFromCompany] = useState<string[]>([]);
+  const [filterToCompany, setFilterToCompany] = useState<string[]>([]);
+  const [filterFromStore, setFilterFromStore] = useState<string[]>([]);
+  const [filterToStore, setFilterToStore] = useState<string[]>([]);
+  const [filterItem, setFilterItem] = useState<string[]>([]);
   const [filterBatch, setFilterBatch] = useState("");
-  const [filterStatus, setFilterStatus] = useState("All");
+  const [filterStatus, setFilterStatus] = useState<string[]>([]);
   const [fromDate, setFromDate] = useState("2026-09-01");
   const [toDate, setToDate] = useState("2026-10-31");
   const [searchQuery, setSearchQuery] = useState("");
@@ -84,17 +89,14 @@ export function StockTransferRegisterPage() {
     return INITIAL_STOCK_TRANSFER_DATA.filter((row) => {
       if (filterTransferId.trim() && !row.transferId.toLowerCase().includes(filterTransferId.toLowerCase().trim()))
         return false;
-      if (filterFromCompany !== "All" && row.fromCompany !== filterFromCompany) return false;
-      if (filterToCompany !== "All" && row.toCompany !== filterToCompany) return false;
-      if (filterFromStore !== "All" && row.fromStore !== filterFromStore) return false;
-      if (filterToStore !== "All" && row.toStore !== filterToStore) return false;
-      if (filterItem.trim() && filterItem !== "All") {
-        const q = filterItem.toLowerCase().trim();
-        if (!row.itemName.toLowerCase().includes(q) && !row.itemCode.toLowerCase().includes(q)) return false;
-      }
+      if (filterFromCompany.length > 0 && !filterFromCompany.includes(row.fromCompany)) return false;
+      if (filterToCompany.length > 0 && !filterToCompany.includes(row.toCompany)) return false;
+      if (filterFromStore.length > 0 && !filterFromStore.includes(row.fromStore)) return false;
+      if (filterToStore.length > 0 && !filterToStore.includes(row.toStore)) return false;
+      if (filterItem.length > 0 && !filterItem.some((v) => v === row.itemName || v === row.itemCode)) return false;
       if (filterBatch.trim() && !row.batch.toLowerCase().includes(filterBatch.toLowerCase().trim()))
         return false;
-      if (filterStatus !== "All" && row.status !== filterStatus) return false;
+      if (filterStatus.length > 0 && !filterStatus.includes(row.status)) return false;
 
       if (fromDate && row.date < fromDate) return false;
       if (toDate && row.date > toDate) return false;
@@ -133,13 +135,13 @@ export function StockTransferRegisterPage() {
 
   const handleResetFilters = () => {
     setFilterTransferId("");
-    setFilterFromCompany("All");
-    setFilterToCompany("All");
-    setFilterFromStore("All");
-    setFilterToStore("All");
-    setFilterItem("All");
+    setFilterFromCompany([]);
+    setFilterToCompany([]);
+    setFilterFromStore([]);
+    setFilterToStore([]);
+    setFilterItem([]);
     setFilterBatch("");
-    setFilterStatus("All");
+    setFilterStatus([]);
     setFromDate("2026-09-01");
     setToDate("2026-10-31");
     setSearchQuery("");
@@ -280,368 +282,295 @@ export function StockTransferRegisterPage() {
   };
 
   return (
-    <div className="flex h-screen bg-background text-foreground font-sans antialiased overflow-hidden">
-      <InventorySidebar />
-
-      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        <InventoryTopbar />
-
-        <main className="flex-1 overflow-y-auto px-4 lg:px-7 py-5 space-y-4">
-          {/* Header & Export Bar */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-border/60">
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="h-2 w-2 rounded-full bg-blue-500 animate-pulse" />
-                <h1 className="text-xl font-bold tracking-tight text-foreground">
-                  Stock Transfer Register
-                </h1>
-                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20">
-                  Inter & Intra-Company Transfers
-                </span>
-              </div>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                Full 5-stage lifecycle: Transfer → Dispatch → In Transit → Receive → Acceptance & Variance settlement.
-              </p>
-            </div>
-
-            <div className="flex items-center gap-2 flex-wrap">
-              <button
-                onClick={handleExportExcel}
-                className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-border/70 bg-card hover:bg-muted text-xs font-semibold text-emerald-600 dark:text-emerald-400 transition cursor-pointer shadow-xs"
-              >
-                <FileSpreadsheet className="size-3.5" />
-                <span>Excel</span>
-              </button>
-              <button
-                onClick={handleExportCSV}
-                className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-border/70 bg-card hover:bg-muted text-xs font-semibold text-blue-600 dark:text-blue-400 transition cursor-pointer shadow-xs"
-              >
-                <FileText className="size-3.5" />
-                <span>CSV</span>
-              </button>
-              <button
-                onClick={handlePrintPDF}
-                className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-border/70 bg-card hover:bg-muted text-xs font-semibold text-amber-600 dark:text-amber-400 transition cursor-pointer shadow-xs"
-              >
-                <Printer className="size-3.5" />
-                <span>PDF / Print</span>
-              </button>
-            </div>
+    <InventoryReportLayout
+      onSearch={() => toast.info("Filters applied to stock transfer records.")}
+      onReset={handleResetFilters}
+      searchTerm={searchQuery}
+      onSearchTermChange={setSearchQuery}
+      searchPlaceholder="Search by transfer ID, item, store, batch..."
+      onExportExcel={handleExportExcel}
+      onExportPdf={handlePrintPDF}
+      filterFields={
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-4">
+          <div>
+            <label className="font-bold text-[11px] uppercase tracking-wider text-slate-700 block mb-1.5">Transfer ID</label>
+            <input
+              type="text"
+              placeholder="e.g. TRF-..."
+              value={filterTransferId}
+              onChange={(e) => setFilterTransferId(e.target.value)}
+              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20 shadow-2xs"
+            />
           </div>
 
-          {/* Filter Section */}
-          <div className="p-4 rounded-xl border border-border/70 bg-card/60 backdrop-blur-xs space-y-3 shadow-xs">
-            <div className="flex items-center justify-between pb-2 border-b border-border/50">
-              <div className="flex items-center gap-1.5 text-xs font-bold text-foreground">
-                <Filter className="size-3.5 text-primary" />
-                <span>Filter Stock Transfers</span>
-              </div>
-              <button
-                onClick={handleResetFilters}
-                className="text-[11px] text-muted-foreground hover:text-foreground flex items-center gap-1 cursor-pointer"
-              >
-                <RotateCcw className="size-3" /> Reset
-              </button>
-            </div>
+          <ReportMultiSelect
+            label="From Store"
+            options={stores}
+            selectedValues={filterFromStore}
+            onSelectionChange={setFilterFromStore}
+            placeholder="All Sources"
+          />
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5">
-              <div>
-                <label className="text-[10.5px] font-bold text-muted-foreground uppercase">Transfer ID</label>
-                <input
-                  type="text"
-                  placeholder="e.g. TRF-..."
-                  value={filterTransferId}
-                  onChange={(e) => setFilterTransferId(e.target.value)}
-                  className="w-full mt-1 h-8 px-2 rounded-lg border border-border/80 bg-background text-xs font-medium focus:border-primary outline-none"
-                />
-              </div>
+          <ReportMultiSelect
+            label="To Store"
+            options={stores}
+            selectedValues={filterToStore}
+            onSelectionChange={setFilterToStore}
+            placeholder="All Destinations"
+          />
 
-              <div>
-                <label className="text-[10.5px] font-bold text-muted-foreground uppercase">From Store</label>
-                <select
-                  value={filterFromStore}
-                  onChange={(e) => setFilterFromStore(e.target.value)}
-                  className="w-full mt-1 h-8 px-2 rounded-lg border border-border/80 bg-background text-xs font-medium focus:border-primary outline-none"
-                >
-                  <option value="All">All Sources</option>
-                  {stores.map((s) => (
-                    <option key={s} value={s}>{s}</option>
-                  ))}
-                </select>
-              </div>
+          <ReportMultiSelect
+            label="Item"
+            options={items}
+            selectedValues={filterItem}
+            onSelectionChange={setFilterItem}
+            placeholder="All Items"
+          />
 
-              <div>
-                <label className="text-[10.5px] font-bold text-muted-foreground uppercase">To Store</label>
-                <select
-                  value={filterToStore}
-                  onChange={(e) => setFilterToStore(e.target.value)}
-                  className="w-full mt-1 h-8 px-2 rounded-lg border border-border/80 bg-background text-xs font-medium focus:border-primary outline-none"
-                >
-                  <option value="All">All Destinations</option>
-                  {stores.map((s) => (
-                    <option key={s} value={s}>{s}</option>
-                  ))}
-                </select>
-              </div>
+          <ReportMultiSelect
+            label="Status"
+            options={["In Transit", "Partially Received", "Fully Received"]}
+            selectedValues={filterStatus}
+            onSelectionChange={setFilterStatus}
+            placeholder="All Statuses"
+          />
 
-              <div>
-                <label className="text-[10.5px] font-bold text-muted-foreground uppercase">Item</label>
-                <input
-                  type="text"
-                  list="transfer-items-list"
-                  placeholder="Search item name/code..."
-                  value={filterItem === "All" ? "" : filterItem}
-                  onChange={(e) => setFilterItem(e.target.value)}
-                  className="w-full mt-1 h-8 px-2 rounded-lg border border-border/80 bg-background text-xs font-medium focus:border-primary outline-none"
-                />
-                <datalist id="transfer-items-list">
-                  {items.map((i) => (
-                    <option key={i} value={i} />
-                  ))}
-                </datalist>
-              </div>
-
-              <div>
-                <label className="text-[10.5px] font-bold text-muted-foreground uppercase">Status</label>
-                <select
-                  value={filterStatus}
-                  onChange={(e) => setFilterStatus(e.target.value)}
-                  className="w-full mt-1 h-8 px-2 rounded-lg border border-border/80 bg-background text-xs font-medium focus:border-primary outline-none"
-                >
-                  <option value="All">All Statuses</option>
-                  <option value="In Transit">In Transit</option>
-                  <option value="Partially Received">Partially Received</option>
-                  <option value="Fully Received">Fully Received</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="text-[10.5px] font-bold text-muted-foreground uppercase">Batch</label>
-                <input
-                  type="text"
-                  placeholder="Filter batch..."
-                  value={filterBatch}
-                  onChange={(e) => setFilterBatch(e.target.value)}
-                  className="w-full mt-1 h-8 px-2 rounded-lg border border-border/80 bg-background text-xs font-medium focus:border-primary outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="text-[10.5px] font-bold text-muted-foreground uppercase">From Date</label>
-                <input
-                  type="date"
-                  value={fromDate}
-                  onChange={(e) => setFromDate(e.target.value)}
-                  className="w-full mt-1 h-8 px-2 rounded-lg border border-border/80 bg-background text-xs font-medium focus:border-primary outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="text-[10.5px] font-bold text-muted-foreground uppercase">To Date</label>
-                <input
-                  type="date"
-                  value={toDate}
-                  onChange={(e) => setToDate(e.target.value)}
-                  className="w-full mt-1 h-8 px-2 rounded-lg border border-border/80 bg-background text-xs font-medium focus:border-primary outline-none"
-                />
-              </div>
-            </div>
+          <div>
+            <label className="font-bold text-[11px] uppercase tracking-wider text-slate-700 block mb-1.5">Batch</label>
+            <input
+              type="text"
+              placeholder="Filter batch..."
+              value={filterBatch}
+              onChange={(e) => setFilterBatch(e.target.value)}
+              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20 shadow-2xs"
+            />
           </div>
 
-          {/* Table */}
-          <div className="rounded-xl border border-border/70 bg-card overflow-hidden shadow-xs">
-            <div className="overflow-x-auto max-h-[600px] overflow-y-auto">
-              <table className="w-full text-xs text-left border-collapse min-w-[1250px]">
-                <thead className="bg-muted/80 text-muted-foreground font-semibold uppercase text-[10.5px] sticky top-0 z-10 backdrop-blur-xs border-b border-border">
-                  <tr>
-                    <th className="py-2.5 px-3">Transfer ID</th>
-                    <th className="py-2.5 px-3">Date</th>
-                    <th className="py-2.5 px-3">Item Code & Name</th>
-                    <th className="py-2.5 px-3">From Store</th>
-                    <th className="py-2.5 px-3">To Store</th>
-                    <th className="py-2.5 px-3 text-right">Transfer Qty</th>
-                    <th className="py-2.5 px-3 text-right">Received Qty</th>
-                    <th className="py-2.5 px-3 text-right">Pending Qty</th>
-                    <th className="py-2.5 px-3 text-right">Value (৳)</th>
-                    <th className="py-2.5 px-3 text-center">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border/60">
-                  {filteredRows.length === 0 ? (
-                    <tr>
-                      <td colSpan={10} className="py-8 text-center text-muted-foreground">
-                        No stock transfer records found.
-                      </td>
-                    </tr>
-                  ) : (
-                    filteredRows.map((row) => (
-                      <tr key={row.id} className="hover:bg-muted/40 transition">
-                        <td className="py-2 px-3 font-mono font-bold text-primary whitespace-nowrap">
-                          {row.transferId}
-                        </td>
-                        <td className="py-2 px-3 text-foreground whitespace-nowrap">{row.date}</td>
-                        <td className="py-2 px-3 font-medium text-foreground whitespace-nowrap">
-                          {row.itemName} <span className="font-mono text-muted-foreground text-[11px]">({row.itemCode})</span>
-                        </td>
-                        <td className="py-2 px-3 text-foreground whitespace-nowrap">{row.fromStore}</td>
-                        <td className="py-2 px-3 text-foreground whitespace-nowrap">{row.toStore}</td>
-                        <td className="py-2 px-3 text-right font-mono font-bold text-foreground">
-                          {row.quantity.toLocaleString()}
-                        </td>
-                        <td className="py-2 px-3 text-right font-mono text-emerald-600 font-semibold">
-                          {row.receivedQty.toLocaleString()}
-                        </td>
-                        <td className="py-2 px-3 text-right font-mono text-amber-600 font-semibold">
-                          {row.pendingQty.toLocaleString()}
-                        </td>
-                        <td className="py-2 px-3 text-right font-mono font-bold text-foreground">
-                          ৳{formatAmount(row.quantity * 150)}
-                        </td>
-                        <td className="py-2 px-3 text-center whitespace-nowrap">
-                          <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                              row.status === "Fully Received"
-                                ? "bg-emerald-500/10 text-emerald-600 border border-emerald-500/20"
-                                : row.status === "In Transit"
-                                ? "bg-blue-500/10 text-blue-600 border border-blue-500/20"
-                                : row.status === "Short / Variance"
-                                ? "bg-rose-500/10 text-rose-600 border border-rose-500/20"
-                                : "bg-amber-500/10 text-amber-600 border border-amber-500/20"
-                            }`}
-                          >
-                            {row.status}
-                          </span>
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-                <tfoot className="bg-muted/60 font-semibold border-t border-border sticky bottom-0">
-                  <tr>
-                    <td colSpan={5} className="py-2.5 px-3 text-right uppercase tracking-wider text-[11px] text-muted-foreground font-bold">
-                      Total
-                    </td>
-                    <td className="py-2.5 px-3 text-right font-mono font-black text-foreground">
-                      {totalTransferQty.toLocaleString()}
-                    </td>
-                    <td className="py-2.5 px-3 text-right font-mono font-black text-emerald-600">
-                      {totalReceivedQty.toLocaleString()}
-                    </td>
-                    <td className="py-2.5 px-3 text-right font-mono font-black text-amber-600">
-                      {totalPendingQty.toLocaleString()}
-                    </td>
-                    <td className="py-2.5 px-3 text-right font-mono font-black text-foreground">
-                      ৳{formatAmount(totalTransferVal)}
-                    </td>
-                    <td></td>
-                  </tr>
-                </tfoot>
-              </table>
-            </div>
+          <div>
+            <label className="font-bold text-[11px] uppercase tracking-wider text-slate-700 block mb-1.5">From Date</label>
+            <input
+              type="date"
+              value={fromDate}
+              onChange={(e) => setFromDate(e.target.value)}
+              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20 shadow-2xs"
+            />
           </div>
-        </main>
-      </div>
 
-      {/* Interactive 5-Stage View Flow Modal as requested: Transfer ↓ Dispatch ↓ In Transit ↓ Receive ↓ Accepted / Rejected / Damaged ↓ Final Stock */}
-      {selectedTransferModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
-          <div className="bg-card border border-border rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-            <div className="flex items-center justify-between px-5 py-3.5 border-b border-border bg-muted/40">
-              <div className="flex items-center gap-2">
-                <Truck className="size-4 text-primary" />
-                <h3 className="font-bold text-sm text-foreground">
-                  Transfer Lifecycle Flow — {selectedTransferModal.transferId}
-                </h3>
-              </div>
-              <button
-                onClick={() => setSelectedTransferModal(null)}
-                className="p-1 rounded-lg hover:bg-muted text-muted-foreground hover:text-foreground cursor-pointer"
-              >
-                <X className="size-4" />
-              </button>
-            </div>
-
-            <div className="p-5 space-y-4 text-xs">
-              <div className="grid grid-cols-2 gap-3 p-3 rounded-xl bg-muted/30 border border-border/50">
-                <div>
-                  <span className="text-[10px] text-muted-foreground uppercase font-bold">Item & Batch</span>
-                  <p className="font-semibold text-foreground text-xs mt-0.5">
-                    {selectedTransferModal.itemName} ({selectedTransferModal.batch || "No Batch"})
-                  </p>
-                </div>
-                <div>
-                  <span className="text-[10px] text-muted-foreground uppercase font-bold">Transfer Status</span>
-                  <p className="font-bold text-primary text-xs mt-0.5">{selectedTransferModal.status}</p>
-                </div>
-                <div>
-                  <span className="text-[10px] text-muted-foreground uppercase font-bold">From Store</span>
-                  <p className="font-semibold text-foreground text-xs mt-0.5">{selectedTransferModal.fromStore}</p>
-                </div>
-                <div>
-                  <span className="text-[10px] text-muted-foreground uppercase font-bold">To Store</span>
-                  <p className="font-semibold text-foreground text-xs mt-0.5">{selectedTransferModal.toStore}</p>
-                </div>
-              </div>
-
-              {/* 5-Stage Visual Workflow */}
-              <div className="p-4 rounded-xl border border-primary/20 bg-primary/5 space-y-3">
-                <h4 className="font-bold text-primary text-xs uppercase tracking-wide">
-                  5-Stage Workflow Audit:
-                </h4>
-
-                <div className="space-y-2.5 font-mono text-[11px]">
-                  <div className="flex items-center gap-2 text-foreground font-semibold">
-                    <CheckCircle2 className="size-3.5 text-emerald-600" />
-                    <span>1. Transfer Requisition Approved: {selectedTransferModal.quantity} units</span>
-                  </div>
-                  <div className="flex items-center gap-2 text-foreground font-semibold pl-4">
-                    <span>↓</span>
-                    <CheckCircle2 className="size-3.5 text-emerald-600" />
-                    <span>2. Dispatched from Origin: {selectedTransferModal.quantity} units</span>
-                  </div>
-                  <div className="flex items-center gap-2 text-foreground font-semibold pl-8">
-                    <span>↓</span>
-                    <Truck className="size-3.5 text-blue-600" />
-                    <span>3. In Transit (Logistics Vehicle Tracked)</span>
-                  </div>
-                  <div className="flex items-center gap-2 text-foreground font-semibold pl-12">
-                    <span>↓</span>
-                    <CheckCircle2 className="size-3.5 text-emerald-600" />
-                    <span>4. Destination Inward Receive: {selectedTransferModal.receivedQty} units</span>
-                  </div>
-                  <div className="flex items-center gap-2 text-foreground font-semibold pl-16">
-                    <span>↓</span>
-                    <AlertTriangle className="size-3.5 text-amber-600" />
-                    <span>
-                      5. QA Clearance: Accepted ({selectedTransferModal.stages.accepted}), Damaged ({selectedTransferModal.stages.damaged}), Variance ({selectedTransferModal.varianceQty})
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-2 text-primary font-black pl-20">
-                    <span>↓</span>
-                    <span>Final Available Stock Posted: {selectedTransferModal.stages.finalStock || selectedTransferModal.receivedQty} units</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div className="flex justify-end px-5 py-3 border-t border-border bg-muted/20">
-              <button
-                onClick={() => setSelectedTransferModal(null)}
-                className="px-4 py-1.5 rounded-lg bg-primary text-primary-foreground text-xs font-bold hover:bg-primary/90 cursor-pointer"
-              >
-                Close View Flow
-              </button>
-            </div>
+          <div>
+            <label className="font-bold text-[11px] uppercase tracking-wider text-slate-700 block mb-1.5">To Date</label>
+            <input
+              type="date"
+              value={toDate}
+              onChange={(e) => setToDate(e.target.value)}
+              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20 shadow-2xs"
+            />
           </div>
         </div>
-      )}
+      }
+      activeFilterBadges={
+        <ReportActiveFilterBadges
+          filters={[
+            { label: "From Store", values: filterFromStore, onRemove: (v) => setFilterFromStore(filterFromStore.filter((x) => x !== v)) },
+            { label: "To Store", values: filterToStore, onRemove: (v) => setFilterToStore(filterToStore.filter((x) => x !== v)) },
+            { label: "Item", values: filterItem, onRemove: (v) => setFilterItem(filterItem.filter((x) => x !== v)) },
+            { label: "Status", values: filterStatus, onRemove: (v) => setFilterStatus(filterStatus.filter((x) => x !== v)) },
+          ]}
+          onClearAll={handleResetFilters}
+        />
+      }
+      modals={
+        <>
+          {selectedTransferModal && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
+              <div className="bg-card border border-border rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+                <div className="flex items-center justify-between px-5 py-3.5 border-b border-border bg-muted/40">
+                  <div className="flex items-center gap-2">
+                    <Truck className="size-4 text-blue-600" />
+                    <h3 className="font-bold text-sm text-foreground">
+                      Transfer Lifecycle Flow — {selectedTransferModal.transferId}
+                    </h3>
+                  </div>
+                  <button
+                    onClick={() => setSelectedTransferModal(null)}
+                    className="p-1 rounded-lg hover:bg-muted text-muted-foreground hover:text-foreground cursor-pointer"
+                  >
+                    <X className="size-4" />
+                  </button>
+                </div>
 
-      {/* PDF Modal */}
-      <StandardPreviewReportModal
-        isOpen={isPdfModalOpen}
-        onClose={() => setIsPdfModalOpen(false)}
-        data={pdfReportData}
-      />
-    </div>
+                <div className="p-5 space-y-4 text-xs">
+                  <div className="grid grid-cols-2 gap-3 p-3 rounded-xl bg-muted/30 border border-border/50">
+                    <div>
+                      <span className="text-[10px] text-muted-foreground uppercase font-bold">Item & Batch</span>
+                      <p className="font-semibold text-foreground text-xs mt-0.5">
+                        {selectedTransferModal.itemName} ({selectedTransferModal.batch || "No Batch"})
+                      </p>
+                    </div>
+                    <div>
+                      <span className="text-[10px] text-muted-foreground uppercase font-bold">Transfer Status</span>
+                      <p className="font-bold text-blue-600 text-xs mt-0.5">{selectedTransferModal.status}</p>
+                    </div>
+                    <div>
+                      <span className="text-[10px] text-muted-foreground uppercase font-bold">From Store</span>
+                      <p className="font-semibold text-foreground text-xs mt-0.5">{selectedTransferModal.fromStore}</p>
+                    </div>
+                    <div>
+                      <span className="text-[10px] text-muted-foreground uppercase font-bold">To Store</span>
+                      <p className="font-semibold text-foreground text-xs mt-0.5">{selectedTransferModal.toStore}</p>
+                    </div>
+                  </div>
+
+                  {/* 5-Stage Visual Workflow */}
+                  <div className="p-4 rounded-xl border border-blue-200 bg-blue-50/50 space-y-3">
+                    <h4 className="font-bold text-blue-700 text-xs uppercase tracking-wide">
+                      5-Stage Workflow Audit:
+                    </h4>
+
+                    <div className="space-y-2.5 font-mono text-[11px]">
+                      <div className="flex items-center gap-2 text-foreground font-semibold">
+                        <CheckCircle2 className="size-3.5 text-emerald-600" />
+                        <span>1. Transfer Requisition Approved: {selectedTransferModal.quantity} units</span>
+                      </div>
+                      <div className="flex items-center gap-2 text-foreground font-semibold pl-4">
+                        <span>↓</span>
+                        <CheckCircle2 className="size-3.5 text-emerald-600" />
+                        <span>2. Dispatched from Origin: {selectedTransferModal.quantity} units</span>
+                      </div>
+                      <div className="flex items-center gap-2 text-foreground font-semibold pl-8">
+                        <span>↓</span>
+                        <Truck className="size-3.5 text-blue-600" />
+                        <span>3. In Transit (Logistics Vehicle Tracked)</span>
+                      </div>
+                      <div className="flex items-center gap-2 text-foreground font-semibold pl-12">
+                        <span>↓</span>
+                        <CheckCircle2 className="size-3.5 text-emerald-600" />
+                        <span>4. Destination Inward Receive: {selectedTransferModal.receivedQty} units</span>
+                      </div>
+                      <div className="flex items-center gap-2 text-foreground font-semibold pl-16">
+                        <span>↓</span>
+                        <AlertTriangle className="size-3.5 text-amber-600" />
+                        <span>
+                          5. QA Clearance: Accepted ({selectedTransferModal.stages.accepted}), Damaged ({selectedTransferModal.stages.damaged}), Variance ({selectedTransferModal.varianceQty})
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2 text-blue-700 font-black pl-20">
+                        <span>↓</span>
+                        <span>Final Available Stock Posted: {selectedTransferModal.stages.finalStock || selectedTransferModal.receivedQty} units</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex justify-end px-5 py-3 border-t border-border bg-muted/20">
+                  <button
+                    onClick={() => setSelectedTransferModal(null)}
+                    className="px-4 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-bold hover:bg-blue-700 cursor-pointer"
+                  >
+                    Close View Flow
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          <StandardPreviewReportModal
+            isOpen={isPdfModalOpen}
+            onClose={() => setIsPdfModalOpen(false)}
+            data={pdfReportData}
+          />
+        </>
+      }
+    >
+      <table className="w-full text-xs text-left border-collapse min-w-[1250px]">
+        <thead className="bg-slate-50 border-b border-slate-200 text-slate-700 font-bold text-[11px] uppercase tracking-wider select-none">
+          <tr>
+            <th className="py-2.5 px-3">Transfer ID</th>
+            <th className="py-2.5 px-3">Date</th>
+            <th className="py-2.5 px-3">Item Code & Name</th>
+            <th className="py-2.5 px-3">From Store</th>
+            <th className="py-2.5 px-3">To Store</th>
+            <th className="py-2.5 px-3 text-right">Transfer Qty</th>
+            <th className="py-2.5 px-3 text-right">Received Qty</th>
+            <th className="py-2.5 px-3 text-right">Pending Qty</th>
+            <th className="py-2.5 px-3 text-right">Value (৳)</th>
+            <th className="py-2.5 px-3 text-center">Status</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-border/60">
+          {filteredRows.length === 0 ? (
+            <tr>
+              <td colSpan={10} className="py-8 text-center text-muted-foreground">
+                No stock transfer records found.
+              </td>
+            </tr>
+          ) : (
+            filteredRows.map((row) => (
+              <tr key={row.id} className="hover:bg-slate-50/60 transition-colors">
+                <td
+                  onClick={() => setSelectedTransferModal(row)}
+                  className="py-2 px-3 font-mono font-bold text-blue-600 whitespace-nowrap cursor-pointer hover:underline"
+                >
+                  {row.transferId}
+                </td>
+                <td className="py-2 px-3 text-slate-800 whitespace-nowrap">{row.date}</td>
+                <td className="py-2 px-3 font-medium text-slate-900 whitespace-nowrap">
+                  {row.itemName} <span className="font-mono text-muted-foreground text-[11px]">({row.itemCode})</span>
+                </td>
+                <td className="py-2 px-3 text-slate-800 whitespace-nowrap">{row.fromStore}</td>
+                <td className="py-2 px-3 text-slate-800 whitespace-nowrap">{row.toStore}</td>
+                <td className="py-2 px-3 text-right font-mono font-bold text-slate-900">
+                  {row.quantity.toLocaleString()}
+                </td>
+                <td className="py-2 px-3 text-right font-mono text-emerald-700 font-semibold">
+                  {row.receivedQty.toLocaleString()}
+                </td>
+                <td className="py-2 px-3 text-right font-mono text-amber-700 font-semibold">
+                  {row.pendingQty.toLocaleString()}
+                </td>
+                <td className="py-2 px-3 text-right font-mono font-bold text-slate-900">
+                  ৳{formatAmount(row.quantity * 150)}
+                </td>
+                <td className="py-2 px-3 text-center whitespace-nowrap">
+                  <span
+                    className={
+                      "px-2.5 py-0.5 rounded-full text-[10px] font-bold " +
+                      (row.status === "Fully Received"
+                        ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                        : row.status === "In Transit"
+                        ? "bg-blue-50 text-blue-700 border border-blue-200"
+                        : row.status === "Short / Variance"
+                        ? "bg-rose-50 text-rose-700 border border-rose-200"
+                        : "bg-amber-50 text-amber-700 border border-amber-200")
+                    }
+                  >
+                    {row.status}
+                  </span>
+                </td>
+              </tr>
+            ))
+          )}
+        </tbody>
+        <tfoot className="bg-slate-50 font-semibold border-t border-slate-200 sticky bottom-0">
+          <tr>
+            <td colSpan={5} className="py-2.5 px-3 text-right uppercase tracking-wider text-[11px] text-muted-foreground font-bold">
+              Total
+            </td>
+            <td className="py-2.5 px-3 text-right font-mono font-black text-slate-900">
+              {totalTransferQty.toLocaleString()}
+            </td>
+            <td className="py-2.5 px-3 text-right font-mono font-black text-emerald-700">
+              {totalReceivedQty.toLocaleString()}
+            </td>
+            <td className="py-2.5 px-3 text-right font-mono font-black text-amber-700">
+              {totalPendingQty.toLocaleString()}
+            </td>
+            <td className="py-2.5 px-3 text-right font-mono font-black text-slate-900">
+              ৳{formatAmount(totalTransferVal)}
+            </td>
+            <td></td>
+          </tr>
+        </tfoot>
+      </table>
+    </InventoryReportLayout>
   );
 }
