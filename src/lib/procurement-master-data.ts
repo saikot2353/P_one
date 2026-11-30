@@ -172,6 +172,10 @@ export interface SupplierVendor {
   swiftCode: string;
   // Procurement Terms
   termsConditionsDescription: string;
+  // Onboarding Tracking fields
+  onboardingToken?: string;
+  onboardingRecordId?: string;
+  onboardingStatus?: string;
   // Legacy compatibility fields
   approvalStatus?: VendorApprovalStatus;
   productServiceCategory?: string;
@@ -1047,6 +1051,41 @@ export const DEFAULT_BUSINESS_TYPES: BusinessType[] = [
 ];
 
 export const DEFAULT_SUPPLIERS: SupplierVendor[] = [
+  {
+    id: "sup-britannia",
+    vendorCode: "SUP-108",
+    vendorName: "Britannia Label BD. Ltd.",
+    supplierName: "Britannia Label BD. Ltd.",
+    vendorType: "Manufacturer",
+    vendorCategory: "Printing and Packaging",
+    businessType: "Manufacturing",
+    tradeLicenseNo: "23356824319000095",
+    tin: "564278196655/Cirele-156",
+    bin: "002348192-0102",
+    registrationNo: "REG-2009-8812",
+    country: "Bangladesh",
+    localForeignStatus: "Local",
+    address: "Jaigir, Dollah Bazar, Singair, Manikgonj, Bangladesh",
+    city: "Manikgonj",
+    status: "Active",
+    createDate: "2026-10-12",
+    contactPersonName: "Naimul Haque Khan",
+    designation: "Senior Manager - HR and Compliance",
+    mobileNumber: "+880 1730-014222",
+    emailAddress: "hr.bd@britanniapackaging.com",
+    website: "https://www.britanniapackaging.com",
+    bankName: "Standard Chartered Bank",
+    branchName: "Gulshan Branch",
+    accountName: "Britannia Label BD. Ltd.",
+    accountNumber: "01-8829410-01",
+    routingNumber: "215261728",
+    swiftCode: "SCBLBDDX",
+    termsConditionsDescription: "Target: LC at 90-120 Days sight. Low MOQ flexible for small garment runs.",
+    onboardingToken: "onb-tok-britannia-77291a",
+    onboardingRecordId: "onb-britannia-01",
+    onboardingStatus: "Approved",
+    approvalStatus: "Approved",
+  },
   {
     id: "sup-1",
     vendorCode: "SUP-2026-001",

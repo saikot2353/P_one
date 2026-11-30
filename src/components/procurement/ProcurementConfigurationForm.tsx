@@ -6,6 +6,7 @@ import {
   Info,
   Layers,
   FileText,
+  UserCheck,
   Save,
 } from "lucide-react";
 import {
@@ -44,12 +45,16 @@ export function ProcurementConfigurationForm({
       companyName: selectedCompany,
       allowMultipleCategories: false,
       isCSRequired: true,
+      isSupplierOnboardingRequired: true,
     };
 
   const [allowMultipleCategories, setAllowMultipleCategories] = useState<boolean>(
     activeConfig.allowMultipleCategories
   );
   const [isCSRequired, setIsCSRequired] = useState<boolean>(activeConfig.isCSRequired);
+  const [isSupplierOnboardingRequired, setIsSupplierOnboardingRequired] = useState<boolean>(
+    activeConfig.isSupplierOnboardingRequired ?? true
+  );
   const [isSaving, setIsSaving] = useState(false);
 
   // Sync configuration state when company changes
@@ -60,9 +65,11 @@ export function ProcurementConfigurationForm({
     if (found) {
       setAllowMultipleCategories(found.allowMultipleCategories);
       setIsCSRequired(found.isCSRequired);
+      setIsSupplierOnboardingRequired(found.isSupplierOnboardingRequired ?? true);
     } else {
       setAllowMultipleCategories(false);
       setIsCSRequired(true);
+      setIsSupplierOnboardingRequired(true);
     }
   }, [selectedCompany, configs]);
 
@@ -72,6 +79,7 @@ export function ProcurementConfigurationForm({
       updateProcurementConfig(selectedCompany, {
         allowMultipleCategories,
         isCSRequired,
+        isSupplierOnboardingRequired,
         updatedBy: "Ruhul Amin Saikot",
       });
       setConfigs(getStoredProcurementConfigs());
@@ -162,7 +170,7 @@ export function ProcurementConfigurationForm({
         </div>
 
         {/* Configuration Cards Grid (Side by side on desktop, stacked on mobile) */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Card 1: Multiple Category Requisition and Purchase Order */}
           <div className="rounded-2xl border border-[#fda4af] bg-[#fff5f6] p-6 flex flex-col justify-between space-y-6 shadow-2xs">
             <div className="space-y-4">
@@ -265,6 +273,63 @@ export function ProcurementConfigurationForm({
               <Info className="size-4 text-[#2563eb] shrink-0 mt-0.5" />
               <p>
                 When enabled, the &quot;Comparative Statement&quot; button will be visible under Creation Method in the New Purchase Order / Work Order form. When disabled, the button will be hidden.
+              </p>
+            </div>
+          </div>
+
+          {/* Card 3: Supplier Onboarding Required */}
+          <div className="rounded-2xl border border-[#bbf7d0] bg-[#f0fdf4] p-6 flex flex-col justify-between space-y-6 shadow-2xs">
+            <div className="space-y-4">
+              {/* Card Header */}
+              <div className="flex items-start gap-3.5">
+                <div className="w-10 h-10 rounded-full bg-[#dcfce7] flex items-center justify-center text-[#16a34a] shrink-0">
+                  <UserCheck className="size-5 text-[#16a34a]" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-slate-900 text-[15px] sm:text-base leading-snug">
+                    Supplier Onboarding Required
+                  </h3>
+                  <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+                    Activate the formal Supplier Onboarding evaluation workflow.
+                  </p>
+                </div>
+              </div>
+
+              {/* Radio Group / Toggle for Yes / No */}
+              <div className="pt-2 flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setIsSupplierOnboardingRequired(true)}
+                  className={`px-4 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-2 cursor-pointer ${
+                    isSupplierOnboardingRequired
+                      ? "bg-emerald-600 text-white shadow-xs"
+                      : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-100"
+                  }`}
+                >
+                  <span className={`size-2 rounded-full ${isSupplierOnboardingRequired ? "bg-white" : "bg-slate-400"}`} />
+                  <span>Yes (Enabled)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsSupplierOnboardingRequired(false)}
+                  className={`px-4 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-2 cursor-pointer ${
+                    !isSupplierOnboardingRequired
+                      ? "bg-slate-700 text-white shadow-xs"
+                      : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-100"
+                  }`}
+                >
+                  <span className={`size-2 rounded-full ${!isSupplierOnboardingRequired ? "bg-white" : "bg-slate-400"}`} />
+                  <span>No (Disabled)</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Bottom Informational Panel */}
+            <div className="p-3.5 sm:p-4 rounded-xl bg-[#dcfce7]/60 border border-[#bbf7d0]/80 flex items-start gap-2.5 text-xs text-[#14532d] leading-relaxed">
+              <Info className="size-4 text-[#16a34a] shrink-0 mt-0.5" />
+              <p>
+                <strong>If Yes:</strong> Initiates invitation link sharing, Audit Checklist scoring (90 pts benchmark), and internal approval.<br />
+                <strong>If No:</strong> Retains existing Supplier / Vendor entry form without onboarding requirements.
               </p>
             </div>
           </div>

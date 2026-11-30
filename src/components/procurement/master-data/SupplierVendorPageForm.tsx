@@ -1,6 +1,37 @@
-import { useState, useRef, useEffect } from "react";
-import { ArrowLeft, Save, Users, Building, CreditCard, FileText, Edit, Check, ChevronDown, X, Search, Globe } from "lucide-react";
+import { useState, useRef, useEffect, useMemo } from "react";
+import {
+  ArrowLeft,
+  Save,
+  Users,
+  Building,
+  CreditCard,
+  FileText,
+  Edit,
+  Check,
+  ChevronDown,
+  X,
+  Search,
+  Globe,
+  CheckCircle2,
+  Copy,
+  ExternalLink,
+  Link as LinkIcon,
+  Mail,
+  MessageSquare,
+  ShieldCheck,
+  Clock,
+  AlertCircle,
+} from "lucide-react";
+import { toast } from "sonner";
 import { SupplierVendor, VendorCategory, Origin, BusinessType, DEFAULT_BUSINESS_TYPES, getStoredData } from "@/lib/procurement-master-data";
+import { isSupplierOnboardingEnabled } from "@/lib/procurement-config-data";
+import {
+  createOnboardingInvitation,
+  SupplierOnboardingRecord,
+  getOnboardingRecordForSupplier,
+  formatWhatsAppPhone,
+} from "@/lib/supplier-onboarding-data";
+import { SupplierOnboardingInvitationModal } from "@/components/procurement/SupplierOnboardingInvitationModal";
 
 interface SupplierVendorPageFormProps {
   mode: "create" | "edit" | "view";
@@ -9,6 +40,7 @@ interface SupplierVendorPageFormProps {
   businessTypes?: BusinessType[];
   origins: Origin[];
   onSave: (data: SupplierVendor) => void;
+  onCreatedWithOnboarding?: (record: SupplierOnboardingRecord, data: SupplierVendor) => void;
   onCancel: () => void;
   onSwitchToEdit?: () => void;
 }
@@ -20,6 +52,7 @@ export function SupplierVendorPageForm({
   businessTypes,
   origins,
   onSave,
+  onCreatedWithOnboarding,
   onCancel,
   onSwitchToEdit,
 }: SupplierVendorPageFormProps) {
@@ -68,6 +101,16 @@ export function SupplierVendorPageForm({
   const [categoryDropdownOpen, setCategoryDropdownOpen] = useState(false);
   const [categorySearchQuery, setCategorySearchQuery] = useState("");
 
+  const isOnboardingRequired = isSupplierOnboardingEnabled();
+  const [showInvitationModal, setShowInvitationModal] = useState(false);
+  const [createdOnboardingRecord, setCreatedOnboardingRecord] = useState<SupplierOnboardingRecord | null>(null);
+  const [savedPayload, setSavedPayload] = useState<SupplierVendor | null>(null);
+  const [copiedLink, setCopiedLink] = useState(false);
+
+  const activeOnboardingRecord = useMemo(() => {
+    return createdOnboardingRecord || getOnboardingRecordForSupplier(initialData || formData);
+  }, [createdOnboardingRecord, initialData, formData]);
+
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
   const isView = mode === "view";
 
@@ -111,9 +154,60 @@ export function SupplierVendorPageForm({
       routingNumber: formData.routingNumber || "",
       swiftCode: formData.swiftCode || "",
       termsConditionsDescription: formData.termsConditionsDescription || "",
+      ...((formData as any).yearsInGarmentIndustry ? { yearsInGarmentIndustry: (formData as any).yearsInGarmentIndustry } : {}),
     };
 
-    onSave(payload);
+    if (isOnboardingRequired && mode === "create") {
+      const record = createOnboardingInvitation({
+        ...payload,
+        yearsInGarmentIndustry: (formData as any).yearsInGarmentIndustry || "17 Years",
+      });
+      const supplierWithToken: SupplierVendor = {
+        ...payload,
+        onboardingToken: record.invitationToken,
+        onboardingRecordId: record.id,
+        onboardingStatus: "Pending",
+      };
+
+      // Ensure synchronously saved to proc_suppliers_v2 in localStorage
+      try {
+        const raw = localStorage.getItem("proc_suppliers_v2");
+        const existingList: SupplierVendor[] = raw ? JSON.parse(raw) : [];
+        const nextList = [supplierWithToken, ...existingList.filter((s) => s.id !== supplierWithToken.id)];
+        localStorage.setItem("proc_suppliers_v2", JSON.stringify(nextList));
+      } catch (err) {
+        console.error("Error saving supplier to storage:", err);
+      }
+
+      setCreatedOnboardingRecord(record);
+      setSavedPayload(supplierWithToken);
+
+      if (onCreatedWithOnboarding) {
+        onCreatedWithOnboarding(record, supplierWithToken);
+      } else {
+        onSave(supplierWithToken);
+        setShowInvitationModal(true);
+      }
+    } else {
+      // Direct save or update
+      const existingToken = initialData?.onboardingToken || activeOnboardingRecord?.invitationToken;
+      const finalPayload: SupplierVendor = {
+        ...payload,
+        ...(existingToken ? { onboardingToken: existingToken } : {}),
+        ...(activeOnboardingRecord?.id ? { onboardingRecordId: activeOnboardingRecord.id } : {}),
+      };
+
+      try {
+        const raw = localStorage.getItem("proc_suppliers_v2");
+        const existingList: SupplierVendor[] = raw ? JSON.parse(raw) : [];
+        const nextList = [finalPayload, ...existingList.filter((s) => s.id !== finalPayload.id)];
+        localStorage.setItem("proc_suppliers_v2", JSON.stringify(nextList));
+      } catch (err) {
+        console.error("Error saving supplier to storage:", err);
+      }
+
+      onSave(finalPayload);
+    }
   };
 
   return (
@@ -181,13 +275,149 @@ export function SupplierVendorPageForm({
               className="flex items-center gap-1.5 px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold transition shadow-xs cursor-pointer"
             >
               <Save className="size-3.5" />
-              <span>{mode === "create" ? "Save Supplier" : "Update Supplier"}</span>
+              <span>
+                {mode === "create"
+                  ? isOnboardingRequired
+                    ? "Save & Generate Onboarding Invitation"
+                    : "Save Supplier"
+                  : "Update Supplier"}
+              </span>
             </button>
           ) : null}
         </div>
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-6">
+        {/* Active Supplier Onboarding Invitation Card (persists across reloads, edits, & views) */}
+        {activeOnboardingRecord ? (
+          <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-blue-50/90 via-sky-50/60 to-emerald-50/40 border border-blue-200/90 shadow-2xs space-y-3.5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-blue-200/60">
+              <div className="flex items-center gap-2.5">
+                <div className="size-8 rounded-xl bg-blue-600 text-white flex items-center justify-center font-bold shadow-xs">
+                  <ShieldCheck className="size-4.5" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-xs font-black uppercase tracking-wider text-blue-950">
+                      Supplier Onboarding Assessment Link
+                    </h3>
+                    <span
+                      className={`text-[9.5px] font-extrabold uppercase px-2 py-0.5 rounded-full border ${
+                        activeOnboardingRecord.approvalStatus === "Approved"
+                          ? "bg-emerald-100 text-emerald-800 border-emerald-300"
+                          : activeOnboardingRecord.approvalStatus === "Rejected"
+                          ? "bg-rose-100 text-rose-800 border-rose-300"
+                          : activeOnboardingRecord.submissionStatus === "Submitted"
+                          ? "bg-blue-100 text-blue-800 border-blue-300"
+                          : "bg-amber-100 text-amber-800 border-amber-300"
+                      }`}
+                    >
+                      {activeOnboardingRecord.approvalStatus === "Approved"
+                        ? "Approved"
+                        : activeOnboardingRecord.approvalStatus === "Rejected"
+                        ? "Rejected"
+                        : activeOnboardingRecord.submissionStatus === "Submitted"
+                        ? "Submitted • Pending Approval"
+                        : "Invitation Sent • Awaiting Submission"}
+                    </span>
+                  </div>
+                  <span className="text-[11px] text-blue-800/80 font-mono">
+                    Token: <strong>{activeOnboardingRecord.invitationToken}</strong> • Valid until: {activeOnboardingRecord.invitationExpiryDate}
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const origin = typeof window !== "undefined" ? window.location.origin : "http://localhost:3000";
+                    const url = `${origin}/supplier-onboarding/invitation/${activeOnboardingRecord.invitationToken}`;
+                    navigator.clipboard.writeText(url);
+                    setCopiedLink(true);
+                    toast.success("Onboarding invitation URL copied to clipboard!");
+                    setTimeout(() => setCopiedLink(false), 2000);
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-50 text-blue-800 border border-blue-200 text-xs font-bold transition flex items-center gap-1.5 shadow-2xs cursor-pointer"
+                >
+                  {copiedLink ? <Check className="size-3.5 text-emerald-600" /> : <Copy className="size-3.5 text-blue-600" />}
+                  <span>{copiedLink ? "Copied" : "Copy Link"}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    window.open(
+                      `/supplier-onboarding/invitation/${activeOnboardingRecord.invitationToken}`,
+                      "_blank",
+                      "noopener,noreferrer"
+                    );
+                  }}
+                  className="px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition flex items-center gap-1.5 shadow-xs cursor-pointer"
+                >
+                  <ExternalLink className="size-3.5" />
+                  <span>Open Portal</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="flex flex-col sm:flex-row items-center gap-2">
+              <div className="flex-1 w-full bg-white px-3.5 py-2 rounded-xl border border-blue-200 text-xs font-mono text-slate-700 truncate select-all">
+                {(typeof window !== "undefined" ? window.location.origin : "http://localhost:3000") +
+                  `/supplier-onboarding/invitation/${activeOnboardingRecord.invitationToken}`}
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const origin = typeof window !== "undefined" ? window.location.origin : "http://localhost:3000";
+                    const url = `${origin}/supplier-onboarding/invitation/${activeOnboardingRecord.invitationToken}`;
+                    const intlPhone = formatWhatsAppPhone(formData.mobileNumber);
+                    const text = encodeURIComponent(
+                      `*Pakiza Group - Supplier Onboarding Invitation*\n\nDear Partner,\nPlease complete your onboarding assessment at:\n${url}`
+                    );
+                    const waUrl = intlPhone ? `https://wa.me/${intlPhone}?text=${text}` : `https://wa.me/?text=${text}`;
+                    window.open(waUrl, "_blank", "noopener,noreferrer");
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition flex items-center gap-1 shadow-2xs cursor-pointer"
+                  title="Share via WhatsApp"
+                >
+                  <MessageSquare className="size-3.5" />
+                  <span>WhatsApp</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const origin = typeof window !== "undefined" ? window.location.origin : "http://localhost:3000";
+                    const url = `${origin}/supplier-onboarding/invitation/${activeOnboardingRecord.invitationToken}`;
+                    const mailto = `mailto:${encodeURIComponent(formData.emailAddress || "")}?subject=${encodeURIComponent(
+                      `Supplier Onboarding Invitation — ${formData.vendorName}`
+                    )}&body=${encodeURIComponent(
+                      `Dear Partner,\n\nYou are invited to complete the Supplier Onboarding Compliance Assessment for Pakiza Group.\n\nPlease access your assessment portal here:\n${url}\n\nBest regards,\nProcurement Team`
+                    )}`;
+                    window.location.href = mailto;
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-slate-700 hover:bg-slate-800 text-white text-xs font-bold transition flex items-center gap-1 shadow-2xs cursor-pointer"
+                  title="Share via Email"
+                >
+                  <Mail className="size-3.5" />
+                  <span>Email</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : isOnboardingRequired && mode === "create" ? (
+          <div className="p-4 rounded-2xl bg-gradient-to-r from-emerald-50 via-teal-50 to-blue-50/50 border border-emerald-200 text-emerald-950 flex items-start gap-3 shadow-2xs">
+            <CheckCircle2 className="size-5 text-emerald-600 shrink-0 mt-0.5" />
+            <div className="space-y-0.5">
+              <span className="font-bold text-xs">Supplier Onboarding Workflow Active:</span>
+              <p className="text-[11.5px] text-emerald-800 leading-relaxed">
+                Saving this Supplier / Vendor profile will automatically generate a secure onboarding invitation link. The supplier can evaluate checkpoints, submit test reports, and propose commercial terms without internal ERP access.
+              </p>
+            </div>
+          </div>
+        ) : null}
+
         {/* Section 1: Supplier / Vendor Profile */}
         <div className="bg-card rounded-2xl border border-border/70 p-5 shadow-2xs space-y-4">
           <div className="flex items-center gap-2 pb-3 border-b border-border/60">
@@ -426,6 +656,24 @@ export function SupplierVendorPageForm({
               />
             </div>
 
+            {isOnboardingRequired && (
+              <div>
+                <label className="block text-xs font-bold mb-1 text-foreground">
+                  Years in Garment Industry
+                </label>
+                <input
+                  type="text"
+                  disabled={isView}
+                  value={(formData as any).yearsInGarmentIndustry || "17 Years"}
+                  onChange={(e) =>
+                    setFormData({ ...formData, yearsInGarmentIndustry: e.target.value } as any)
+                  }
+                  placeholder="e.g. 17 Years (Min 3 yrs preferred)"
+                  className="w-full h-9 px-3 rounded-lg border border-border/80 bg-background text-xs font-medium focus:border-amber-500 outline-none disabled:bg-muted/50 disabled:text-foreground"
+                />
+              </div>
+            )}
+
             <div>
               <label className="block text-xs font-bold mb-1 text-foreground">Status</label>
               <select
@@ -653,11 +901,30 @@ export function SupplierVendorPageForm({
               className="flex items-center gap-1.5 px-6 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold transition shadow-xs cursor-pointer"
             >
               <Save className="size-4" />
-              <span>{mode === "create" ? "Save Supplier" : "Update Supplier"}</span>
+              <span>
+                {mode === "create"
+                  ? isOnboardingRequired
+                    ? "Save & Generate Onboarding Invitation"
+                    : "Save Supplier"
+                  : "Update Supplier"}
+              </span>
             </button>
           )}
         </div>
       </form>
+
+      {/* Supplier Onboarding Invitation Modal */}
+      <SupplierOnboardingInvitationModal
+        isOpen={showInvitationModal}
+        onClose={() => {
+          setShowInvitationModal(false);
+          onCancel(); // Supplier is already saved; return to master list
+        }}
+        onboardingRecord={createdOnboardingRecord}
+        onOpenSupplierPortal={(token) => {
+          window.open(`/supplier-onboarding/invitation/${token}`, "_blank", "noopener,noreferrer");
+        }}
+      />
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { ProcurementSidebar } from "@/components/dashboard/ProcurementSidebar";
 import { ProcurementTopbar } from "@/components/dashboard/ProcurementTopbar";
@@ -93,6 +93,14 @@ import { DocumentSeriesPageForm } from "@/components/procurement/master-data/Doc
 import { CurrencyMasterPageForm } from "@/components/procurement/master-data/CurrencyMasterPageForm";
 import { UOMMasterPageForm } from "@/components/procurement/master-data/UOMMasterPageForm";
 import { PaymentTermsPageForm } from "@/components/procurement/master-data/PaymentTermsPageForm";
+import {
+  getOnboardingRecordBySupplierId,
+  getOnboardingRecordForSupplier,
+  createOnboardingInvitation,
+  saveOnboardingRecord,
+  SupplierOnboardingRecord,
+} from "@/lib/supplier-onboarding-data";
+import { SupplierOnboardingInvitationModal } from "@/components/procurement/SupplierOnboardingInvitationModal";
 import { ItemGroupPageForm } from "@/components/procurement/master-data/ItemGroupPageForm";
 import { VendorCategoryPageForm } from "@/components/procurement/master-data/VendorCategoryPageForm";
 import { ItemCategoryPageForm } from "@/components/procurement/master-data/ItemCategoryPageForm";
@@ -102,12 +110,14 @@ import {
   ExcelDataUploadModal,
   MasterUploadEntityType,
 } from "@/components/procurement/master-data/ExcelDataUploadModal";
+import { SupplierComplianceView } from "@/components/procurement/master-data/SupplierComplianceView";
 
 export type MasterDataTab =
   | "warehouse-store"
   | "store-location"
   | "vendor-category"
   | "supplier-vendor"
+  | "supplier-compliance"
   | "business-type"
   | "item-group"
   | "item-sub-group"
@@ -229,6 +239,13 @@ const TAB_GROUPS: TabGroup[] = [
         icon: Users,
         countKey: "suppliers",
         desc: "Supplier directory, contacts, banking, and terms",
+      },
+      {
+        id: "supplier-compliance",
+        label: "Supplier Compliance",
+        icon: ShieldCheck,
+        countKey: "complianceCheckpoints",
+        desc: "Audit checkpoints, compliance scoring criteria, and operational commercial terms",
       },
       {
         id: "business-type",
@@ -422,25 +439,69 @@ function ProcurementMasterDataPage() {
     getStoredData("proc_business_types", DEFAULT_BUSINESS_TYPES),
   );
 
-  // Sync to local storage
-  useEffect(() => setStoredData("proc_warehouses_v2", warehouses), [warehouses]);
-  useEffect(() => setStoredData("proc_locations_v2", locations), [locations]);
-  useEffect(() => setStoredData("proc_vendor_categories", vendorCategories), [vendorCategories]);
-  useEffect(() => setStoredData("proc_suppliers_v2", suppliers), [suppliers]);
-  useEffect(() => setStoredData("proc_business_types", businessTypes), [businessTypes]);
-  useEffect(() => setStoredData("proc_item_groups", itemGroups), [itemGroups]);
-  useEffect(() => setStoredData("proc_item_sub_groups_v2", itemSubGroups), [itemSubGroups]);
-  useEffect(() => setStoredData("proc_item_categories", itemCategories), [itemCategories]);
-  useEffect(() => setStoredData("proc_brands", brands), [brands]);
-  useEffect(() => setStoredData("proc_origins", origins), [origins]);
-  useEffect(() => setStoredData("proc_uoms", uoms), [uoms]);
-  useEffect(() => setStoredData("proc_items_v2", items), [items]);
-  useEffect(() => setStoredData("proc_payment_terms", paymentTerms), [paymentTerms]);
-  useEffect(() => setStoredData("proc_currencies", currencies), [currencies]);
-  useEffect(() => setStoredData("proc_budgets", budgets), [budgets]);
-  useEffect(() => setStoredData("proc_budget_approvals", budgetApprovals), [budgetApprovals]);
-  useEffect(() => setStoredData("proc_authorities", authorities), [authorities]);
-  useEffect(() => setStoredData("proc_doc_series", docSeries), [docSeries]);
+  const isHydratedRef = useRef(false);
+
+  // Client-side hydration on mount to ensure actual localStorage data is loaded without SSR reset
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      setWarehouses(getStoredData("proc_warehouses_v2", DEFAULT_WAREHOUSES));
+      setLocations(getStoredData("proc_locations_v2", DEFAULT_STORE_LOCATIONS));
+      setVendorCategories(getStoredData("proc_vendor_categories", DEFAULT_VENDOR_CATEGORIES));
+      setSuppliers(getStoredData("proc_suppliers_v2", DEFAULT_SUPPLIERS));
+      setBusinessTypes(getStoredData("proc_business_types", DEFAULT_BUSINESS_TYPES));
+      setItemGroups(getStoredData("proc_item_groups", DEFAULT_ITEM_GROUPS));
+      setItemSubGroups(getStoredData("proc_item_sub_groups_v2", DEFAULT_ITEM_SUB_GROUPS));
+      setItemCategories(getStoredData("proc_item_categories", DEFAULT_ITEM_CATEGORIES));
+      setBrands(getStoredData("proc_brands", DEFAULT_BRANDS));
+      setOrigins(getStoredData("proc_origins", DEFAULT_ORIGINS));
+      setUoms(getStoredData("proc_uoms", DEFAULT_UOMS));
+      setItems(getStoredData("proc_items_v2", DEFAULT_ITEMS));
+      setPaymentTerms(getStoredData("proc_payment_terms", DEFAULT_PAYMENT_TERMS));
+      setCurrencies(getStoredData("proc_currencies", DEFAULT_CURRENCIES));
+      setBudgets(getStoredData("proc_budgets", DEFAULT_BUDGETS));
+      setBudgetApprovals(getStoredData("proc_budget_approvals", DEFAULT_BUDGET_APPROVALS));
+      setAuthorities(getStoredData("proc_authorities", DEFAULT_APPROVAL_AUTHORITIES));
+      setDocSeries(getStoredData("proc_doc_series", DEFAULT_DOCUMENT_SERIES));
+      isHydratedRef.current = true;
+    }
+  }, []);
+
+  // Sync to local storage only AFTER client hydration
+  useEffect(() => { if (isHydratedRef.current) setStoredData("proc_warehouses_v2", warehouses); }, [warehouses]);
+  useEffect(() => { if (isHydratedRef.current) setStoredData("proc_locations_v2", locations); }, [locations]);
+  useEffect(() => { if (isHydratedRef.current) setStoredData("proc_vendor_categories", vendorCategories); }, [vendorCategories]);
+  useEffect(() => { if (isHydratedRef.current) setStoredData("proc_suppliers_v2", suppliers); }, [suppliers]);
+  useEffect(() => { if (isHydratedRef.current) setStoredData("proc_business_types", businessTypes); }, [businessTypes]);
+  useEffect(() => { if (isHydratedRef.current) setStoredData("proc_item_groups", itemGroups); }, [itemGroups]);
+  useEffect(() => { if (isHydratedRef.current) setStoredData("proc_item_sub_groups_v2", itemSubGroups); }, [itemSubGroups]);
+  useEffect(() => { if (isHydratedRef.current) setStoredData("proc_item_categories", itemCategories); }, [itemCategories]);
+  useEffect(() => { if (isHydratedRef.current) setStoredData("proc_brands", brands); }, [brands]);
+  useEffect(() => { if (isHydratedRef.current) setStoredData("proc_origins", origins); }, [origins]);
+  useEffect(() => { if (isHydratedRef.current) setStoredData("proc_uoms", uoms); }, [uoms]);
+  useEffect(() => { if (isHydratedRef.current) setStoredData("proc_items_v2", items); }, [items]);
+  useEffect(() => { if (isHydratedRef.current) setStoredData("proc_payment_terms", paymentTerms); }, [paymentTerms]);
+  useEffect(() => { if (isHydratedRef.current) setStoredData("proc_currencies", currencies); }, [currencies]);
+  useEffect(() => { if (isHydratedRef.current) setStoredData("proc_budgets", budgets); }, [budgets]);
+  useEffect(() => { if (isHydratedRef.current) setStoredData("proc_budget_approvals", budgetApprovals); }, [budgetApprovals]);
+  useEffect(() => { if (isHydratedRef.current) setStoredData("proc_authorities", authorities); }, [authorities]);
+  useEffect(() => { if (isHydratedRef.current) setStoredData("proc_doc_series", docSeries); }, [docSeries]);
+
+  // Synchronize on external storage or onboarding changes
+  useEffect(() => {
+    const handleSuppliersUpdate = () => {
+      setSuppliers(getStoredData("proc_suppliers_v2", DEFAULT_SUPPLIERS));
+    };
+    window.addEventListener("proc_suppliers_updated", handleSuppliersUpdate);
+    window.addEventListener("supplier_onboarding_updated", handleSuppliersUpdate);
+    window.addEventListener("storage", handleSuppliersUpdate);
+    window.addEventListener("focus", handleSuppliersUpdate);
+    return () => {
+      window.removeEventListener("proc_suppliers_updated", handleSuppliersUpdate);
+      window.removeEventListener("supplier_onboarding_updated", handleSuppliersUpdate);
+      window.removeEventListener("storage", handleSuppliersUpdate);
+      window.removeEventListener("focus", handleSuppliersUpdate);
+    };
+  }, []);
 
   // Page View Mode (List vs Dedicated Form Page)
   const [pageMode, setPageMode] = useState<"list" | "create" | "edit" | "view">("list");
@@ -461,6 +522,10 @@ function ProcurementMasterDataPage() {
   // Delete Confirmation State
   const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
   const [itemToDelete, setItemToDelete] = useState<any>(null);
+
+  // Supplier Onboarding Invitation Modal State
+  const [selectedOnboardingRecord, setSelectedOnboardingRecord] = useState<SupplierOnboardingRecord | null>(null);
+  const [showOnboardingModal, setShowOnboardingModal] = useState(false);
 
   // Filters and Pagination
   const [searchQuery, setSearchQuery] = useState("");
@@ -1137,7 +1202,7 @@ function ProcurementMasterDataPage() {
               </div>
             </div>
 
-            {pageMode === "list" && activeTab !== "procurement-configuration" && (
+            {pageMode === "list" && activeTab !== "procurement-configuration" && activeTab !== "supplier-compliance" && (
               <div className="flex items-center gap-2 self-start sm:self-auto flex-wrap">
                 {EXCEL_UPLOAD_SUPPORTED_TABS[activeTab] && (
                   <button
@@ -1169,7 +1234,7 @@ function ProcurementMasterDataPage() {
           </div>
 
           {/* DEDICATED FORM PAGE VIEWS (Step 2 & 3: Not Modals, except vendor-category which is a modal) */}
-          {pageMode !== "list" && activeTab !== "vendor-category" && activeTab !== "procurement-configuration" && (
+          {pageMode !== "list" && activeTab !== "vendor-category" && activeTab !== "procurement-configuration" && activeTab !== "supplier-compliance" && (
             <div className="bg-card rounded-2xl border border-border/80 p-5 lg:p-7 shadow-xs">
               {activeTab === "warehouse-store" && (
                 <WarehouseStorePageForm
@@ -1201,13 +1266,26 @@ function ProcurementMasterDataPage() {
                   origins={origins}
                   onSave={(saved) => {
                     if (pageMode === "create") {
-                      setSuppliers((prev) => [saved, ...prev]);
+                      const next = [saved, ...suppliers.filter((s) => s.id !== saved.id)];
+                      setSuppliers(next);
+                      setStoredData("proc_suppliers_v2", next);
                       toast.success("Supplier created successfully.");
                     } else {
-                      setSuppliers((prev) => prev.map((s) => (s.id === saved.id ? saved : s)));
+                      const next = suppliers.map((s) => (s.id === saved.id ? saved : s));
+                      setSuppliers(next);
+                      setStoredData("proc_suppliers_v2", next);
                       toast.success("Supplier updated successfully.");
                     }
                     setPageMode("list");
+                  }}
+                  onCreatedWithOnboarding={(record, savedSupplier) => {
+                    const next = [savedSupplier, ...suppliers.filter((s) => s.id !== savedSupplier.id)];
+                    setSuppliers(next);
+                    setStoredData("proc_suppliers_v2", next);
+                    setSelectedOnboardingRecord(record);
+                    setShowOnboardingModal(true);
+                    setPageMode("list");
+                    toast.success("Supplier created and onboarding invitation generated!");
                   }}
                   onCancel={() => setPageMode("list")}
                   onSwitchToEdit={() => setPageMode("edit")}
@@ -1537,8 +1615,15 @@ function ProcurementMasterDataPage() {
             <ProcurementConfigurationForm />
           )}
 
+          {/* SUPPLIER COMPLIANCE & COMMERCIAL TERMS DIRECT VIEW */}
+          {activeTab === "supplier-compliance" && (
+            <SupplierComplianceView />
+          )}
+
           {/* STEP 1: LIST PAGE */}
-          {(pageMode === "list" || activeTab === "vendor-category") && activeTab !== "procurement-configuration" && (
+          {(pageMode === "list" || activeTab === "vendor-category") &&
+            activeTab !== "procurement-configuration" &&
+            activeTab !== "supplier-compliance" && (
             <div className="bg-card rounded-2xl border border-border/80 shadow-xs overflow-hidden">
               {/* Filter / Search Console */}
               <div className="p-4 border-b border-border/70 flex flex-col md:flex-row items-start md:items-center justify-between gap-3">
@@ -2212,6 +2297,7 @@ function ProcurementMasterDataPage() {
                             <th className="py-3 px-3.5">Country</th>
                             <th className="py-3 px-3.5">Origin Type</th>
                             <th className="py-3 px-3.5">Status</th>
+                            <th className="py-3 px-3.5 text-center">Onboarding</th>
                           </>
                         )}
 
@@ -2499,6 +2585,80 @@ function ProcurementMasterDataPage() {
                                   >
                                     {item.status}
                                   </span>
+                                </td>
+                                <td className="py-2.5 px-3.5 text-center">
+                                  {(() => {
+                                    let onb = getOnboardingRecordForSupplier(item);
+                                    if (!onb && item.onboardingToken) {
+                                      onb = createOnboardingInvitation({
+                                        ...item,
+                                        yearsInGarmentIndustry: (item as any).yearsInGarmentIndustry || "5+ Years",
+                                      });
+                                      onb.invitationToken = item.onboardingToken;
+                                      saveOnboardingRecord(onb);
+                                    }
+                                    if (!onb) {
+                                      return (
+                                        <button
+                                          type="button"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            const newRec = createOnboardingInvitation({
+                                              ...item,
+                                              yearsInGarmentIndustry: (item as any).yearsInGarmentIndustry || "5+ Years",
+                                            });
+                                            const updatedSupplier = {
+                                              ...item,
+                                              onboardingToken: newRec.invitationToken,
+                                              onboardingRecordId: newRec.id,
+                                              onboardingStatus: "Pending",
+                                            };
+                                            const nextSuppliers = suppliers.map((s) => (s.id === item.id ? updatedSupplier : s));
+                                            setSuppliers(nextSuppliers);
+                                            setStoredData("proc_suppliers_v2", nextSuppliers);
+                                            setSelectedOnboardingRecord(newRec);
+                                            setShowOnboardingModal(true);
+                                          }}
+                                          className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold border border-slate-200 bg-slate-100 hover:bg-amber-50 text-slate-600 hover:text-amber-700 hover:border-amber-300 transition cursor-pointer"
+                                          title="Click to generate onboarding invitation for this supplier"
+                                        >
+                                          <Plus className="size-3" />
+                                          <span>Generate Link</span>
+                                        </button>
+                                      );
+                                    }
+                                    return (
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          setSelectedOnboardingRecord(onb);
+                                          setShowOnboardingModal(true);
+                                        }}
+                                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold border transition cursor-pointer ${
+                                          onb.approvalStatus === "Approved"
+                                            ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/25"
+                                            : onb.approvalStatus === "Rejected"
+                                            ? "bg-rose-500/15 text-rose-700 dark:text-rose-400 border-rose-500/30 hover:bg-rose-500/25"
+                                            : onb.submissionStatus === "Submitted"
+                                            ? "bg-blue-500/15 text-blue-700 dark:text-blue-400 border-blue-500/30 hover:bg-blue-500/25"
+                                            : "bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30 hover:bg-amber-500/25"
+                                        }`}
+                                        title="Click to view & share onboarding invitation"
+                                      >
+                                        <ShieldCheck className="size-3" />
+                                        <span>
+                                          {onb.approvalStatus === "Approved"
+                                            ? "Approved"
+                                            : onb.approvalStatus === "Rejected"
+                                            ? "Rejected"
+                                            : onb.submissionStatus === "Submitted"
+                                            ? "Pending Approval"
+                                            : "Invitation Sent"}
+                                        </span>
+                                      </button>
+                                    );
+                                  })()}
                                 </td>
                               </>
                             )}
@@ -3164,6 +3324,16 @@ function ProcurementMasterDataPage() {
         initialData={itemGroupModalData}
         onSave={handleSaveItemGroup}
         onClose={() => setIsItemGroupModalOpen(false)}
+      />
+
+      {/* SUPPLIER ONBOARDING INVITATION MODAL */}
+      <SupplierOnboardingInvitationModal
+        isOpen={showOnboardingModal}
+        onClose={() => setShowOnboardingModal(false)}
+        onboardingRecord={selectedOnboardingRecord}
+        onOpenSupplierPortal={(token) => {
+          window.open(`/supplier-onboarding/invitation/${token}`, "_blank");
+        }}
       />
     </div>
   );

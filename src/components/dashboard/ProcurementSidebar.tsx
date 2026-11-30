@@ -70,6 +70,16 @@ export const nav: NavItem[] = [
         search: { tab: "supplier-vendor" },
       },
       {
+        label: "Supplier / Vendor Approval",
+        to: "/procurement-supplier-approval",
+        activeRoutes: ["/procurement-supplier-approval"],
+      },
+      {
+        label: "Supplier Compliance",
+        to: "/procurement-master-data",
+        search: { tab: "supplier-compliance" },
+      },
+      {
         label: "Business Type",
         to: "/procurement-master-data",
         search: { tab: "business-type" },

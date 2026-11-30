@@ -72,6 +72,12 @@ const searchableMenus: SearchMenuLink[] = [
     description: "Supplier directory, contacts, banking, and terms",
   },
   {
+    label: "Supplier / Vendor Approval",
+    parent: "Master Data",
+    to: "/procurement-supplier-approval",
+    description: "Supplier onboarding assessment review, audit scoring, and authorization",
+  },
+  {
     label: "Business Type",
     parent: "Master Data",
     to: "/procurement-master-data",

@@ -6,6 +6,7 @@ export interface ProcurementCompanyConfig {
   companyName: string;
   allowMultipleCategories: boolean; // Setting determines whether multiple item categories are allowed in PR & PO
   isCSRequired: boolean; // Setting determines whether a Comparative Statement (CS) is required for PO creation
+  isSupplierOnboardingRequired?: boolean; // Setting determines whether Supplier Onboarding workflow is activated (Yes / No)
   updatedAt?: string;
   updatedBy?: string;
 }
@@ -18,6 +19,7 @@ export const DEFAULT_PROCUREMENT_CONFIGS: ProcurementCompanyConfig[] = [
     companyName: "Pakiza Knit Composite Ltd",
     allowMultipleCategories: false, // Default: single category per requisition/order
     isCSRequired: true, // Default: CS is required
+    isSupplierOnboardingRequired: true, // Default: Supplier Onboarding Active
     updatedAt: "2026-10-29 10:00",
     updatedBy: "System Administrator",
   },
@@ -26,6 +28,7 @@ export const DEFAULT_PROCUREMENT_CONFIGS: ProcurementCompanyConfig[] = [
     companyName: "Pakiza Apparels Ltd",
     allowMultipleCategories: true,
     isCSRequired: true,
+    isSupplierOnboardingRequired: true,
     updatedAt: "2026-10-29 10:00",
     updatedBy: "System Administrator",
   },
@@ -34,6 +37,7 @@ export const DEFAULT_PROCUREMENT_CONFIGS: ProcurementCompanyConfig[] = [
     companyName: "Pakiza Spinning Mills Ltd",
     allowMultipleCategories: false,
     isCSRequired: false,
+    isSupplierOnboardingRequired: false,
     updatedAt: "2026-10-29 10:00",
     updatedBy: "System Administrator",
   },
@@ -98,6 +102,7 @@ export function updateProcurementConfig(
       companyName,
       allowMultipleCategories: updates.allowMultipleCategories ?? false,
       isCSRequired: updates.isCSRequired ?? true,
+      isSupplierOnboardingRequired: updates.isSupplierOnboardingRequired ?? true,
       updatedAt: new Date().toISOString().replace("T", " ").substring(0, 16),
       updatedBy: updates.updatedBy || "System Administrator",
       ...updates,
@@ -107,4 +112,9 @@ export function updateProcurementConfig(
 
   setStoredProcurementConfigs(configs);
   return updatedRecord;
+}
+
+export function isSupplierOnboardingEnabled(companyName?: string): boolean {
+  const cfg = getEffectiveProcurementConfig(companyName);
+  return cfg.isSupplierOnboardingRequired ?? true;
 }
