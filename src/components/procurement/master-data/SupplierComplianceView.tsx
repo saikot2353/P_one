@@ -326,7 +326,6 @@ export function SupplierComplianceView() {
                   <th className="py-3 px-3.5 w-48">Category</th>
                   <th className="py-3 px-3.5 w-64">Audit Point / Checkpoint</th>
                   <th className="py-3 px-3.5">Requirement / Objective Verification</th>
-                  <th className="py-3 px-3 w-16 text-center">Points</th>
                   <th className="py-3 px-3.5 w-28 text-center">Status</th>
                   <th className="py-3 px-3.5 w-28 text-center">Action</th>
                 </tr>
@@ -334,7 +333,7 @@ export function SupplierComplianceView() {
               <tbody className="divide-y divide-border/60 font-medium text-foreground">
                 {filteredCheckpoints.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="py-8 text-center text-muted-foreground italic text-xs">
+                    <td colSpan={6} className="py-8 text-center text-muted-foreground italic text-xs">
                       No supplier compliance audit checkpoints found.
                     </td>
                   </tr>
@@ -352,9 +351,6 @@ export function SupplierComplianceView() {
                       <td className="py-3 px-3.5 font-bold text-foreground">{item.checkpoint}</td>
                       <td className="py-3 px-3.5 text-muted-foreground text-[11.5px] leading-relaxed">
                         {item.requirement}
-                      </td>
-                      <td className="py-3 px-3 text-center">
-                        <span className="font-mono font-bold text-foreground">{item.points || 5}</span>
                       </td>
                       <td className="py-3 px-3.5 text-center">
                         <button
@@ -415,7 +411,6 @@ export function SupplierComplianceView() {
                   <th className="py-3 px-3.5 w-24">Code</th>
                   <th className="py-3 px-3.5 w-72">Commercial Metric</th>
                   <th className="py-3 px-3.5">Target Factory Benchmark</th>
-                  <th className="py-3 px-3 w-16 text-center">Points</th>
                   <th className="py-3 px-3.5 w-28 text-center">Status</th>
                   <th className="py-3 px-3.5 w-28 text-center">Action</th>
                 </tr>
@@ -423,7 +418,7 @@ export function SupplierComplianceView() {
               <tbody className="divide-y divide-border/60 font-medium text-foreground">
                 {filteredTerms.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="py-8 text-center text-muted-foreground italic text-xs">
+                    <td colSpan={5} className="py-8 text-center text-muted-foreground italic text-xs">
                       No operational &amp; commercial terms configured.
                     </td>
                   </tr>
@@ -436,9 +431,6 @@ export function SupplierComplianceView() {
                       <td className="py-3 px-3.5 font-bold text-foreground">{item.metric}</td>
                       <td className="py-3 px-3.5 text-muted-foreground text-[11.5px] leading-relaxed">
                         {item.targetBenchmark}
-                      </td>
-                      <td className="py-3 px-3 text-center">
-                        <span className="font-mono font-bold text-foreground">{item.points || 5}</span>
                       </td>
                       <td className="py-3 px-3.5 text-center">
                         <button

@@ -23,7 +23,16 @@ import {
   AlertCircle,
 } from "lucide-react";
 import { toast } from "sonner";
-import { SupplierVendor, VendorCategory, Origin, BusinessType, DEFAULT_BUSINESS_TYPES, getStoredData } from "@/lib/procurement-master-data";
+import {
+  SupplierVendor,
+  VendorCategory,
+  Origin,
+  BusinessType,
+  DEFAULT_BUSINESS_TYPES,
+  DEFAULT_SUPPLIERS,
+  getStoredData,
+  setStoredData,
+} from "@/lib/procurement-master-data";
 import { isSupplierOnboardingEnabled } from "@/lib/procurement-config-data";
 import {
   createOnboardingInvitation,
@@ -162,19 +171,21 @@ export function SupplierVendorPageForm({
         ...payload,
         yearsInGarmentIndustry: (formData as any).yearsInGarmentIndustry || "17 Years",
       });
+      const origin = typeof window !== "undefined" ? window.location.origin : "http://localhost:3000";
       const supplierWithToken: SupplierVendor = {
         ...payload,
         onboardingToken: record.invitationToken,
         onboardingRecordId: record.id,
         onboardingStatus: "Pending",
+        onboardingUrl: `${origin}/supplier-onboarding/invitation/${record.invitationToken}`,
       };
 
       // Ensure synchronously saved to proc_suppliers_v2 in localStorage
       try {
-        const raw = localStorage.getItem("proc_suppliers_v2");
-        const existingList: SupplierVendor[] = raw ? JSON.parse(raw) : [];
+        const existingList = getStoredData("proc_suppliers_v2", DEFAULT_SUPPLIERS);
         const nextList = [supplierWithToken, ...existingList.filter((s) => s.id !== supplierWithToken.id)];
-        localStorage.setItem("proc_suppliers_v2", JSON.stringify(nextList));
+        setStoredData("proc_suppliers_v2", nextList);
+        window.dispatchEvent(new Event("proc_suppliers_updated"));
       } catch (err) {
         console.error("Error saving supplier to storage:", err);
       }
@@ -198,10 +209,10 @@ export function SupplierVendorPageForm({
       };
 
       try {
-        const raw = localStorage.getItem("proc_suppliers_v2");
-        const existingList: SupplierVendor[] = raw ? JSON.parse(raw) : [];
+        const existingList = getStoredData("proc_suppliers_v2", DEFAULT_SUPPLIERS);
         const nextList = [finalPayload, ...existingList.filter((s) => s.id !== finalPayload.id)];
-        localStorage.setItem("proc_suppliers_v2", JSON.stringify(nextList));
+        setStoredData("proc_suppliers_v2", nextList);
+        window.dispatchEvent(new Event("proc_suppliers_updated"));
       } catch (err) {
         console.error("Error saving supplier to storage:", err);
       }

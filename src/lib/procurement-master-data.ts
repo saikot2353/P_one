@@ -57,7 +57,27 @@ export interface WarehouseStore {
 // -------------------------------------------------------------
 // Form 02: Store Location / Batch Configuration
 // -------------------------------------------------------------
-export type LocationType = "Rack" | "Shelf" | "Bin" | "Floor" | "Other";
+export type LocationType = "Rack" | "Shelf" | "Bin" | "Floor" | "Other" | string;
+
+export interface GodownMaster {
+  id: string;
+  godownCode: string;
+  godownName: string;
+  description: string;
+  status: "Active" | "Inactive";
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface LocationTypeMaster {
+  id: string;
+  locationTypeCode: string;
+  locationTypeName: string;
+  description: string;
+  status: "Active" | "Inactive";
+  createdAt?: string;
+  updatedAt?: string;
+}
 
 export interface StoreLocation {
   id: string;
@@ -65,6 +85,8 @@ export interface StoreLocation {
   // Location Configuration
   locationTrackingEnabled: boolean;
   store: string;
+  godownName?: string;
+  godownId?: string;
   companyAreaSection?: string;
   companyAreaSectionName?: string;
   locationCode: string;
@@ -176,6 +198,7 @@ export interface SupplierVendor {
   onboardingToken?: string;
   onboardingRecordId?: string;
   onboardingStatus?: string;
+  onboardingUrl?: string;
   // Legacy compatibility fields
   approvalStatus?: VendorApprovalStatus;
   productServiceCategory?: string;
@@ -872,6 +895,96 @@ export const DEFAULT_WAREHOUSES: WarehouseStore[] = [
   },
 ];
 
+export const GODOWNS_STORAGE_KEY = "proc_godowns_v1";
+
+export const DEFAULT_GODOWNS: GodownMaster[] = [
+  {
+    id: "gdn-1",
+    godownCode: "GDN-001",
+    godownName: "Central Main Godown",
+    description: "Primary bulk storage facility for raw materials & fabric rolls",
+    status: "Active",
+    createdAt: "2026-09-01",
+  },
+  {
+    id: "gdn-2",
+    godownCode: "GDN-002",
+    godownName: "Spinning & Yarn Godown",
+    description: "Dedicated warehouse godown for cotton yarn packages and roving",
+    status: "Active",
+    createdAt: "2026-09-05",
+  },
+  {
+    id: "gdn-3",
+    godownCode: "GDN-003",
+    godownName: "Chemical & Dyes Godown",
+    description: "Climate-controlled godown for dyeing auxiliaries and finishing chemicals",
+    status: "Active",
+    createdAt: "2026-09-10",
+  },
+  {
+    id: "gdn-4",
+    godownCode: "GDN-004",
+    godownName: "Accessories & Trims Godown",
+    description: "Fast-moving godown for buttons, zippers, labels, and packaging trims",
+    status: "Active",
+    createdAt: "2026-09-12",
+  },
+  {
+    id: "gdn-5",
+    godownCode: "GDN-005",
+    godownName: "Finished Goods Godown",
+    description: "Secure storage for finished garments and export inspection lots",
+    status: "Active",
+    createdAt: "2026-09-15",
+  },
+];
+
+export const LOCATION_TYPES_STORAGE_KEY = "proc_location_types_v1";
+
+export const DEFAULT_LOCATION_TYPES: LocationTypeMaster[] = [
+  {
+    id: "lt-1",
+    locationTypeCode: "LT-RCK",
+    locationTypeName: "Rack",
+    description: "Multi-tier heavy pallet racking structure",
+    status: "Active",
+    createdAt: "2026-09-01",
+  },
+  {
+    id: "lt-2",
+    locationTypeCode: "LT-SHF",
+    locationTypeName: "Shelf",
+    description: "Standard shelving units for boxed items and small cartons",
+    status: "Active",
+    createdAt: "2026-09-01",
+  },
+  {
+    id: "lt-3",
+    locationTypeCode: "LT-BIN",
+    locationTypeName: "Bin",
+    description: "Plastic or wire storage bins for bulk accessories",
+    status: "Active",
+    createdAt: "2026-09-01",
+  },
+  {
+    id: "lt-4",
+    locationTypeCode: "LT-FLR",
+    locationTypeName: "Floor",
+    description: "Designated floor staging or bulk drop zones",
+    status: "Active",
+    createdAt: "2026-09-01",
+  },
+  {
+    id: "lt-5",
+    locationTypeCode: "LT-OTH",
+    locationTypeName: "Other",
+    description: "Miscellaneous or specialized holding zone",
+    status: "Active",
+    createdAt: "2026-09-01",
+  },
+];
+
 export const DEFAULT_STORE_LOCATIONS: StoreLocation[] = [
   {
     id: "loc-1",
@@ -879,6 +992,7 @@ export const DEFAULT_STORE_LOCATIONS: StoreLocation[] = [
     locationTrackingEnabled: true,
     store: "WH-PKCL-01",
     warehouseCode: "WH-PKCL-01",
+    godownName: "Central Main Godown",
     companyAreaSection: "Central Warehouse Area",
     companyAreaSectionName: "Central Warehouse Area (CWA)",
     locationCode: "LOC-RCK-01",
@@ -899,6 +1013,7 @@ export const DEFAULT_STORE_LOCATIONS: StoreLocation[] = [
     locationTrackingEnabled: true,
     store: "WH-PTL-03",
     warehouseCode: "WH-PTL-03",
+    godownName: "Accessories & Trims Godown",
     companyAreaSection: "Operations & Logistics Area",
     companyAreaSectionName: "Operations & Logistics Area (OLA)",
     locationCode: "LOC-SHF-02",
@@ -2722,4 +2837,20 @@ export function setStoredData<T>(key: string, value: T): void {
   } catch (err) {
     console.error(`Error saving stored data for key ${key}:`, err);
   }
+}
+
+export function getStoredGodowns(): GodownMaster[] {
+  return getStoredData<GodownMaster[]>(GODOWNS_STORAGE_KEY, DEFAULT_GODOWNS);
+}
+
+export function setStoredGodowns(godowns: GodownMaster[]): void {
+  setStoredData(GODOWNS_STORAGE_KEY, godowns);
+}
+
+export function getStoredLocationTypes(): LocationTypeMaster[] {
+  return getStoredData<LocationTypeMaster[]>(LOCATION_TYPES_STORAGE_KEY, DEFAULT_LOCATION_TYPES);
+}
+
+export function setStoredLocationTypes(types: LocationTypeMaster[]): void {
+  setStoredData(LOCATION_TYPES_STORAGE_KEY, types);
 }

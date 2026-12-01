@@ -33,6 +33,7 @@ export interface NestedItem {
   to: string;
   search?: Record<string, any>;
   count?: number;
+  hidden?: boolean;
 }
 
 export interface SubItem {
@@ -41,6 +42,7 @@ export interface SubItem {
   search?: Record<string, any>;
   subitems?: NestedItem[];
   count?: number;
+  hidden?: boolean;
 }
 
 export interface NavItem {
@@ -106,15 +108,16 @@ export const nav: NavItem[] = [
     icon: FileText,
     subitems: [
       {
-        label: "Request Register",
+        label: "Material Request",
         to: "/inv-material-requisition-list",
       },
       {
         label: "New Request",
         to: "/inv-material-requisition",
+        hidden: true,
       },
       {
-        label: "Request Approval",
+        label: "Material Request Approval",
         to: "/inv-material-requisition-approval-list",
       },
     ],
@@ -138,20 +141,22 @@ export const nav: NavItem[] = [
     icon: Package,
     subitems: [
       {
-        label: "Receipt Register",
+        label: "Material Receive",
         to: "/procurement-material-receive-list",
       },
       {
         label: "New Receipt",
         to: "/inv-receive-mrr",
+        hidden: true,
       },
       {
-        label: "Direct Receipt Register",
+        label: "Material Direct Receipt",
         to: "/inv-direct-mrr-list",
       },
       {
         label: "New Direct Receipt",
         to: "/inv-receive-direct",
+        hidden: true,
       },
     ],
   },
@@ -166,6 +171,7 @@ export const nav: NavItem[] = [
       {
         label: "New Supplier Return",
         to: "/inv-issue-mrr-return",
+        hidden: true,
       },
     ],
   },
@@ -174,20 +180,22 @@ export const nav: NavItem[] = [
     icon: RotateCcw,
     subitems: [
       {
-        label: "Return Register",
+        label: "Store Return",
         to: "/inv-return-to-store-list",
       },
       {
         label: "New Return",
         to: "/inv-issue-return",
+        hidden: true,
       },
       {
-        label: "Return Receiving Register",
+        label: "Return Receive",
         to: "/inv-store-return-receive-list",
       },
       {
         label: "New Return Receipt",
         to: "/inv-store-return-receive",
+        hidden: true,
       },
     ],
   },
@@ -196,32 +204,35 @@ export const nav: NavItem[] = [
     icon: ArrowLeftRight,
     subitems: [
       {
-        label: "Requisition Register",
+        label: "Transfer Requisition",
         to: "/inv-transfer-requisition-list",
       },
       {
         label: "New Requisition",
         to: "/inv-transfer-requisition",
+        hidden: true,
       },
       {
         label: "Requisition Approval",
         to: "/inv-transfer-requisition-approval",
       },
       {
-        label: "Transfer Issue Register",
+        label: "Transfer Issue",
         to: "/inv-transfer-issue-list",
       },
       {
         label: "New Transfer Issue",
         to: "/inv-intercompany-transfer",
+        hidden: true,
       },
       {
-        label: "Transfer Receiving Register",
+        label: "Transfer Receive",
         to: "/inv-intercompany-receive-list",
       },
       {
         label: "New Transfer Receipt",
         to: "/inv-intercompany-receive",
+        hidden: true,
       },
     ],
   },
@@ -236,34 +247,38 @@ export const nav: NavItem[] = [
       {
         label: "New Loan Requisition",
         to: "/inv-loan-requisition",
+        hidden: true,
       },
       {
         label: "Loan Requisition Approval",
         to: "/inv-loan-requisition-approval",
       },
       {
-        label: "Loan Issue Register",
+        label: "Loan Issue",
         to: "/inv-loan-issue-list",
       },
       {
         label: "New Loan Issue",
         to: "/inv-loan-issue",
+        hidden: true,
       },
       {
-        label: "Loan Receiving Register",
+        label: "Loan Receive",
         to: "/inv-loan-receive-list",
       },
       {
         label: "New Loan Receipt",
         to: "/inv-loan-receive",
+        hidden: true,
       },
       {
-        label: "Loan Return Register",
+        label: "Loan Return",
         to: "/inv-loan-return-list",
       },
       {
         label: "New Loan Return",
         to: "/inv-loan-return",
+        hidden: true,
       },
       {
         label: "Loan Recovery Register",
@@ -296,12 +311,13 @@ export const nav: NavItem[] = [
     icon: SlidersHorizontal,
     subitems: [
       {
-        label: "Adjustment Register",
+        label: "Stock Adjustment",
         to: "/inv-stock-adjustment-list",
       },
       {
         label: "New Adjustment",
         to: "/inv-stock-adjustment",
+        hidden: true,
       },
     ],
   },
@@ -310,12 +326,13 @@ export const nav: NavItem[] = [
     icon: FileX2,
     subitems: [
       {
-        label: "Write-Off Register",
+        label: "Stock Write Off",
         to: "/inv-stock-writeoff-list",
       },
       {
         label: "New Write-Off",
         to: "/inv-stock-writeoff",
+        hidden: true,
       },
       {
         label: "Write-Off Approval",
@@ -328,12 +345,13 @@ export const nav: NavItem[] = [
     icon: Package,
     subitems: [
       {
-        label: "Opening Stock Register",
+        label: "Opening Stock",
         to: "/inv-opening-stock-list",
       },
       {
         label: "New Opening Stock",
         to: "/inv-yarn-opening-stock",
+        hidden: true,
       },
     ],
   },
@@ -660,7 +678,9 @@ export function InventorySidebar() {
                   isOpen ? "max-h-[1500px] opacity-100 py-1.5 mt-0.5" : "max-h-0 opacity-0",
                 ].join(" ")}
               >
-                {item.subitems.map((sub) => {
+                {item.subitems
+                  .filter((sub) => !sub.hidden)
+                  .map((sub) => {
                   if (sub.subitems) {
                     const isSubOpen = openMenus[sub.label];
                     const isSubActive = sub.subitems.some(
@@ -707,7 +727,9 @@ export function InventorySidebar() {
                               : "max-h-0 opacity-0",
                           ].join(" ")}
                         >
-                          {sub.subitems.map((nested) => {
+                          {sub.subitems
+                            .filter((nested) => !nested.hidden)
+                            .map((nested) => {
                             const isNestedActive = nested.to !== "/" && nested.to === currentPath;
                             return (
                               <Link

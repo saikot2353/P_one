@@ -764,9 +764,59 @@ export function isInvitationExpired(record: SupplierOnboardingRecord): boolean {
 }
 
 // -----------------------------------------------------------------------------
-// Local Storage Persistence Layer
+// Local Storage Persistence Layer & Invitation Registry
 // -----------------------------------------------------------------------------
-const ONBOARDING_STORAGE_KEY = "cripton_procurement_supplier_onboarding";
+export const ONBOARDING_STORAGE_KEY = "cripton_procurement_supplier_onboarding";
+export const INVITATION_REGISTRY_KEY = "cripton_procurement_supplier_invitation_registry";
+
+export interface SupplierInvitationRegistryEntry {
+  token: string;
+  url: string;
+  supplierId: string;
+  vendorCode: string;
+  supplierName: string;
+  invitationStatus: "Sent" | "Opened" | "In Progress" | "Submitted" | "Approved" | "Rejected";
+  expiryDate: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export function getStoredInvitationRegistry(): Record<string, SupplierInvitationRegistryEntry> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = localStorage.getItem(INVITATION_REGISTRY_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object") return parsed;
+    }
+    return {};
+  } catch {
+    return {};
+  }
+}
+
+export function registerInvitationToken(entry: SupplierInvitationRegistryEntry): void {
+  if (typeof window === "undefined" || !entry.token) return;
+  try {
+    const registry = getStoredInvitationRegistry();
+    const cleanKey = entry.token.trim().toLowerCase();
+    registry[cleanKey] = {
+      ...entry,
+      updatedAt: new Date().toISOString().replace("T", " ").substring(0, 16),
+    };
+    localStorage.setItem(INVITATION_REGISTRY_KEY, JSON.stringify(registry));
+    window.dispatchEvent(new Event("supplier_onboarding_updated"));
+  } catch (e) {
+    console.error("Error registering invitation token:", e);
+  }
+}
+
+export function getInvitationByToken(token?: string): SupplierInvitationRegistryEntry | undefined {
+  if (!token || typeof window === "undefined") return undefined;
+  const cleanKey = decodeURIComponent(token).trim().toLowerCase().replace(/\/+$/, "");
+  const registry = getStoredInvitationRegistry();
+  return registry[cleanKey];
+}
 
 export function getStoredOnboardingRecords(): SupplierOnboardingRecord[] {
   if (typeof window === "undefined") return SEED_ONBOARDING_RECORDS;
@@ -806,16 +856,57 @@ export function getOnboardingRecordByToken(token?: string): SupplierOnboardingRe
   const cleanToken = decodeURIComponent(token).trim().toLowerCase().replace(/\/+$/, "");
   const records = getStoredOnboardingRecords();
 
-  const found = records.find(
-    (r) =>
-      r.invitationToken.trim().toLowerCase() === cleanToken ||
-      r.id.toLowerCase() === cleanToken ||
-      r.vendorCode.toLowerCase() === cleanToken ||
-      r.supplierId.toLowerCase() === cleanToken
+  // 1. Exact match by invitationToken
+  const foundByToken = records.find(
+    (r) => r.invitationToken && r.invitationToken.trim().toLowerCase() === cleanToken
   );
-  if (found) return found;
+  if (foundByToken) return foundByToken;
 
-  // Fallback 1: check proc_suppliers_v2 in localStorage
+  // 2. Lookup in dedicated Invitation Registry
+  if (typeof window !== "undefined") {
+    try {
+      const reg = getInvitationByToken(cleanToken);
+      if (reg) {
+        // Find existing record for this supplier
+        const existingRec = records.find(
+          (r) =>
+            (reg.supplierId && r.supplierId?.toLowerCase() === reg.supplierId.toLowerCase()) ||
+            (reg.vendorCode && r.vendorCode?.toLowerCase() === reg.vendorCode.toLowerCase())
+        );
+        if (existingRec) {
+          existingRec.invitationToken = reg.token;
+          saveOnboardingRecord(existingRec);
+          return existingRec;
+        }
+
+        // Check proc_suppliers_v2 to reconstruct
+        const rawSuppliers = localStorage.getItem("proc_suppliers_v2");
+        if (rawSuppliers) {
+          const parsedSuppliers = JSON.parse(rawSuppliers);
+          if (Array.isArray(parsedSuppliers)) {
+            const sup = parsedSuppliers.find(
+              (s: any) =>
+                (reg.supplierId && s.id && s.id.toLowerCase() === reg.supplierId.toLowerCase()) ||
+                (reg.vendorCode && s.vendorCode && s.vendorCode.toLowerCase() === reg.vendorCode.toLowerCase())
+            );
+            if (sup) {
+              const newRecord = createOnboardingInvitation({
+                ...sup,
+                yearsInGarmentIndustry: sup.yearsInGarmentIndustry || "5+ Years",
+              });
+              newRecord.invitationToken = reg.token;
+              saveOnboardingRecord(newRecord);
+              return newRecord;
+            }
+          }
+        }
+      }
+    } catch (e) {
+      console.error("Error resolving invitation from registry:", e);
+    }
+  }
+
+  // 3. Fallback: check proc_suppliers_v2 in localStorage by onboardingToken
   if (typeof window !== "undefined") {
     try {
       const rawSuppliers = localStorage.getItem("proc_suppliers_v2");
@@ -824,24 +915,23 @@ export function getOnboardingRecordByToken(token?: string): SupplierOnboardingRe
         if (Array.isArray(parsedSuppliers)) {
           const matchedSupplier = parsedSuppliers.find(
             (s: any) =>
-              (s.onboardingToken && s.onboardingToken.trim().toLowerCase() === cleanToken) ||
-              (s.id && s.id.trim().toLowerCase() === cleanToken) ||
-              (s.vendorCode && s.vendorCode.trim().toLowerCase() === cleanToken) ||
-              (s.vendorName && cleanToken.includes(s.vendorName.toLowerCase().replace(/\s+/g, "-")))
+              s.onboardingToken && s.onboardingToken.trim().toLowerCase() === cleanToken
           );
           if (matchedSupplier) {
+            // Find existing record for this supplier
             const existingForSupplier = records.find(
               (r) =>
                 (matchedSupplier.id && r.supplierId?.toLowerCase() === matchedSupplier.id.toLowerCase()) ||
-                (matchedSupplier.vendorCode && r.vendorCode?.toLowerCase() === matchedSupplier.vendorCode.toLowerCase()) ||
-                (matchedSupplier.vendorName && r.vendorProfile?.supplierName?.toLowerCase() === matchedSupplier.vendorName.toLowerCase())
+                (matchedSupplier.vendorCode && r.vendorCode?.toLowerCase() === matchedSupplier.vendorCode.toLowerCase())
             );
             if (existingForSupplier) {
+              existingForSupplier.invitationToken = matchedSupplier.onboardingToken;
+              saveOnboardingRecord(existingForSupplier);
               return existingForSupplier;
             }
             const newRecord = createOnboardingInvitation({
               ...matchedSupplier,
-              yearsInGarmentIndustry: matchedSupplier.yearsInGarmentIndustry || "17 Years",
+              yearsInGarmentIndustry: matchedSupplier.yearsInGarmentIndustry || "5+ Years",
             });
             newRecord.invitationToken = cleanToken;
             saveOnboardingRecord(newRecord);
@@ -854,6 +944,10 @@ export function getOnboardingRecordByToken(token?: string): SupplierOnboardingRe
     }
   }
 
+  // 4. Fallback for legacy direct record ID
+  const foundById = records.find((r) => r.id && r.id.toLowerCase() === cleanToken);
+  if (foundById) return foundById;
+
   return undefined;
 }
 
@@ -865,18 +959,20 @@ export function getOnboardingRecordForSupplier(
 
   if (typeof supplierOrId === "string") {
     const clean = supplierOrId.trim().toLowerCase();
-    return records.find(
-      (r) =>
-        r.id?.toLowerCase() === clean ||
-        r.invitationToken?.toLowerCase() === clean ||
-        r.supplierId?.toLowerCase() === clean ||
-        r.vendorCode?.toLowerCase() === clean ||
-        r.vendorProfile?.supplierName?.trim().toLowerCase() === clean
-    );
+    // 1. By direct token
+    const byToken = records.find((r) => r.invitationToken?.toLowerCase().trim() === clean);
+    if (byToken) return byToken;
+    // 2. By ID
+    const byId = records.find((r) => r.id?.toLowerCase().trim() === clean || r.supplierId?.toLowerCase().trim() === clean);
+    if (byId) return byId;
+    // 3. By vendorCode
+    const byCode = records.find((r) => r.vendorCode?.toLowerCase().trim() === clean);
+    if (byCode) return byCode;
+    return undefined;
   }
 
   const s = supplierOrId;
-  // 1. By direct onboardingToken
+  // 1. By direct onboardingToken (highest precedence & exact match)
   if (s.onboardingToken) {
     const tokenClean = String(s.onboardingToken).trim().toLowerCase();
     const found = records.find((r) => r.invitationToken?.toLowerCase().trim() === tokenClean);
@@ -893,14 +989,14 @@ export function getOnboardingRecordForSupplier(
     } catch {}
   }
 
-  // 2. By onboardingRecordId / id
+  // 2. By onboardingRecordId
   if (s.onboardingRecordId) {
     const idClean = String(s.onboardingRecordId).trim().toLowerCase();
     const found = records.find((r) => r.id?.toLowerCase().trim() === idClean);
     if (found) return found;
   }
 
-  // 3. By supplier id
+  // 3. By supplier id (ensures strict 1-to-1 supplier mapping)
   if (s.id) {
     const sIdClean = String(s.id).trim().toLowerCase();
     const found = records.find(
@@ -916,14 +1012,6 @@ export function getOnboardingRecordForSupplier(
     if (found) return found;
   }
 
-  // 5. By vendorName / supplierName
-  const name = s.vendorName || s.supplierName;
-  if (name) {
-    const nameClean = String(name).trim().toLowerCase();
-    const found = records.find((r) => r.vendorProfile?.supplierName?.trim().toLowerCase() === nameClean);
-    if (found) return found;
-  }
-
   return undefined;
 }
 
@@ -935,30 +1023,64 @@ export function syncOnboardingWithProcurementSuppliers(onb: SupplierOnboardingRe
   if (typeof window === "undefined") return;
   try {
     const raw = localStorage.getItem("proc_suppliers_v2");
-    if (!raw) return;
-    const suppliers = JSON.parse(raw);
-    if (!Array.isArray(suppliers)) return;
+    let suppliers: any[] = [];
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) suppliers = parsed;
+      } catch {}
+    }
+
+    const origin = typeof window !== "undefined" ? window.location.origin : "http://localhost:3000";
+    const onboardingUrl = onb.invitationToken ? `${origin}/supplier-onboarding/invitation/${onb.invitationToken}` : "";
 
     let modified = false;
     const updatedSuppliers = suppliers.map((s: any) => {
       const matchById = onb.supplierId && s.id && s.id.toLowerCase() === onb.supplierId.toLowerCase();
       const matchByCode = onb.vendorCode && s.vendorCode && s.vendorCode.toLowerCase() === onb.vendorCode.toLowerCase();
       const matchByToken = s.onboardingToken && onb.invitationToken && s.onboardingToken.toLowerCase() === onb.invitationToken.toLowerCase();
-      const matchByName = s.vendorName && onb.vendorProfile?.supplierName && s.vendorName.trim().toLowerCase() === onb.vendorProfile.supplierName.trim().toLowerCase();
 
-      if (matchById || matchByCode || matchByToken || matchByName) {
+      if (matchById || matchByCode || matchByToken) {
         modified = true;
         return {
           ...s,
           onboardingToken: onb.invitationToken,
           onboardingRecordId: onb.id,
-          onboardingStatus: onb.approvalStatus === "Pending Review" ? "Pending" : onb.approvalStatus,
+          onboardingStatus: onb.approvalStatus === "Approved" ? "Approved" : onb.approvalStatus === "Rejected" ? "Rejected" : onb.submissionStatus === "Submitted" ? "Pending Approval" : "Pending",
+          onboardingUrl,
           approvalStatus: onb.approvalStatus === "Approved" ? "Approved" : s.approvalStatus,
           status: onb.approvalStatus === "Approved" ? "Active" : s.status,
         };
       }
       return s;
     });
+
+    if (!modified && onb.vendorProfile?.supplierName) {
+      const newSup: any = {
+        id: onb.supplierId || `sup-${Date.now()}`,
+        vendorCode: onb.vendorCode || `SUP-${Date.now()}`,
+        vendorName: onb.vendorProfile.supplierName,
+        supplierName: onb.vendorProfile.supplierName,
+        vendorCategory: onb.vendorProfile.vendorCategory || onb.vendorProfile.accessoryCategoryType || "General",
+        address: onb.vendorProfile.factoryLocation || "",
+        contactPersonName: onb.vendorProfile.primaryContactPerson || "",
+        designation: onb.vendorProfile.designation || "",
+        mobileNumber: onb.vendorProfile.contactNo || "",
+        emailAddress: onb.vendorProfile.contactEmail || "",
+        tradeLicenseNo: onb.vendorProfile.tradeLicenseNo || "",
+        tin: onb.vendorProfile.tin || "",
+        country: "Bangladesh",
+        localForeignStatus: "Local",
+        status: onb.approvalStatus === "Approved" ? "Active" : "Active",
+        createDate: onb.createdAt?.split(" ")[0] || new Date().toISOString().split("T")[0],
+        onboardingToken: onb.invitationToken,
+        onboardingRecordId: onb.id,
+        onboardingStatus: onb.approvalStatus === "Approved" ? "Approved" : onb.approvalStatus === "Rejected" ? "Rejected" : onb.submissionStatus === "Submitted" ? "Pending Approval" : "Pending",
+        onboardingUrl,
+      };
+      updatedSuppliers.unshift(newSup);
+      modified = true;
+    }
 
     if (modified) {
       localStorage.setItem("proc_suppliers_v2", JSON.stringify(updatedSuppliers));
@@ -976,8 +1098,8 @@ export function saveOnboardingRecord(record: SupplierOnboardingRecord): Supplier
   const cleanSupId = record.supplierId?.toLowerCase().trim();
 
   const index = records.findIndex((r) => {
-    if (cleanId && r.id?.toLowerCase().trim() === cleanId) return true;
     if (cleanToken && r.invitationToken?.toLowerCase().trim() === cleanToken) return true;
+    if (cleanId && r.id?.toLowerCase().trim() === cleanId) return true;
     if (cleanSupId && r.supplierId && r.supplierId.toLowerCase().trim() === cleanSupId) return true;
     return false;
   });
@@ -996,6 +1118,23 @@ export function saveOnboardingRecord(record: SupplierOnboardingRecord): Supplier
   }
 
   setStoredOnboardingRecords(records);
+
+  // Register in dedicated Invitation Registry for fast lookup & persistence
+  if (toSave.invitationToken) {
+    const origin = typeof window !== "undefined" ? window.location.origin : "http://localhost:3000";
+    registerInvitationToken({
+      token: toSave.invitationToken,
+      url: `${origin}/supplier-onboarding/invitation/${toSave.invitationToken}`,
+      supplierId: toSave.supplierId,
+      vendorCode: toSave.vendorCode,
+      supplierName: toSave.vendorProfile?.supplierName || "Supplier",
+      invitationStatus: (toSave.submissionStatus === "Submitted" ? "Submitted" : toSave.invitationStatus || "Sent") as any,
+      expiryDate: toSave.invitationExpiryDate,
+      createdAt: toSave.createdAt,
+      updatedAt: toSave.updatedAt,
+    });
+  }
+
   syncOnboardingWithProcurementSuppliers(toSave);
   return toSave;
 }
@@ -1008,10 +1147,10 @@ export function updateOnboardingRecord(
   const clean = idOrToken.trim().toLowerCase();
   const index = records.findIndex(
     (r) =>
-      r.id.toLowerCase() === clean ||
       r.invitationToken.toLowerCase() === clean ||
-      r.vendorCode.toLowerCase() === clean ||
-      r.supplierId.toLowerCase() === clean
+      r.id.toLowerCase() === clean ||
+      r.supplierId.toLowerCase() === clean ||
+      r.vendorCode.toLowerCase() === clean
   );
   if (index < 0) return undefined;
 
@@ -1036,6 +1175,22 @@ export function updateOnboardingRecord(
 
   records[index] = updated;
   setStoredOnboardingRecords(records);
+
+  if (updated.invitationToken) {
+    const origin = typeof window !== "undefined" ? window.location.origin : "http://localhost:3000";
+    registerInvitationToken({
+      token: updated.invitationToken,
+      url: `${origin}/supplier-onboarding/invitation/${updated.invitationToken}`,
+      supplierId: updated.supplierId,
+      vendorCode: updated.vendorCode,
+      supplierName: updated.vendorProfile?.supplierName || "Supplier",
+      invitationStatus: (updated.submissionStatus === "Submitted" ? "Submitted" : updated.invitationStatus || "Sent") as any,
+      expiryDate: updated.invitationExpiryDate,
+      createdAt: updated.createdAt,
+      updatedAt: updated.updatedAt,
+    });
+  }
+
   return updated;
 }
 
@@ -1065,11 +1220,14 @@ export function createOnboardingInvitation(supplierData: {
   const commercials = createBlankCommercials();
   const summary = calculateAuditSummary(checklist, commercials);
 
+  const supplierId = supplierData.id || `sup-${Date.now()}`;
+  const vendorCode = supplierData.vendorCode || `SUP-${Math.floor(100 + Math.random() * 900)}`;
+
   const record: SupplierOnboardingRecord = {
     id: `onb-${Date.now()}`,
     invitationToken: token,
-    supplierId: supplierData.id || `sup-${Date.now()}`,
-    vendorCode: supplierData.vendorCode || `SUP-${Math.floor(100 + Math.random() * 900)}`,
+    supplierId: supplierId,
+    vendorCode: vendorCode,
     companyName: supplierData.companyName || "Pakiza Knit Composite Ltd",
     vendorProfile: {
       supplierName: supplierData.vendorName,
@@ -1079,6 +1237,7 @@ export function createOnboardingInvitation(supplierData: {
       contactNo: supplierData.mobileNumber || "",
       contactEmail: supplierData.emailAddress || "",
       accessoryCategoryType: supplierData.vendorCategory || "General Accessories",
+      vendorCategory: supplierData.vendorCategory || "General Accessories",
       tradeLicenseNo: supplierData.tradeLicenseNo || "",
       tin: supplierData.tin || "",
       yearsInGarmentIndustry: supplierData.yearsInGarmentIndustry || "5+ Years",

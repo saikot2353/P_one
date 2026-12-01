@@ -52,6 +52,8 @@ import { employeesData } from "@/routes/personnel-list";
 // Import dedicated page forms
 import { WarehouseStorePageForm } from "@/components/procurement/master-data/WarehouseStorePageForm";
 import { StoreLocationPageForm } from "@/components/procurement/master-data/StoreLocationPageForm";
+import { GodownManagementView } from "@/components/procurement/master-data/GodownManagementView";
+import { LocationTypeManagementView } from "@/components/procurement/master-data/LocationTypeManagementView";
 import { ItemGroupPageForm } from "@/components/procurement/master-data/ItemGroupPageForm";
 import { ItemCreationPageForm } from "@/components/procurement/master-data/ItemCreationPageForm";
 import { ItemCategoryPageForm } from "@/components/procurement/master-data/ItemCategoryPageForm";
@@ -299,6 +301,7 @@ function InventoryConfigurationPage() {
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
   const [catalogItemSearchQuery, setCatalogItemSearchQuery] = useState("");
   const [isExcelUploadOpen, setIsExcelUploadOpen] = useState(false);
+  const [storeLocationSubTab, setStoreLocationSubTab] = useState<"configure" | "godown" | "location-type">("configure");
 
   // Auto-expand matching nodes & ancestors during Sub Group search
   useEffect(() => {
@@ -818,7 +821,8 @@ function InventoryConfigurationPage() {
                   </button>
                 )}
 
-                {activeTab !== "item-sub-group" && (
+                {activeTab !== "item-sub-group" &&
+                  !(activeTab === "store-location" && storeLocationSubTab !== "configure") && (
                   <button
                     type="button"
                     onClick={handleOpenCreate}
@@ -831,6 +835,57 @@ function InventoryConfigurationPage() {
               </div>
             )}
           </div>
+
+          {/* Sub-tabs for Store Location / Batch Configuration */}
+          {activeTab === "store-location" && (
+            <div className="bg-card p-1.5 rounded-2xl border border-border/80 shadow-xs flex items-center gap-1.5 overflow-x-auto">
+              <button
+                type="button"
+                onClick={() => {
+                  setStoreLocationSubTab("configure");
+                  setPageMode("list");
+                }}
+                className={`flex-1 sm:flex-initial flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition cursor-pointer whitespace-nowrap ${
+                  storeLocationSubTab === "configure"
+                    ? "bg-amber-500 text-white shadow-xs"
+                    : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
+                }`}
+              >
+                <Layers className="size-4" />
+                Configure Location / Batch
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setStoreLocationSubTab("godown");
+                  setPageMode("list");
+                }}
+                className={`flex-1 sm:flex-initial flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition cursor-pointer whitespace-nowrap ${
+                  storeLocationSubTab === "godown"
+                    ? "bg-amber-500 text-white shadow-xs"
+                    : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
+                }`}
+              >
+                <Building2 className="size-4" />
+                Godown
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setStoreLocationSubTab("location-type");
+                  setPageMode("list");
+                }}
+                className={`flex-1 sm:flex-initial flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition cursor-pointer whitespace-nowrap ${
+                  storeLocationSubTab === "location-type"
+                    ? "bg-amber-500 text-white shadow-xs"
+                    : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
+                }`}
+              >
+                <Layers className="size-4" />
+                Location Type
+              </button>
+            </div>
+          )}
 
           {/* DEDICATED FORM PAGE VIEWS (For warehouse-store, item-group, item-sub-group) */}
           {pageMode !== "list" && !isModalTab && (
@@ -913,6 +968,11 @@ function InventoryConfigurationPage() {
 
           {/* LIST PAGE */}
           {(pageMode === "list" || isModalTab) && (
+            activeTab === "store-location" && storeLocationSubTab === "godown" ? (
+              <GodownManagementView />
+            ) : activeTab === "store-location" && storeLocationSubTab === "location-type" ? (
+              <LocationTypeManagementView />
+            ) : (
             <div className="bg-card rounded-2xl border border-border/80 shadow-xs overflow-hidden">
               {/* Filter / Search Console */}
               <div className="p-4 border-b border-border/70 flex flex-col md:flex-row items-start md:items-center justify-between gap-3">
@@ -1543,6 +1603,8 @@ function InventoryConfigurationPage() {
                           <>
                             <th className="py-3 px-3.5">Location / Batch Code</th>
                             <th className="py-3 px-3.5">Store / Facility</th>
+                            <th className="py-3 px-3.5">Godown</th>
+                            <th className="py-3 px-3.5">Location Type</th>
                             <th className="py-3 px-3.5">Company Area/Section</th>
                             <th className="py-3 px-3.5">Tracking Mode</th>
                             <th className="py-3 px-3.5">Location Name / Batch #</th>
@@ -1647,6 +1709,12 @@ function InventoryConfigurationPage() {
                                 </td>
                                 <td className="py-2.5 px-3.5 font-bold text-foreground">
                                   {item.warehouseName || item.store || "Main Central Warehouse"}
+                                </td>
+                                <td className="py-2.5 px-3.5 text-foreground font-medium">
+                                  {item.godownName || "—"}
+                                </td>
+                                <td className="py-2.5 px-3.5 text-foreground font-medium">
+                                  {item.locationType || "—"}
                                 </td>
                                 <td className="py-2.5 px-3.5 text-foreground font-medium">
                                   {item.companyAreaSectionName || item.companyAreaSection || "Central Warehouse Area"}
@@ -1890,13 +1958,14 @@ function InventoryConfigurationPage() {
                 </div>
               )}
             </div>
+            )
           )}
           </div>
         </main>
       </div>
 
       {/* MODAL CONFIGURATION FOR STORE-LOCATION, ITEM-CATEGORY, BRAND, ORIGIN, UOM */}
-      {pageMode !== "list" && isModalTab && (
+      {pageMode !== "list" && isModalTab && !(activeTab === "store-location" && storeLocationSubTab !== "configure") && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
           <div className="bg-card w-full max-w-4xl rounded-2xl border border-border shadow-2xl p-5 lg:p-7 my-8 max-h-[90vh] overflow-y-auto">
             {activeTab === "store-location" && (

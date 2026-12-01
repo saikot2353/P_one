@@ -18,6 +18,7 @@ import {
   X,
   FileSpreadsheet,
   Eye,
+  Plus,
 } from "lucide-react";
 import {
   MaterialIssue,
@@ -357,46 +358,15 @@ function ReturnToStoreListPage() {
               </div>
             </div>
 
-            {/* View Tabs */}
-            <div className="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200">
-              <button
-                onClick={() => setActiveTab("eligible")}
-                className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                  activeTab === "eligible"
-                    ? "bg-white text-slate-800 shadow-sm"
-                    : "text-slate-500 hover:text-slate-800"
-                }`}
+            {/* Create Return Button */}
+            <div className="flex items-center gap-3">
+              <Link
+                to="/inv-issue-return"
+                className="flex items-center gap-2 px-4 py-2.5 bg-orange-600 hover:bg-orange-700 text-white rounded-xl font-bold text-xs shadow-md shadow-orange-500/20 transition-all active:scale-95"
               >
-                <span>Eligible for Return</span>
-                {eligibleCount > 0 && (
-                  <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-orange-600 text-white">
-                    {eligibleCount}
-                  </span>
-                )}
-              </button>
-              <button
-                onClick={() => setActiveTab("all")}
-                className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                  activeTab === "all"
-                    ? "bg-white text-slate-800 shadow-sm"
-                    : "text-slate-500 hover:text-slate-800"
-                }`}
-              >
-                <span>All Issues</span>
-                <span className="text-[10px] text-slate-400">({issues.length})</span>
-              </button>
-              <button
-                onClick={() => setActiveTab("returns")}
-                className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                  activeTab === "returns"
-                    ? "bg-white text-slate-800 shadow-sm"
-                    : "text-slate-500 hover:text-slate-800"
-                }`}
-              >
-                <PackageCheck className="size-3.5" />
-                <span>Return Slips</span>
-                <span className="text-[10px] text-slate-400">({returns.length})</span>
-              </button>
+                <Plus className="size-4" strokeWidth={2.5} />
+                Create Return
+              </Link>
             </div>
           </div>
 

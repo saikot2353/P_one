@@ -70,20 +70,30 @@ const CHECKLIST_CATEGORIES = [
 ] as const;
 
 export function SupplierOnboardingPortalContainer({
-  initialToken = "onb-tok-britannia-77291a",
+  initialToken,
 }: SupplierOnboardingPortalContainerProps) {
-  // Resolve effective token from prop or browser pathname
+  // Resolve effective token from prop, browser pathname, or query parameters
   const effectiveToken = useMemo(() => {
-    if (initialToken && initialToken !== "$invitationToken") return initialToken;
-    if (typeof window !== "undefined") {
-      const parts = window.location.pathname.split("/").filter(Boolean);
-      const last = parts[parts.length - 1];
-      if (last && last !== "invitation" && last !== "$invitationToken") return last;
+    if (initialToken && initialToken !== "$invitationToken" && !initialToken.startsWith(":")) {
+      return decodeURIComponent(initialToken).trim();
     }
-    return initialToken;
+    if (typeof window !== "undefined") {
+      const path = window.location.pathname;
+      const match = path.match(/\/supplier-onboarding\/invitation\/([^/?#]+)/i);
+      if (match && match[1] && match[1] !== "$invitationToken") {
+        return decodeURIComponent(match[1]).trim();
+      }
+      const urlParams = new URLSearchParams(window.location.search);
+      const qToken = urlParams.get("token") || urlParams.get("invitationToken");
+      if (qToken) return decodeURIComponent(qToken).trim();
+    }
+    return initialToken && initialToken !== "$invitationToken" ? initialToken.trim() : "";
   }, [initialToken]);
 
+  const [isHydrated, setIsHydrated] = useState(false);
+
   const [record, setRecord] = useState<SupplierOnboardingRecord | null>(() => {
+    if (!effectiveToken) return null;
     return getOnboardingRecordByToken(effectiveToken) || null;
   });
 
@@ -141,16 +151,17 @@ export function SupplierOnboardingPortalContainer({
     return record ? isInvitationExpired(record) : false;
   }, [record]);
 
-  // Reload if token changes
+  // Client-side hydration and token validation
   useEffect(() => {
+    setIsHydrated(true);
     if (effectiveToken) {
       const found = getOnboardingRecordByToken(effectiveToken);
       if (found) {
         setRecord(found);
         setProfile(found.vendorProfile);
-        setChecklist(found.auditChecklist);
-        setCommercials(found.commercialTerms);
-        setDocuments(found.supportingDocuments);
+        setChecklist(found.auditChecklist || []);
+        setCommercials(found.commercialTerms || []);
+        setDocuments(found.supportingDocuments || []);
         setIsSubmittedSuccess(found.submissionStatus === "Submitted");
       }
     }
@@ -158,10 +169,52 @@ export function SupplierOnboardingPortalContainer({
 
   // Recalculate summary dynamically
   const liveSummary = useMemo(() => {
-    return calculateAuditSummary(checklist, commercials, record?.auditSummary.auditorName);
-  }, [checklist, commercials, record?.auditSummary.auditorName]);
+    return calculateAuditSummary(checklist, commercials, record?.auditSummary?.auditorName);
+  }, [checklist, commercials, record?.auditSummary?.auditorName]);
 
-  // Display dedicated Expired screen if beyond 30-day validity and not yet submitted
+  // Current category values for profile multi-select (must be called unconditionally before early returns)
+  const currentCategories = useMemo(() => {
+    if (!profile) return [];
+    const val = profile.vendorCategory || profile.accessoryCategoryType || "";
+    return val ? val.split(",").map((s) => s.trim()).filter(Boolean) : [];
+  }, [profile?.vendorCategory, profile?.accessoryCategoryType]);
+
+  const handleToggleCategory = (categoryName: string) => {
+    if (isReadOnly || !profile) return;
+    let next: string[];
+    if (currentCategories.includes(categoryName)) {
+      next = currentCategories.filter((c) => c !== categoryName);
+    } else {
+      next = [...currentCategories, categoryName];
+    }
+    const joined = next.join(", ");
+    setProfile({
+      ...profile,
+      vendorCategory: joined,
+      accessoryCategoryType: joined,
+    });
+  };
+
+  // 1. Initial hydration loader: prevent flashing "Invalid Onboarding Link" on initial load
+  if (!isHydrated) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4 font-sans text-slate-800">
+        <div className="max-w-md w-full bg-white rounded-2xl shadow-xl border border-slate-200 p-8 text-center space-y-4 animate-in fade-in duration-200">
+          <div className="size-14 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center mx-auto animate-pulse">
+            <ShieldCheck className="size-7" />
+          </div>
+          <h2 className="text-lg font-bold text-slate-900 tracking-tight">
+            Verifying Supplier Invitation...
+          </h2>
+          <p className="text-xs text-slate-500 leading-relaxed">
+            Connecting to Pakiza Group Supplier Compliance Portal and validating security token.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  // 2. Display dedicated Expired screen if beyond 30-day validity and not yet submitted
   if (record && profile && isExpired && record.submissionStatus !== "Submitted") {
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4 font-sans text-slate-800">
@@ -206,6 +259,7 @@ export function SupplierOnboardingPortalContainer({
     );
   }
 
+  // 3. Invalid or unassigned token screen
   if (!record || !profile) {
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4 font-sans text-slate-800">
@@ -219,13 +273,24 @@ export function SupplierOnboardingPortalContainer({
           <p className="text-xs text-slate-500 leading-relaxed">
             The supplier onboarding invitation token is invalid or unassigned. Please check the invitation URL or contact Pakiza Group Procurement &amp; Compliance Team.
           </p>
-          <div className="pt-2">
+          {effectiveToken && (
+            <div className="p-2.5 rounded-xl bg-slate-100 border border-slate-200 text-[11px] font-mono text-slate-600 break-all">
+              Token: {effectiveToken}
+            </div>
+          )}
+          <div className="pt-2 flex items-center justify-center gap-2">
             <button
               onClick={() => window.location.reload()}
               className="px-4 py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-xs font-bold transition cursor-pointer"
             >
               Retry Access
             </button>
+            <a
+              href="/procurement-master-data"
+              className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition inline-block"
+            >
+              Go to Procurement
+            </a>
           </div>
         </div>
       </div>
@@ -412,28 +477,6 @@ export function SupplierOnboardingPortalContainer({
     setRecord(updated);
     setIsSubmittedSuccess(true);
     toast.success("Supplier Onboarding Assessment submitted successfully for review!");
-  };
-
-  // Current category values for profile multi-select
-  const currentCategories = useMemo(() => {
-    const val = profile.vendorCategory || profile.accessoryCategoryType || "";
-    return val ? val.split(",").map((s) => s.trim()).filter(Boolean) : [];
-  }, [profile.vendorCategory, profile.accessoryCategoryType]);
-
-  const handleToggleCategory = (categoryName: string) => {
-    if (isReadOnly) return;
-    let next: string[];
-    if (currentCategories.includes(categoryName)) {
-      next = currentCategories.filter((c) => c !== categoryName);
-    } else {
-      next = [...currentCategories, categoryName];
-    }
-    const joined = next.join(", ");
-    setProfile({
-      ...profile,
-      vendorCategory: joined,
-      accessoryCategoryType: joined,
-    });
   };
 
   return (

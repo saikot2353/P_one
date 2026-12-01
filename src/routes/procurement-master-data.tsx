@@ -106,6 +106,8 @@ import { VendorCategoryPageForm } from "@/components/procurement/master-data/Ven
 import { ItemCategoryPageForm } from "@/components/procurement/master-data/ItemCategoryPageForm";
 import { BrandMasterPageForm } from "@/components/procurement/master-data/BrandMasterPageForm";
 import { StoreLocationPageForm } from "@/components/procurement/master-data/StoreLocationPageForm";
+import { GodownManagementView } from "@/components/procurement/master-data/GodownManagementView";
+import { LocationTypeManagementView } from "@/components/procurement/master-data/LocationTypeManagementView";
 import {
   ExcelDataUploadModal,
   MasterUploadEntityType,
@@ -439,7 +441,150 @@ function ProcurementMasterDataPage() {
     getStoredData("proc_business_types", DEFAULT_BUSINESS_TYPES),
   );
 
-  const isHydratedRef = useRef(false);
+  // Dedicated storage-safe setters that update state AND localStorage synchronously
+  const updateWarehouses = (nextOrFn: WarehouseStore[] | ((prev: WarehouseStore[]) => WarehouseStore[])) => {
+    setWarehouses((prev) => {
+      const next = typeof nextOrFn === "function" ? nextOrFn(prev) : nextOrFn;
+      setStoredData("proc_warehouses_v2", next);
+      return next;
+    });
+  };
+
+  const updateLocations = (nextOrFn: StoreLocation[] | ((prev: StoreLocation[]) => StoreLocation[])) => {
+    setLocations((prev) => {
+      const next = typeof nextOrFn === "function" ? nextOrFn(prev) : nextOrFn;
+      setStoredData("proc_locations_v2", next);
+      return next;
+    });
+  };
+
+  const updateVendorCategories = (nextOrFn: VendorCategory[] | ((prev: VendorCategory[]) => VendorCategory[])) => {
+    setVendorCategories((prev) => {
+      const next = typeof nextOrFn === "function" ? nextOrFn(prev) : nextOrFn;
+      setStoredData("proc_vendor_categories", next);
+      return next;
+    });
+  };
+
+  const updateSuppliers = (nextOrFn: SupplierVendor[] | ((prev: SupplierVendor[]) => SupplierVendor[])) => {
+    setSuppliers((prev) => {
+      const next = typeof nextOrFn === "function" ? nextOrFn(prev) : nextOrFn;
+      setStoredData("proc_suppliers_v2", next);
+      return next;
+    });
+  };
+
+  const updateBusinessTypes = (nextOrFn: BusinessType[] | ((prev: BusinessType[]) => BusinessType[])) => {
+    setBusinessTypes((prev) => {
+      const next = typeof nextOrFn === "function" ? nextOrFn(prev) : nextOrFn;
+      setStoredData("proc_business_types", next);
+      return next;
+    });
+  };
+
+  const updateItemGroups = (nextOrFn: ItemGroup[] | ((prev: ItemGroup[]) => ItemGroup[])) => {
+    setItemGroups((prev) => {
+      const next = typeof nextOrFn === "function" ? nextOrFn(prev) : nextOrFn;
+      setStoredData("proc_item_groups", next);
+      return next;
+    });
+  };
+
+  const updateItemSubGroups = (nextOrFn: ItemSubGroup[] | ((prev: ItemSubGroup[]) => ItemSubGroup[])) => {
+    setItemSubGroups((prev) => {
+      const next = typeof nextOrFn === "function" ? nextOrFn(prev) : nextOrFn;
+      setStoredData("proc_item_sub_groups_v2", next);
+      return next;
+    });
+  };
+
+  const updateItemCategories = (nextOrFn: ItemCategory[] | ((prev: ItemCategory[]) => ItemCategory[])) => {
+    setItemCategories((prev) => {
+      const next = typeof nextOrFn === "function" ? nextOrFn(prev) : nextOrFn;
+      setStoredData("proc_item_categories", next);
+      return next;
+    });
+  };
+
+  const updateBrands = (nextOrFn: Brand[] | ((prev: Brand[]) => Brand[])) => {
+    setBrands((prev) => {
+      const next = typeof nextOrFn === "function" ? nextOrFn(prev) : nextOrFn;
+      setStoredData("proc_brands", next);
+      return next;
+    });
+  };
+
+  const updateOrigins = (nextOrFn: Origin[] | ((prev: Origin[]) => Origin[])) => {
+    setOrigins((prev) => {
+      const next = typeof nextOrFn === "function" ? nextOrFn(prev) : nextOrFn;
+      setStoredData("proc_origins", next);
+      return next;
+    });
+  };
+
+  const updateUoms = (nextOrFn: UOM[] | ((prev: UOM[]) => UOM[])) => {
+    setUoms((prev) => {
+      const next = typeof nextOrFn === "function" ? nextOrFn(prev) : nextOrFn;
+      setStoredData("proc_uoms", next);
+      return next;
+    });
+  };
+
+  const updateItems = (nextOrFn: ItemProductMaster[] | ((prev: ItemProductMaster[]) => ItemProductMaster[])) => {
+    setItems((prev) => {
+      const next = typeof nextOrFn === "function" ? nextOrFn(prev) : nextOrFn;
+      setStoredData("proc_items_v2", next);
+      return next;
+    });
+  };
+
+  const updatePaymentTerms = (nextOrFn: PaymentTerm[] | ((prev: PaymentTerm[]) => PaymentTerm[])) => {
+    setPaymentTerms((prev) => {
+      const next = typeof nextOrFn === "function" ? nextOrFn(prev) : nextOrFn;
+      setStoredData("proc_payment_terms", next);
+      return next;
+    });
+  };
+
+  const updateCurrencies = (nextOrFn: Currency[] | ((prev: Currency[]) => Currency[])) => {
+    setCurrencies((prev) => {
+      const next = typeof nextOrFn === "function" ? nextOrFn(prev) : nextOrFn;
+      setStoredData("proc_currencies", next);
+      return next;
+    });
+  };
+
+  const updateBudgets = (nextOrFn: Budget[] | ((prev: Budget[]) => Budget[])) => {
+    setBudgets((prev) => {
+      const next = typeof nextOrFn === "function" ? nextOrFn(prev) : nextOrFn;
+      setStoredData("proc_budgets", next);
+      return next;
+    });
+  };
+
+  const updateBudgetApprovals = (nextOrFn: BudgetApproval[] | ((prev: BudgetApproval[]) => BudgetApproval[])) => {
+    setBudgetApprovals((prev) => {
+      const next = typeof nextOrFn === "function" ? nextOrFn(prev) : nextOrFn;
+      setStoredData("proc_budget_approvals", next);
+      return next;
+    });
+  };
+
+  const updateAuthorities = (nextOrFn: ApprovalAuthority[] | ((prev: ApprovalAuthority[]) => ApprovalAuthority[])) => {
+    setAuthorities((prev) => {
+      const next = typeof nextOrFn === "function" ? nextOrFn(prev) : nextOrFn;
+      setStoredData("proc_authorities", next);
+      return next;
+    });
+  };
+
+  const updateDocSeries = (nextOrFn: DocumentNumberSeries[] | ((prev: DocumentNumberSeries[]) => DocumentNumberSeries[])) => {
+    setDocSeries((prev) => {
+      const next = typeof nextOrFn === "function" ? nextOrFn(prev) : nextOrFn;
+      setStoredData("proc_doc_series", next);
+      return next;
+    });
+  };
 
   // Client-side hydration on mount to ensure actual localStorage data is loaded without SSR reset
   useEffect(() => {
@@ -462,29 +607,8 @@ function ProcurementMasterDataPage() {
       setBudgetApprovals(getStoredData("proc_budget_approvals", DEFAULT_BUDGET_APPROVALS));
       setAuthorities(getStoredData("proc_authorities", DEFAULT_APPROVAL_AUTHORITIES));
       setDocSeries(getStoredData("proc_doc_series", DEFAULT_DOCUMENT_SERIES));
-      isHydratedRef.current = true;
     }
   }, []);
-
-  // Sync to local storage only AFTER client hydration
-  useEffect(() => { if (isHydratedRef.current) setStoredData("proc_warehouses_v2", warehouses); }, [warehouses]);
-  useEffect(() => { if (isHydratedRef.current) setStoredData("proc_locations_v2", locations); }, [locations]);
-  useEffect(() => { if (isHydratedRef.current) setStoredData("proc_vendor_categories", vendorCategories); }, [vendorCategories]);
-  useEffect(() => { if (isHydratedRef.current) setStoredData("proc_suppliers_v2", suppliers); }, [suppliers]);
-  useEffect(() => { if (isHydratedRef.current) setStoredData("proc_business_types", businessTypes); }, [businessTypes]);
-  useEffect(() => { if (isHydratedRef.current) setStoredData("proc_item_groups", itemGroups); }, [itemGroups]);
-  useEffect(() => { if (isHydratedRef.current) setStoredData("proc_item_sub_groups_v2", itemSubGroups); }, [itemSubGroups]);
-  useEffect(() => { if (isHydratedRef.current) setStoredData("proc_item_categories", itemCategories); }, [itemCategories]);
-  useEffect(() => { if (isHydratedRef.current) setStoredData("proc_brands", brands); }, [brands]);
-  useEffect(() => { if (isHydratedRef.current) setStoredData("proc_origins", origins); }, [origins]);
-  useEffect(() => { if (isHydratedRef.current) setStoredData("proc_uoms", uoms); }, [uoms]);
-  useEffect(() => { if (isHydratedRef.current) setStoredData("proc_items_v2", items); }, [items]);
-  useEffect(() => { if (isHydratedRef.current) setStoredData("proc_payment_terms", paymentTerms); }, [paymentTerms]);
-  useEffect(() => { if (isHydratedRef.current) setStoredData("proc_currencies", currencies); }, [currencies]);
-  useEffect(() => { if (isHydratedRef.current) setStoredData("proc_budgets", budgets); }, [budgets]);
-  useEffect(() => { if (isHydratedRef.current) setStoredData("proc_budget_approvals", budgetApprovals); }, [budgetApprovals]);
-  useEffect(() => { if (isHydratedRef.current) setStoredData("proc_authorities", authorities); }, [authorities]);
-  useEffect(() => { if (isHydratedRef.current) setStoredData("proc_doc_series", docSeries); }, [docSeries]);
 
   // Synchronize on external storage or onboarding changes
   useEffect(() => {
@@ -494,12 +618,10 @@ function ProcurementMasterDataPage() {
     window.addEventListener("proc_suppliers_updated", handleSuppliersUpdate);
     window.addEventListener("supplier_onboarding_updated", handleSuppliersUpdate);
     window.addEventListener("storage", handleSuppliersUpdate);
-    window.addEventListener("focus", handleSuppliersUpdate);
     return () => {
       window.removeEventListener("proc_suppliers_updated", handleSuppliersUpdate);
       window.removeEventListener("supplier_onboarding_updated", handleSuppliersUpdate);
       window.removeEventListener("storage", handleSuppliersUpdate);
-      window.removeEventListener("focus", handleSuppliersUpdate);
     };
   }, []);
 
@@ -540,6 +662,7 @@ function ProcurementMasterDataPage() {
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
   const [catalogItemSearchQuery, setCatalogItemSearchQuery] = useState("");
   const [isExcelUploadOpen, setIsExcelUploadOpen] = useState(false);
+  const [storeLocationSubTab, setStoreLocationSubTab] = useState<"configure" | "godown" | "location-type">("configure");
 
   // Auto-expand matching nodes & ancestors during Sub Group search
   useEffect(() => {
@@ -581,31 +704,31 @@ function ProcurementMasterDataPage() {
   const handleExcelImport = (entityType: MasterUploadEntityType, importedRows: any[]) => {
     switch (entityType) {
       case "item-creation":
-        setItems((prev) => [...importedRows, ...prev]);
+        updateItems((prev) => [...importedRows, ...prev]);
         break;
       case "warehouse-store":
-        setWarehouses((prev) => [...importedRows, ...prev]);
+        updateWarehouses((prev) => [...importedRows, ...prev]);
         break;
       case "supplier-vendor":
-        setSuppliers((prev) => [...importedRows, ...prev]);
+        updateSuppliers((prev) => [...importedRows, ...prev]);
         break;
       case "item-group":
-        setItemGroups((prev) => [...importedRows, ...prev]);
+        updateItemGroups((prev) => [...importedRows, ...prev]);
         break;
       case "item-category":
-        setItemCategories((prev) => [...importedRows, ...prev]);
+        updateItemCategories((prev) => [...importedRows, ...prev]);
         break;
       case "brand":
-        setBrands((prev) => [...importedRows, ...prev]);
+        updateBrands((prev) => [...importedRows, ...prev]);
         break;
       case "origin":
-        setOrigins((prev) => [...importedRows, ...prev]);
+        updateOrigins((prev) => [...importedRows, ...prev]);
         break;
       case "uom":
-        setUoms((prev) => [...importedRows, ...prev]);
+        updateUoms((prev) => [...importedRows, ...prev]);
         break;
       case "payment-terms":
-        setPaymentTerms((prev) => [...importedRows, ...prev]);
+        updatePaymentTerms((prev) => [...importedRows, ...prev]);
         break;
     }
   };
@@ -882,51 +1005,51 @@ function ProcurementMasterDataPage() {
     const newStatus = record.status === "Active" ? "Inactive" : "Active";
     switch (activeTab) {
       case "warehouse-store":
-        setWarehouses((prev) => prev.map((w) => (w.id === record.id ? { ...w, status: newStatus } : w)));
+        updateWarehouses((prev) => prev.map((w) => (w.id === record.id ? { ...w, status: newStatus } : w)));
         break;
       case "store-location":
-        setLocations((prev) => prev.map((l) => (l.id === record.id ? { ...l, status: newStatus } : l)));
+        updateLocations((prev) => prev.map((l) => (l.id === record.id ? { ...l, status: newStatus } : l)));
         break;
       case "vendor-category":
-        setVendorCategories((prev) => prev.map((c) => (c.id === record.id ? { ...c, status: newStatus } : c)));
+        updateVendorCategories((prev) => prev.map((c) => (c.id === record.id ? { ...c, status: newStatus } : c)));
         break;
       case "supplier-vendor":
-        setSuppliers((prev) => prev.map((s) => (s.id === record.id ? { ...s, status: newStatus } : s)));
+        updateSuppliers((prev) => prev.map((s) => (s.id === record.id ? { ...s, status: newStatus } : s)));
         break;
       case "business-type":
-        setBusinessTypes((prev) =>
+        updateBusinessTypes((prev) =>
           prev.map((b) => (b.id === record.id ? { ...b, status: newStatus } : b)),
         );
         break;
       case "item-group":
-        setItemGroups((prev) => prev.map((g) => (g.id === record.id ? { ...g, status: newStatus } : g)));
+        updateItemGroups((prev) => prev.map((g) => (g.id === record.id ? { ...g, status: newStatus } : g)));
         break;
       case "item-sub-group":
-        setItemSubGroups((prev) => prev.map((sg) => (sg.id === record.id ? { ...sg, status: newStatus } : sg)));
+        updateItemSubGroups((prev) => prev.map((sg) => (sg.id === record.id ? { ...sg, status: newStatus } : sg)));
         break;
       case "item-category":
-        setItemCategories((prev) => prev.map((c) => (c.id === record.id ? { ...c, status: newStatus } : c)));
+        updateItemCategories((prev) => prev.map((c) => (c.id === record.id ? { ...c, status: newStatus } : c)));
         break;
       case "brand":
-        setBrands((prev) => prev.map((b) => (b.id === record.id ? { ...b, status: newStatus } : b)));
+        updateBrands((prev) => prev.map((b) => (b.id === record.id ? { ...b, status: newStatus } : b)));
         break;
       case "origin":
-        setOrigins((prev) => prev.map((o) => (o.id === record.id ? { ...o, status: newStatus } : o)));
+        updateOrigins((prev) => prev.map((o) => (o.id === record.id ? { ...o, status: newStatus } : o)));
         break;
       case "uom":
-        setUoms((prev) => prev.map((u) => (u.id === record.id ? { ...u, status: newStatus } : u)));
+        updateUoms((prev) => prev.map((u) => (u.id === record.id ? { ...u, status: newStatus } : u)));
         break;
       case "payment-terms":
-        setPaymentTerms((prev) => prev.map((p) => (p.id === record.id ? { ...p, status: newStatus } : p)));
+        updatePaymentTerms((prev) => prev.map((p) => (p.id === record.id ? { ...p, status: newStatus } : p)));
         break;
       case "currency":
-        setCurrencies((prev) => prev.map((c) => (c.id === record.id ? { ...c, status: newStatus } : c)));
+        updateCurrencies((prev) => prev.map((c) => (c.id === record.id ? { ...c, status: newStatus } : c)));
         break;
       case "approval-authority":
-        setAuthorities((prev) => prev.map((a) => (a.id === record.id ? { ...a, status: newStatus } : a)));
+        updateAuthorities((prev) => prev.map((a) => (a.id === record.id ? { ...a, status: newStatus } : a)));
         break;
       case "document-type-number-series":
-        setDocSeries((prev) => prev.map((d) => (d.id === record.id ? { ...d, status: newStatus } : d)));
+        updateDocSeries((prev) => prev.map((d) => (d.id === record.id ? { ...d, status: newStatus } : d)));
         break;
     }
     toast.success(`Record marked as ${newStatus}`);
@@ -942,7 +1065,7 @@ function ProcurementMasterDataPage() {
     const id = itemToDelete.id;
 
     if (itemToDelete._type === "item-group") {
-      setItemGroups((prev) => prev.filter((g) => g.id !== id));
+      updateItemGroups((prev) => prev.filter((g) => g.id !== id));
       setIsDeleteConfirmOpen(false);
       setItemToDelete(null);
       toast.success("Item Group deleted successfully.");
@@ -951,55 +1074,55 @@ function ProcurementMasterDataPage() {
 
     switch (activeTab) {
       case "warehouse-store":
-        setWarehouses((prev) => prev.filter((r) => r.id !== id));
+        updateWarehouses((prev) => prev.filter((r) => r.id !== id));
         break;
       case "store-location":
-        setLocations((prev) => prev.filter((r) => r.id !== id));
+        updateLocations((prev) => prev.filter((r) => r.id !== id));
         break;
       case "vendor-category":
-        setVendorCategories((prev) => prev.filter((r) => r.id !== id));
+        updateVendorCategories((prev) => prev.filter((r) => r.id !== id));
         break;
       case "supplier-vendor":
-        setSuppliers((prev) => prev.filter((r) => r.id !== id));
+        updateSuppliers((prev) => prev.filter((r) => r.id !== id));
         break;
       case "business-type":
-        setBusinessTypes((prev) => prev.filter((r) => r.id !== id));
+        updateBusinessTypes((prev) => prev.filter((r) => r.id !== id));
         break;
       case "item-group":
-        setItemGroups((prev) => prev.filter((r) => r.id !== id));
+        updateItemGroups((prev) => prev.filter((r) => r.id !== id));
         break;
       case "item-sub-group":
-        setItemSubGroups((prev) => prev.filter((r) => r.id !== id));
+        updateItemSubGroups((prev) => prev.filter((r) => r.id !== id));
         break;
       case "item-category":
-        setItemCategories((prev) => prev.filter((r) => r.id !== id));
+        updateItemCategories((prev) => prev.filter((r) => r.id !== id));
         break;
       case "brand":
-        setBrands((prev) => prev.filter((r) => r.id !== id));
+        updateBrands((prev) => prev.filter((r) => r.id !== id));
         break;
       case "origin":
-        setOrigins((prev) => prev.filter((r) => r.id !== id));
+        updateOrigins((prev) => prev.filter((r) => r.id !== id));
         break;
       case "uom":
-        setUoms((prev) => prev.filter((r) => r.id !== id));
+        updateUoms((prev) => prev.filter((r) => r.id !== id));
         break;
       case "payment-terms":
-        setPaymentTerms((prev) => prev.filter((r) => r.id !== id));
+        updatePaymentTerms((prev) => prev.filter((r) => r.id !== id));
         break;
       case "currency":
-        setCurrencies((prev) => prev.filter((r) => r.id !== id));
+        updateCurrencies((prev) => prev.filter((r) => r.id !== id));
         break;
       case "budget":
-        setBudgets((prev) => prev.filter((r) => r.id !== id));
+        updateBudgets((prev) => prev.filter((r) => r.id !== id));
         break;
       case "budget-approval":
-        setBudgetApprovals((prev) => prev.filter((r) => r.id !== id));
+        updateBudgetApprovals((prev) => prev.filter((r) => r.id !== id));
         break;
       case "approval-authority":
-        setAuthorities((prev) => prev.filter((r) => r.id !== id));
+        updateAuthorities((prev) => prev.filter((r) => r.id !== id));
         break;
       case "document-type-number-series":
-        setDocSeries((prev) => prev.filter((r) => r.id !== id));
+        updateDocSeries((prev) => prev.filter((r) => r.id !== id));
         break;
     }
 
@@ -1023,11 +1146,11 @@ function ProcurementMasterDataPage() {
 
   const handleSaveItemGroup = (savedGroup: ItemGroup) => {
     if (itemGroupModalMode === "create") {
-      setItemGroups((prev) => [savedGroup, ...prev]);
+      updateItemGroups((prev) => [savedGroup, ...prev]);
       setExpandedSubGroupIds((prev) => ({ ...prev, [savedGroup.id]: true }));
       toast.success("Main Item Group created successfully.");
     } else {
-      setItemGroups((prev) => prev.map((g) => (g.id === savedGroup.id ? savedGroup : g)));
+      updateItemGroups((prev) => prev.map((g) => (g.id === savedGroup.id ? savedGroup : g)));
       toast.success("Item Group updated successfully.");
     }
     setIsItemGroupModalOpen(false);
@@ -1137,10 +1260,10 @@ function ProcurementMasterDataPage() {
         status: (subGroupFormValues.status as any) || "Active",
         serviceFlag: isParentMandatoryService ? true : !!subGroupFormValues.serviceFlag,
       };
-      setItemSubGroups((prev) => [...prev, newSub]);
+      updateItemSubGroups((prev) => [...prev, newSub]);
       toast.success("Sub Group created successfully.");
     } else {
-      setItemSubGroups((prev) =>
+      updateItemSubGroups((prev) =>
         prev.map((sg) =>
           sg.id === subGroupFormValues.id
             ? ({
@@ -1158,14 +1281,14 @@ function ProcurementMasterDataPage() {
 
   // Delete item from items list
   const handleDeleteItem = (itemId: string) => {
-    setItems((prev) => prev.filter((i) => i.id !== itemId));
+    updateItems((prev) => prev.filter((i) => i.id !== itemId));
     toast.success("Item deleted successfully.");
   };
 
   // Toggle item status
   const handleToggleItemStatus = (item: ItemProductMaster) => {
     const newStatus = item.status === "Active" ? "Inactive" : "Active";
-    setItems((prev) => prev.map((i) => (i.id === item.id ? { ...i, status: newStatus } : i)));
+    updateItems((prev) => prev.map((i) => (i.id === item.id ? { ...i, status: newStatus } : i)));
     toast.success(`Item marked as ${newStatus}`);
   };
 
@@ -1215,7 +1338,8 @@ function ProcurementMasterDataPage() {
                   </button>
                 )}
 
-                {activeTab !== "item-sub-group" && (
+                {activeTab !== "item-sub-group" &&
+                  !(activeTab === "store-location" && storeLocationSubTab !== "configure") && (
                   <button
                     type="button"
                     onClick={handleOpenCreate}
@@ -1225,6 +1349,8 @@ function ProcurementMasterDataPage() {
                     <span>
                       {activeTab === "budget"
                         ? "Create Budget"
+                        : activeTab === "store-location"
+                        ? "Create Location / Batch"
                         : `Create ${currentTabMeta.label.split("/")[0].trim()}`}
                     </span>
                   </button>
@@ -1233,8 +1359,59 @@ function ProcurementMasterDataPage() {
             )}
           </div>
 
+          {/* Sub-tabs for Store Location / Batch Configuration */}
+          {activeTab === "store-location" && (
+            <div className="bg-card p-1.5 rounded-2xl border border-border/80 shadow-xs flex items-center gap-1.5 overflow-x-auto">
+              <button
+                type="button"
+                onClick={() => {
+                  setStoreLocationSubTab("configure");
+                  setPageMode("list");
+                }}
+                className={`flex-1 sm:flex-initial flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition cursor-pointer whitespace-nowrap ${
+                  storeLocationSubTab === "configure"
+                    ? "bg-amber-500 text-white shadow-xs"
+                    : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
+                }`}
+              >
+                <Layers className="size-4" />
+                Configure Location / Batch
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setStoreLocationSubTab("godown");
+                  setPageMode("list");
+                }}
+                className={`flex-1 sm:flex-initial flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition cursor-pointer whitespace-nowrap ${
+                  storeLocationSubTab === "godown"
+                    ? "bg-amber-500 text-white shadow-xs"
+                    : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
+                }`}
+              >
+                <Warehouse className="size-4" />
+                Godown
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setStoreLocationSubTab("location-type");
+                  setPageMode("list");
+                }}
+                className={`flex-1 sm:flex-initial flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition cursor-pointer whitespace-nowrap ${
+                  storeLocationSubTab === "location-type"
+                    ? "bg-amber-500 text-white shadow-xs"
+                    : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
+                }`}
+              >
+                <Layers className="size-4" />
+                Location Type
+              </button>
+            </div>
+          )}
+
           {/* DEDICATED FORM PAGE VIEWS (Step 2 & 3: Not Modals, except vendor-category which is a modal) */}
-          {pageMode !== "list" && activeTab !== "vendor-category" && activeTab !== "procurement-configuration" && activeTab !== "supplier-compliance" && (
+          {pageMode !== "list" && activeTab !== "vendor-category" && activeTab !== "procurement-configuration" && activeTab !== "supplier-compliance" && !(activeTab === "store-location" && storeLocationSubTab !== "configure") && (
             <div className="bg-card rounded-2xl border border-border/80 p-5 lg:p-7 shadow-xs">
               {activeTab === "warehouse-store" && (
                 <WarehouseStorePageForm
@@ -1244,10 +1421,10 @@ function ProcurementMasterDataPage() {
                   employeeList={employeeList}
                   onSave={(saved) => {
                     if (pageMode === "create") {
-                      setWarehouses((prev) => [saved, ...prev]);
+                      updateWarehouses((prev) => [saved, ...prev]);
                       toast.success("Warehouse created successfully.");
                     } else {
-                      setWarehouses((prev) => prev.map((w) => (w.id === saved.id ? saved : w)));
+                      updateWarehouses((prev) => prev.map((w) => (w.id === saved.id ? saved : w)));
                       toast.success("Warehouse updated successfully.");
                     }
                     setPageMode("list");
@@ -1265,23 +1442,18 @@ function ProcurementMasterDataPage() {
                   businessTypes={businessTypes}
                   origins={origins}
                   onSave={(saved) => {
-                    if (pageMode === "create") {
-                      const next = [saved, ...suppliers.filter((s) => s.id !== saved.id)];
-                      setSuppliers(next);
-                      setStoredData("proc_suppliers_v2", next);
-                      toast.success("Supplier created successfully.");
-                    } else {
-                      const next = suppliers.map((s) => (s.id === saved.id ? saved : s));
-                      setSuppliers(next);
-                      setStoredData("proc_suppliers_v2", next);
-                      toast.success("Supplier updated successfully.");
-                    }
+                    const currentList = getStoredData("proc_suppliers_v2", DEFAULT_SUPPLIERS);
+                    const next = pageMode === "create"
+                      ? [saved, ...currentList.filter((s) => s.id !== saved.id)]
+                      : currentList.map((s) => (s.id === saved.id ? saved : s));
+                    updateSuppliers(next);
+                    toast.success(pageMode === "create" ? "Supplier created successfully." : "Supplier updated successfully.");
                     setPageMode("list");
                   }}
                   onCreatedWithOnboarding={(record, savedSupplier) => {
-                    const next = [savedSupplier, ...suppliers.filter((s) => s.id !== savedSupplier.id)];
-                    setSuppliers(next);
-                    setStoredData("proc_suppliers_v2", next);
+                    const currentList = getStoredData("proc_suppliers_v2", DEFAULT_SUPPLIERS);
+                    const next = [savedSupplier, ...currentList.filter((s) => s.id !== savedSupplier.id)];
+                    updateSuppliers(next);
                     setSelectedOnboardingRecord(record);
                     setShowOnboardingModal(true);
                     setPageMode("list");
@@ -1298,10 +1470,10 @@ function ProcurementMasterDataPage() {
                   initialData={selectedRecord}
                   onSave={(saved) => {
                     if (pageMode === "create") {
-                      setBusinessTypes((prev) => [saved, ...prev]);
+                      updateBusinessTypes((prev) => [saved, ...prev]);
                       toast.success("Business Type created successfully.");
                     } else {
-                      setBusinessTypes((prev) =>
+                      updateBusinessTypes((prev) =>
                         prev.map((b) => (b.id === saved.id ? saved : b)),
                       );
                       toast.success("Business Type updated successfully.");
@@ -1325,8 +1497,8 @@ function ProcurementMasterDataPage() {
                   }
                   allItemGroups={itemGroups}
                   allSubGroups={itemSubGroups}
-                  onItemGroupsChange={setItemGroups}
-                  onItemSubGroupsChange={setItemSubGroups}
+                  onItemGroupsChange={updateItemGroups}
+                  onItemSubGroupsChange={updateItemSubGroups}
                   itemCategories={itemCategories}
                   brands={brands}
                   origins={origins}
@@ -1334,10 +1506,10 @@ function ProcurementMasterDataPage() {
                   warehouses={warehouses}
                   onSave={(saved) => {
                     if (pageMode === "create") {
-                      setItems((prev) => [saved, ...prev]);
+                      updateItems((prev) => [saved, ...prev]);
                       toast.success("Item created successfully.");
                     } else {
-                      setItems((prev) => prev.map((i) => (i.id === saved.id ? saved : i)));
+                      updateItems((prev) => prev.map((i) => (i.id === saved.id ? saved : i)));
                       toast.success("Item updated successfully.");
                     }
                     setPageMode("list");
@@ -1355,12 +1527,12 @@ function ProcurementMasterDataPage() {
                   employeeList={employeeList}
                   onSave={(saved, isSubmit) => {
                     if (pageMode === "create") {
-                      setBudgets((prev) => [saved, ...prev]);
+                      updateBudgets((prev) => [saved, ...prev]);
                       toast.success(
                         isSubmit ? "Budget submitted for approval!" : "Budget draft saved.",
                       );
                     } else {
-                      setBudgets((prev) => prev.map((b) => (b.id === saved.id ? saved : b)));
+                      updateBudgets((prev) => prev.map((b) => (b.id === saved.id ? saved : b)));
                       toast.success(
                         isSubmit ? "Budget submitted for approval!" : "Budget updated.",
                       );
@@ -1377,7 +1549,7 @@ function ProcurementMasterDataPage() {
                   mode={pageMode}
                   initialData={selectedRecord}
                   onSave={(saved) => {
-                    setBudgetApprovals((prev) =>
+                    updateBudgetApprovals((prev) =>
                       prev.map((b) => (b.id === saved.id ? saved : b)),
                     );
                     toast.success("Approval decision recorded successfully.");
@@ -1395,10 +1567,10 @@ function ProcurementMasterDataPage() {
                   companyList={companyList}
                   onSave={(saved) => {
                     if (pageMode === "create") {
-                      setAuthorities((prev) => [saved, ...prev]);
+                      updateAuthorities((prev) => [saved, ...prev]);
                       toast.success("Approval Authority tier created.");
                     } else {
-                      setAuthorities((prev) => prev.map((a) => (a.id === saved.id ? saved : a)));
+                      updateAuthorities((prev) => prev.map((a) => (a.id === saved.id ? saved : a)));
                       toast.success("Approval Authority tier updated.");
                     }
                     setPageMode("list");
@@ -1414,10 +1586,10 @@ function ProcurementMasterDataPage() {
                   initialData={selectedRecord}
                   onSave={(saved) => {
                     if (pageMode === "create") {
-                      setOrigins((prev) => [saved, ...prev]);
+                      updateOrigins((prev) => [saved, ...prev]);
                       toast.success("Origin created successfully.");
                     } else {
-                      setOrigins((prev) => prev.map((o) => (o.id === saved.id ? saved : o)));
+                      updateOrigins((prev) => prev.map((o) => (o.id === saved.id ? saved : o)));
                       toast.success("Origin updated successfully.");
                     }
                     setPageMode("list");
@@ -1434,10 +1606,10 @@ function ProcurementMasterDataPage() {
                   companyList={companyList}
                   onSave={(saved) => {
                     if (pageMode === "create") {
-                      setDocSeries((prev) => [saved, ...prev]);
+                      updateDocSeries((prev) => [saved, ...prev]);
                       toast.success("Document series created.");
                     } else {
-                      setDocSeries((prev) => prev.map((d) => (d.id === saved.id ? saved : d)));
+                      updateDocSeries((prev) => prev.map((d) => (d.id === saved.id ? saved : d)));
                       toast.success("Document series updated.");
                     }
                     setPageMode("list");
@@ -1453,10 +1625,10 @@ function ProcurementMasterDataPage() {
                   initialData={selectedRecord}
                   onSave={(saved) => {
                     if (pageMode === "create") {
-                      setCurrencies((prev) => [saved, ...prev]);
+                      updateCurrencies((prev) => [saved, ...prev]);
                       toast.success("Currency added successfully.");
                     } else {
-                      setCurrencies((prev) => prev.map((c) => (c.id === saved.id ? saved : c)));
+                      updateCurrencies((prev) => prev.map((c) => (c.id === saved.id ? saved : c)));
                       toast.success("Currency updated successfully.");
                     }
                     setPageMode("list");
@@ -1472,10 +1644,10 @@ function ProcurementMasterDataPage() {
                   initialData={selectedRecord}
                   onSave={(saved) => {
                     if (pageMode === "create") {
-                      setUoms((prev) => [saved, ...prev]);
+                      updateUoms((prev) => [saved, ...prev]);
                       toast.success("UOM created successfully.");
                     } else {
-                      setUoms((prev) => prev.map((u) => (u.id === saved.id ? saved : u)));
+                      updateUoms((prev) => prev.map((u) => (u.id === saved.id ? saved : u)));
                       toast.success("UOM updated successfully.");
                     }
                     setPageMode("list");
@@ -1491,10 +1663,10 @@ function ProcurementMasterDataPage() {
                   initialData={selectedRecord}
                   onSave={(saved) => {
                     if (pageMode === "create") {
-                      setPaymentTerms((prev) => [saved, ...prev]);
+                      updatePaymentTerms((prev) => [saved, ...prev]);
                       toast.success("Payment Term created successfully.");
                     } else {
-                      setPaymentTerms((prev) => prev.map((p) => (p.id === saved.id ? saved : p)));
+                      updatePaymentTerms((prev) => prev.map((p) => (p.id === saved.id ? saved : p)));
                       toast.success("Payment Term updated successfully.");
                     }
                     setPageMode("list");
@@ -1510,10 +1682,10 @@ function ProcurementMasterDataPage() {
                   initialData={selectedRecord}
                   onSave={(saved) => {
                     if (pageMode === "create") {
-                      setItemGroups((prev) => [saved, ...prev]);
+                      updateItemGroups((prev) => [saved, ...prev]);
                       toast.success("Item Group created successfully.");
                     } else {
-                      setItemGroups((prev) => prev.map((g) => (g.id === saved.id ? saved : g)));
+                      updateItemGroups((prev) => prev.map((g) => (g.id === saved.id ? saved : g)));
                       toast.success("Item Group updated successfully.");
                     }
                     setPageMode("list");
@@ -1529,10 +1701,10 @@ function ProcurementMasterDataPage() {
                   initialData={selectedRecord}
                   onSave={(saved) => {
                     if (pageMode === "create") {
-                      setItemCategories((prev) => [saved, ...prev]);
+                      updateItemCategories((prev) => [saved, ...prev]);
                       toast.success("Item Category created.");
                     } else {
-                      setItemCategories((prev) => prev.map((c) => (c.id === saved.id ? saved : c)));
+                      updateItemCategories((prev) => prev.map((c) => (c.id === saved.id ? saved : c)));
                       toast.success("Item Category updated.");
                     }
                     setPageMode("list");
@@ -1549,10 +1721,10 @@ function ProcurementMasterDataPage() {
                   origins={origins}
                   onSave={(saved) => {
                     if (pageMode === "create") {
-                      setBrands((prev) => [saved, ...prev]);
+                      updateBrands((prev) => [saved, ...prev]);
                       toast.success("Brand created.");
                     } else {
-                      setBrands((prev) => prev.map((b) => (b.id === saved.id ? saved : b)));
+                      updateBrands((prev) => prev.map((b) => (b.id === saved.id ? saved : b)));
                       toast.success("Brand updated.");
                     }
                     setPageMode("list");
@@ -1569,10 +1741,10 @@ function ProcurementMasterDataPage() {
                   warehouses={warehouses}
                   onSave={(saved) => {
                     if (pageMode === "create") {
-                      setLocations((prev) => [saved, ...prev]);
+                      updateLocations((prev) => [saved, ...prev]);
                       toast.success("Location / Batch created.");
                     } else {
-                      setLocations((prev) => prev.map((l) => (l.id === saved.id ? saved : l)));
+                      updateLocations((prev) => prev.map((l) => (l.id === saved.id ? saved : l)));
                       toast.success("Location / Batch updated.");
                     }
                     setPageMode("list");
@@ -1593,10 +1765,10 @@ function ProcurementMasterDataPage() {
                   initialData={selectedRecord}
                   onSave={(saved) => {
                     if (pageMode === "create") {
-                      setVendorCategories((prev) => [saved, ...prev]);
+                      updateVendorCategories((prev) => [saved, ...prev]);
                       toast.success("Vendor Category created.");
                     } else {
-                      setVendorCategories((prev) =>
+                      updateVendorCategories((prev) =>
                         prev.map((c) => (c.id === saved.id ? saved : c)),
                       );
                       toast.success("Vendor Category updated.");
@@ -1624,6 +1796,11 @@ function ProcurementMasterDataPage() {
           {(pageMode === "list" || activeTab === "vendor-category") &&
             activeTab !== "procurement-configuration" &&
             activeTab !== "supplier-compliance" && (
+            activeTab === "store-location" && storeLocationSubTab === "godown" ? (
+              <GodownManagementView />
+            ) : activeTab === "store-location" && storeLocationSubTab === "location-type" ? (
+              <LocationTypeManagementView />
+            ) : (
             <div className="bg-card rounded-2xl border border-border/80 shadow-xs overflow-hidden">
               {/* Filter / Search Console */}
               <div className="p-4 border-b border-border/70 flex flex-col md:flex-row items-start md:items-center justify-between gap-3">
@@ -2270,6 +2447,8 @@ function ProcurementMasterDataPage() {
                           <>
                             <th className="py-3 px-3.5">Mode</th>
                             <th className="py-3 px-3.5">Target Store</th>
+                            <th className="py-3 px-3.5">Godown</th>
+                            <th className="py-3 px-3.5">Location Type</th>
                             <th className="py-3 px-3.5">Company Area/Section</th>
                             <th className="py-3 px-3.5">Code / Numbering</th>
                             <th className="py-3 px-3.5">Details</th>
@@ -2499,6 +2678,12 @@ function ProcurementMasterDataPage() {
                                 </td>
                                 <td className="py-2.5 px-3.5 font-medium">{item.store}</td>
                                 <td className="py-2.5 px-3.5 font-medium text-foreground">
+                                  {item.godownName || "—"}
+                                </td>
+                                <td className="py-2.5 px-3.5 font-medium text-foreground">
+                                  {item.locationType || "—"}
+                                </td>
+                                <td className="py-2.5 px-3.5 font-medium text-foreground">
                                   {item.companyAreaSectionName || item.companyAreaSection || "Central Warehouse Area"}
                                 </td>
                                 <td className="py-2.5 px-3.5 font-mono font-bold">
@@ -2607,15 +2792,17 @@ function ProcurementMasterDataPage() {
                                               ...item,
                                               yearsInGarmentIndustry: (item as any).yearsInGarmentIndustry || "5+ Years",
                                             });
+                                            const origin = typeof window !== "undefined" ? window.location.origin : "http://localhost:3000";
                                             const updatedSupplier = {
                                               ...item,
                                               onboardingToken: newRec.invitationToken,
                                               onboardingRecordId: newRec.id,
                                               onboardingStatus: "Pending",
+                                              onboardingUrl: `${origin}/supplier-onboarding/invitation/${newRec.invitationToken}`,
                                             };
-                                            const nextSuppliers = suppliers.map((s) => (s.id === item.id ? updatedSupplier : s));
-                                            setSuppliers(nextSuppliers);
-                                            setStoredData("proc_suppliers_v2", nextSuppliers);
+                                            updateSuppliers((prev) =>
+                                              prev.map((s) => (s.id === item.id ? updatedSupplier : s)),
+                                            );
                                             setSelectedOnboardingRecord(newRec);
                                             setShowOnboardingModal(true);
                                           }}
@@ -3102,6 +3289,7 @@ function ProcurementMasterDataPage() {
                 </div>
               )}
             </div>
+            )
           )}
         </main>
       </div>

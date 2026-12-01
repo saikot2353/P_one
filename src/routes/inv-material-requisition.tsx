@@ -56,6 +56,8 @@ import {
   StandardPreviewReportModal,
   StandardReportData,
 } from "@/components/reports/StandardPreviewReportModal";
+import { SearchableSelect } from "@/components/ui/searchable-select";
+import { employeesData } from "@/routes/personnel-list";
 
 const COMPANY_AVAILABLE_STOCK_POLICIES_KEY = "cripton_company_stock_policies_v1";
 const DEFAULT_COMPANY_STOCK_POLICIES: Record<string, boolean> = {
@@ -178,6 +180,33 @@ function MaterialRequisitionPage() {
     if (currentMR) return currentMR.priority;
     return "Urgent";
   });
+  const [onBehalf, setOnBehalf] = useState<string>(() => {
+    if (currentMR) return currentMR.onBehalf || "";
+    return "";
+  });
+
+  const employeeOptions = useMemo(() => {
+    let list: any[] = employeesData;
+    if (typeof window !== "undefined") {
+      try {
+        const stored = localStorage.getItem("recruitment_synced_employees");
+        if (stored) {
+          const parsed = JSON.parse(stored);
+          if (Array.isArray(parsed) && parsed.length > 0) list = parsed;
+        }
+      } catch {}
+    }
+    return list.map((emp) => {
+      const comp = emp.company || emp.unit || "Pakiza Group";
+      const name = emp.name || emp.employeeName || "";
+      const offc = emp.offcId && emp.offcId !== "—" ? ` (${emp.offcId})` : emp.id ? ` (${emp.id})` : "";
+      return {
+        value: `${name} (${comp})`,
+        label: `${comp} — ${name}${offc}`,
+      };
+    });
+  }, []);
+
   const [warehouseStore, setWarehouseStore] = useState<string>(() => {
     if (currentMR && currentMR.warehouseStore) return currentMR.warehouseStore;
     return warehouses[0]?.storeName || "PKCL Central Raw Material Warehouse";
@@ -213,6 +242,7 @@ function MaterialRequisitionPage() {
       setRequesterDesignation(currentMR.requesterDesignation || "");
       setRequiredDate(currentMR.requiredDate);
       setPriority(currentMR.priority);
+      setOnBehalf(currentMR.onBehalf || "");
       setWarehouseStore(currentMR.warehouseStore);
       setPurpose(currentMR.purpose || "");
       setRemarks(currentMR.remarks || "");
@@ -456,6 +486,7 @@ function MaterialRequisitionPage() {
       requesterDesignation,
       requiredDate,
       priority,
+      onBehalf,
       warehouseStore,
       purpose,
       remarks,
@@ -597,6 +628,7 @@ function MaterialRequisitionPage() {
         { label: "Requested By", value: requestedBy },
         { label: "Department", value: department },
         { label: "Priority", value: priority },
+        { label: "On Behalf", value: onBehalf || "-" },
         { label: "Purpose", value: purpose || "General Inventory Requisition" },
       ],
       tableHeaders: [
@@ -806,7 +838,7 @@ function MaterialRequisitionPage() {
               </h3>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-3 xl:grid-cols-6 gap-4">
               {/* MR ID (Visible in Approval review mode) */}
               {mode === "approve" && (
                 <div>
@@ -893,6 +925,21 @@ function MaterialRequisitionPage() {
                   <option value="Normal">Normal</option>
                   <option value="Low">Low</option>
                 </select>
+              </div>
+
+              {/* On Behalf */}
+              <div>
+                <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block mb-1">
+                  On Behalf
+                </label>
+                <SearchableSelect
+                  disabled={isReadOnly}
+                  value={onBehalf}
+                  onChange={(val) => setOnBehalf(val)}
+                  options={employeeOptions}
+                  placeholder="Select Employee..."
+                  className="w-full h-9 rounded-lg border border-slate-200 bg-slate-50/50 px-3 text-xs font-medium focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none disabled:bg-slate-50 disabled:cursor-not-allowed"
+                />
               </div>
 
               {/* Purpose */}

@@ -17,6 +17,7 @@ import {
   LifeBuoy,
   LogOut,
   File,
+  FolderTree,
   ClipboardCheck,
   Wallet,
 } from "lucide-react";
@@ -26,15 +27,19 @@ export interface NestedItem {
   to: string;
   search?: Record<string, any>;
   count?: number;
+  activeRoutes?: string[];
+  hidden?: boolean;
 }
 
 export interface SubItem {
   label: string;
   to?: string;
+  icon?: any;
   search?: Record<string, any>;
   subitems?: NestedItem[];
   count?: number;
   activeRoutes?: string[];
+  hidden?: boolean;
 }
 
 export interface NavItem {
@@ -55,6 +60,27 @@ export const nav: NavItem[] = [
     icon: Settings,
     subitems: [
       {
+        label: "Supplier Master",
+        icon: FolderTree,
+        subitems: [
+          {
+            label: "Supplier / Vendor",
+            to: "/procurement-master-data",
+            search: { tab: "supplier-vendor" },
+          },
+          {
+            label: "Supplier Onboarding Approval & Review",
+            to: "/procurement-supplier-approval",
+            activeRoutes: ["/procurement-supplier-approval"],
+          },
+          {
+            label: "Supplier Compliance",
+            to: "/procurement-master-data",
+            search: { tab: "supplier-compliance" },
+          },
+        ],
+      },
+      {
         label: "Procurement Configuration",
         to: "/procurement-configuration",
         activeRoutes: ["/procurement-configuration"],
@@ -63,21 +89,6 @@ export const nav: NavItem[] = [
         label: "Vendor Category",
         to: "/procurement-master-data",
         search: { tab: "vendor-category" },
-      },
-      {
-        label: "Supplier/Vendor",
-        to: "/procurement-master-data",
-        search: { tab: "supplier-vendor" },
-      },
-      {
-        label: "Supplier / Vendor Approval",
-        to: "/procurement-supplier-approval",
-        activeRoutes: ["/procurement-supplier-approval"],
-      },
-      {
-        label: "Supplier Compliance",
-        to: "/procurement-master-data",
-        search: { tab: "supplier-compliance" },
       },
       {
         label: "Business Type",
@@ -127,7 +138,7 @@ export const nav: NavItem[] = [
     icon: FileText,
     subitems: [
       {
-        label: "Purchase Requisition Register",
+        label: "Purchase Requisition",
         to: "/procurement-purchase-requisition",
       },
       {
@@ -178,20 +189,22 @@ export const nav: NavItem[] = [
     icon: CreditCard,
     subitems: [
       {
-        label: "Bill Register",
+        label: "Supplier Bill",
         to: "/procurement-billing-supplier-bill-list",
       },
       {
         label: "New Supplier Bill",
         to: "/procurement-billing-supplier-bill",
+        hidden: true,
       },
       {
-        label: "Bill Approval List",
+        label: "Supplier Bill Approval",
         to: "/procurement-billing-supplier-bill-approval-list",
       },
       {
         label: "Bill Approval",
         to: "/procurement-billing-supplier-bill-approval",
+        hidden: true,
       },
     ],
   },
@@ -220,7 +233,21 @@ export function ProcurementSidebar() {
     currentTab || (currentPath === "/procurement-master-data" ? "vendor-category" : undefined);
   const scrollRef = useRef<HTMLElement>(null);
 
+  const isNestedItemActive = (nested: NestedItem) => {
+    const isPathMatch =
+      nested.to === currentPath ||
+      (nested.activeRoutes && nested.activeRoutes.includes(currentPath));
+    if (!isPathMatch) return false;
+    if (nested.search?.tab) {
+      return effectiveTab === nested.search.tab;
+    }
+    return true;
+  };
+
   const isSubItemActive = (sub: SubItem) => {
+    if (sub.subitems) {
+      return sub.subitems.some((nested) => isNestedItemActive(nested));
+    }
     const isPathMatch =
       sub.to === currentPath ||
       (sub.activeRoutes && sub.activeRoutes.includes(currentPath));
@@ -239,6 +266,16 @@ export function ProcurementSidebar() {
     nav.forEach((item) => {
       if (item.subitems) {
         const isChildActive = item.subitems.some((sub) => {
+          if (sub.subitems) {
+            return sub.subitems.some((nested) => {
+              const isPathMatch =
+                nested.to === currentPath ||
+                (nested.activeRoutes && nested.activeRoutes.includes(currentPath));
+              if (!isPathMatch) return false;
+              if (nested.search?.tab) return effTab === nested.search.tab;
+              return true;
+            });
+          }
           const isPathMatch =
             sub.to === currentPath ||
             (sub.activeRoutes && sub.activeRoutes.includes(currentPath));
@@ -251,6 +288,21 @@ export function ProcurementSidebar() {
         if (isChildActive) {
           initial[item.label] = true;
         }
+        item.subitems.forEach((sub) => {
+          if (
+            sub.subitems &&
+            sub.subitems.some((nested) => {
+              const isPathMatch =
+                nested.to === currentPath ||
+                (nested.activeRoutes && nested.activeRoutes.includes(currentPath));
+              if (!isPathMatch) return false;
+              if (nested.search?.tab) return effTab === nested.search.tab;
+              return true;
+            })
+          ) {
+            initial[sub.label] = true;
+          }
+        });
       }
     });
     return initial;
@@ -283,6 +335,11 @@ export function ProcurementSidebar() {
         if (isChildActive) {
           setOpenMenus((prev) => ({ ...prev, [item.label]: true }));
         }
+        item.subitems.forEach((sub) => {
+          if (sub.subitems && sub.subitems.some((nested) => isNestedItemActive(nested))) {
+            setOpenMenus((prev) => ({ ...prev, [sub.label]: true }));
+          }
+        });
       }
     });
   }, [currentPath, effectiveTab]);
@@ -438,11 +495,84 @@ export function ProcurementSidebar() {
               <div
                 className={[
                   "overflow-hidden transition-all duration-300 space-y-0.5 pl-3.5 bg-sidebar-accent/25 rounded-xl",
-                  isOpen ? "max-h-[850px] opacity-100 py-1.5 mt-0.5" : "max-h-0 opacity-0",
+                  isOpen ? "max-h-[1200px] opacity-100 py-1.5 mt-0.5" : "max-h-0 opacity-0",
                 ].join(" ")}
               >
-                {item.subitems.map((sub) => {
+                {item.subitems
+                  .filter((sub) => !sub.hidden)
+                  .map((sub) => {
+                  if (sub.subitems) {
+                    const isSubOpen = openMenus[sub.label];
+                    const isSubActive = sub.subitems.some((nested) => isNestedItemActive(nested));
+                    const SubParentIcon = sub.icon || FolderTree;
+                    return (
+                      <div key={sub.label} className="space-y-0.5">
+                        <button
+                          type="button"
+                          onClick={(e) => toggleMenu(sub.label, e)}
+                          className={[
+                            "w-full flex items-center justify-between px-3 py-1.5 rounded-lg text-[11px] font-medium transition-all duration-150 cursor-pointer",
+                            isSubActive
+                              ? "text-sidebar-foreground font-bold bg-amber-500/10 text-amber-600 dark:text-amber-500"
+                              : "text-sidebar-foreground/75 hover:bg-sidebar-accent/50 hover:text-sidebar-accent-foreground",
+                          ].join(" ")}
+                        >
+                          <div className="flex items-center gap-2">
+                            <SubParentIcon
+                              className={[
+                                "size-3 shrink-0",
+                                isSubActive ? "text-amber-500 font-black" : "text-sidebar-foreground/45",
+                              ].join(" ")}
+                            />
+                            <span className="truncate" title={sub.label}>{sub.label}</span>
+                          </div>
+                          {isSubOpen ? (
+                            <ChevronDown className="size-3 text-sidebar-foreground/45 transition-transform duration-300 rotate-180" />
+                          ) : (
+                            <ChevronRight className="size-3 text-sidebar-foreground/45 transition-transform duration-300" />
+                          )}
+                        </button>
+                        <div
+                          className={[
+                            "overflow-hidden transition-all duration-300 space-y-0.5 pl-3.5",
+                            isSubOpen
+                              ? "max-h-[300px] opacity-100 py-0.5 mt-0.5"
+                              : "max-h-0 opacity-0",
+                          ].join(" ")}
+                        >
+                          {sub.subitems
+                            .filter((nested) => !nested.hidden)
+                            .map((nested) => {
+                            const isNestedActive = isNestedItemActive(nested);
+                            return (
+                              <Link
+                                key={nested.label}
+                                to={nested.to}
+                                search={nested.search as any}
+                                className={[
+                                  "flex items-center gap-2 px-3 py-1.5 rounded-md text-[10.5px] font-medium transition-all duration-150",
+                                  isNestedActive
+                                    ? "bg-amber-500/10 text-amber-600 dark:text-amber-500 font-bold shadow-2xs"
+                                    : "text-sidebar-foreground/65 hover:bg-sidebar-accent/40 hover:text-sidebar-accent-foreground",
+                                ].join(" ")}
+                              >
+                                <span
+                                  className={[
+                                    "w-1.5 h-1.5 rounded-full shrink-0",
+                                    isNestedActive ? "bg-amber-500 shadow-[0_0_6px_rgba(245,158,11,0.6)]" : "bg-sidebar-foreground/25",
+                                  ].join(" ")}
+                                />
+                                <span className="truncate" title={nested.label}>{nested.label}</span>
+                              </Link>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  }
+
                   const isSubActive = isSubItemActive(sub);
+                  const LeafIcon = sub.icon || File;
 
                   return (
                     <Link
@@ -456,7 +586,7 @@ export function ProcurementSidebar() {
                           : "text-sidebar-foreground/75 hover:bg-sidebar-accent/50 hover:text-sidebar-accent-foreground",
                       ].join(" ")}
                     >
-                      <File
+                      <LeafIcon
                         className={[
                           "size-3 shrink-0",
                           isSubActive ? "text-amber-500 font-black" : "text-sidebar-foreground/45",

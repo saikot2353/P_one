@@ -58,6 +58,8 @@ export interface MaterialRequisition {
   requesterDesignation?: string;
   requiredDate: string;
   priority: MRPriority;
+  onBehalf?: string;
+  onBehalfCompany?: string;
   warehouseStore: string;
   purpose?: string;
   totalItems: number;
@@ -180,6 +182,8 @@ export const DEFAULT_MATERIAL_REQUISITIONS: MaterialRequisition[] = [
     requesterDesignation: "Deputy Manager (Knitting)",
     requiredDate: "2026-10-02",
     priority: "Urgent",
+    onBehalf: "Sohanur Rahman Sohan (Pakiza Knit Composite Ltd)",
+    onBehalfCompany: "Pakiza Knit Composite Ltd",
     warehouseStore: "PKCL Central Raw Material Warehouse",
     purpose: "Knitting Floor Order #ORD-8820 yarn consumption batch",
     totalItems: 2,
@@ -1013,6 +1017,7 @@ export function postStoreReturnReceive(
     receiveDate?: string;
     receivedBy?: string;
     remarks?: string;
+    warehouseStore?: string;
   }
 ): StoreReturnReceive {
   const currentReturns = getStoredStoreReturns();
@@ -1038,6 +1043,7 @@ export function postStoreReturnReceive(
 
       return {
         ...ret,
+        warehouseStore: meta?.warehouseStore || ret.warehouseStore,
         receivedQty: totalRec,
         status: (isFull ? "Received" : totalRec > 0 ? "Partially Received" : "Pending Receive") as any,
         items: updatedItems,
@@ -1069,7 +1075,7 @@ export function postStoreReturnReceive(
     receiveDate: meta?.receiveDate || new Date().toISOString().split("T")[0],
     receivedBy: meta?.receivedBy || "Md. Tarek Rahman (Store In-Charge)",
     department: matchedReturn?.department,
-    warehouseStore: matchedReturn?.warehouseStore,
+    warehouseStore: meta?.warehouseStore || matchedReturn?.warehouseStore,
     totalReceivedQty: totalRec,
     status: "Received",
     remarks: meta?.remarks || matchedReturn?.remarks,

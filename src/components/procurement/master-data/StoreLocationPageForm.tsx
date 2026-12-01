@@ -1,6 +1,13 @@
 import { useState, useEffect, useMemo } from "react";
 import { ArrowLeft, Save, Layers, Edit, CheckSquare, Layers2 } from "lucide-react";
-import { StoreLocation, WarehouseStore } from "@/lib/procurement-master-data";
+import {
+  StoreLocation,
+  WarehouseStore,
+  GodownMaster,
+  LocationTypeMaster,
+  getStoredGodowns,
+  getStoredLocationTypes,
+} from "@/lib/procurement-master-data";
 import { getOrgAreaSections, AreaSectionOption } from "./WarehouseStorePageForm";
 
 interface StoreLocationPageFormProps {
@@ -20,6 +27,22 @@ export function StoreLocationPageForm({
   onCancel,
   onSwitchToEdit,
 }: StoreLocationPageFormProps) {
+  const [godowns, setGodowns] = useState<GodownMaster[]>(() => getStoredGodowns());
+  const [locationTypes, setLocationTypes] = useState<LocationTypeMaster[]>(() =>
+    getStoredLocationTypes()
+  );
+
+  useEffect(() => {
+    setGodowns(getStoredGodowns());
+    setLocationTypes(getStoredLocationTypes());
+  }, [mode, initialData]);
+
+  const activeGodowns = useMemo(() => godowns.filter((g) => g.status === "Active"), [godowns]);
+  const activeLocationTypes = useMemo(
+    () => locationTypes.filter((lt) => lt.status === "Active"),
+    [locationTypes]
+  );
+
   const [formData, setFormData] = useState<Partial<StoreLocation>>(() => {
     if (initialData) {
       return {
@@ -29,16 +52,19 @@ export function StoreLocationPageForm({
       };
     }
     const firstStore = warehouses[0]?.storeName || "PKCL Central Raw Material Warehouse";
+    const initialGodowns = getStoredGodowns().filter((g) => g.status === "Active");
+    const initialTypes = getStoredLocationTypes().filter((lt) => lt.status === "Active");
     return {
       trackingMode: "Location",
       locationTrackingEnabled: true,
       batchTrackingEnabled: false,
       defaultLocationName: false,
       store: firstStore,
+      godownName: initialGodowns[0]?.godownName || "",
       companyAreaSection: warehouses[0]?.companyAreaSection || "",
       locationCode: `LOC-${Math.floor(100 + Math.random() * 900)}`,
       locationName: "Rack A - Shelf 01",
-      locationType: "Rack",
+      locationType: initialTypes[0]?.locationTypeName || "Rack",
       locationStatus: "Active",
       batchNumbering: `BATCH-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`,
       createDate: new Date().toISOString().split("T")[0],
@@ -83,10 +109,11 @@ export function StoreLocationPageForm({
         batchTrackingEnabled: false,
         defaultLocationName: false,
         store: firstStore,
+        godownName: activeGodowns[0]?.godownName || "",
         companyAreaSection: warehouses[0]?.companyAreaSection || "",
         locationCode: `LOC-${Math.floor(100 + Math.random() * 900)}`,
         locationName: "Rack A - Shelf 01",
-        locationType: "Rack",
+        locationType: activeLocationTypes[0]?.locationTypeName || "Rack",
         locationStatus: "Active",
         batchNumbering: `BATCH-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`,
         createDate: new Date().toISOString().split("T")[0],
@@ -98,7 +125,7 @@ export function StoreLocationPageForm({
       });
     }
     setFormErrors({});
-  }, [initialData, mode, warehouses]);
+  }, [initialData, mode, warehouses, activeGodowns, activeLocationTypes]);
 
   // If companyAreaSection not set or changed, sync if appropriate
   useEffect(() => {
@@ -158,11 +185,16 @@ export function StoreLocationPageForm({
       locationTrackingEnabled: formData.trackingMode === "Location",
       batchTrackingEnabled: formData.trackingMode === "Batch",
       store: formData.store || warehouses[0]?.storeName || "",
+      godownName: formData.godownName || activeGodowns[0]?.godownName || "",
+      godownId: activeGodowns.find((g) => g.godownName === formData.godownName)?.id || "",
       companyAreaSection: formData.companyAreaSection || "",
       companyAreaSectionName: resolvedAreaName,
       locationCode: finalLocationCode,
       locationName: formData.locationName || "",
-      locationType: (formData.locationType as any) || "Rack",
+      locationType:
+        (formData.locationType as any) ||
+        activeLocationTypes[0]?.locationTypeName ||
+        "Rack",
       locationStatus: (formData.locationStatus as any) || "Active",
       defaultLocationName:
         formData.trackingMode === "Location" ? !!formData.defaultLocationName : false,
@@ -370,7 +402,7 @@ export function StoreLocationPageForm({
 
           {/* ROW 2: Conditional Fields (Location Tracking vs Batch Tracking) */}
           {formData.trackingMode === "Location" ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 items-start pt-2 border-t border-border/40">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-start pt-2 border-t border-border/40">
               {/* Col 1: Location Name (Location Code hidden from visible form) */}
               <div>
                 <label className="block text-xs font-bold mb-1 text-foreground">
@@ -389,28 +421,56 @@ export function StoreLocationPageForm({
                 )}
               </div>
 
-              {/* Col 2: Location Type */}
+              {/* Col 2: Godown Name (Added to the left of Location Type) */}
+              <div>
+                <label className="block text-xs font-bold mb-1 text-foreground">
+                  Godown Name
+                </label>
+                <select
+                  disabled={isView}
+                  value={formData.godownName || ""}
+                  onChange={(e) => setFormData({ ...formData, godownName: e.target.value })}
+                  className="w-full h-9 px-3 rounded-lg border border-border/80 bg-background text-xs font-medium focus:border-amber-500 outline-none disabled:bg-muted/50 disabled:text-foreground"
+                >
+                  <option value="">Select Godown</option>
+                  {activeGodowns.map((g) => (
+                    <option key={g.id} value={g.godownName}>
+                      {g.godownName}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Col 3: Location Type */}
               <div>
                 <label className="block text-xs font-bold mb-1 text-foreground">
                   Location Type
                 </label>
                 <select
                   disabled={isView}
-                  value={formData.locationType || "Rack"}
+                  value={
+                    formData.locationType ||
+                    activeLocationTypes[0]?.locationTypeName ||
+                    "Rack"
+                  }
                   onChange={(e) =>
                     setFormData({ ...formData, locationType: e.target.value as any })
                   }
                   className="w-full h-9 px-3 rounded-lg border border-border/80 bg-background text-xs font-medium focus:border-amber-500 outline-none disabled:bg-muted/50 disabled:text-foreground"
                 >
-                  <option value="Rack">Rack</option>
-                  <option value="Shelf">Shelf</option>
-                  <option value="Bin">Bin</option>
-                  <option value="Floor">Floor</option>
-                  <option value="Other">Other</option>
+                  {activeLocationTypes.length === 0 ? (
+                    <option value="Rack">Rack</option>
+                  ) : (
+                    activeLocationTypes.map((lt) => (
+                      <option key={lt.id} value={lt.locationTypeName}>
+                        {lt.locationTypeName}
+                      </option>
+                    ))
+                  )}
                 </select>
               </div>
 
-              {/* Col 3: Default Location Name Checkbox */}
+              {/* Col 4: Default Location Name Checkbox */}
               <div>
                 <label className="block text-xs font-bold mb-1 text-foreground">
                   Default Flag

@@ -287,6 +287,7 @@ function MaterialRequisitionListPage() {
         { label: "Requested By", value: reportTarget.requestedBy },
         { label: "Department", value: reportTarget.department },
         { label: "Priority", value: reportTarget.priority },
+        { label: "On Behalf", value: reportTarget.onBehalf || "-" },
         { label: "Purpose", value: reportTarget.purpose || "N/A" },
       ],
       tableHeaders: [
@@ -615,6 +616,14 @@ function MaterialRequisitionListPage() {
                               <User className="size-3 text-slate-400" />
                               <span className="font-medium text-slate-800">{mr.requestedBy}</span>
                             </div>
+                            {mr.onBehalf && (
+                              <div
+                                className="text-[10px] text-blue-600 font-medium mt-0.5 truncate max-w-[200px]"
+                                title={`On behalf of: ${mr.onBehalf}`}
+                              >
+                                On behalf: {mr.onBehalf}
+                              </div>
+                            )}
                           </td>
                           <td className="py-3 px-3.5 font-mono text-slate-600">
                             {mr.requiredDate}

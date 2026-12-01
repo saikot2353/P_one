@@ -126,6 +126,32 @@ function StoreReturnReceivePage() {
     if (existingReceiveRecord?.remarks) return existingReceiveRecord.remarks;
     return "";
   });
+  const [returnStore, setReturnStore] = useState<string>(() => {
+    return (
+      existingReceiveRecord?.warehouseStore ||
+      activeReturn?.warehouseStore ||
+      warehouses[0]?.storeName ||
+      "PKCL Central Raw Material Warehouse"
+    );
+  });
+
+  useEffect(() => {
+    if (existingReceiveRecord?.warehouseStore) {
+      setReturnStore(existingReceiveRecord.warehouseStore);
+    } else if (activeReturn?.warehouseStore) {
+      setReturnStore(activeReturn.warehouseStore);
+    }
+  }, [existingReceiveRecord, activeReturn]);
+
+  const handleReturnStoreChange = (newStore: string) => {
+    setReturnStore(newStore);
+    setItems((prev) =>
+      prev.map((row) => ({
+        ...row,
+        receiveStore: newStore,
+      }))
+    );
+  };
 
   // Items State
   const [items, setItems] = useState<ReceiveItemRow[]>([]);
@@ -288,6 +314,7 @@ function StoreReturnReceivePage() {
       receiveDate,
       receivedBy,
       remarks: generalRemarks,
+      warehouseStore: returnStore,
     });
 
     toast.success(
@@ -314,7 +341,7 @@ function StoreReturnReceivePage() {
         { label: "Material Requisition ID", value: activeReturn?.mrNumber || "-" },
         { label: "Returned By", value: activeReturn?.issuedTo || "-" },
         { label: "Department", value: activeReturn?.department || "-" },
-        { label: "Receiving Store", value: items[0]?.receiveStore || activeReturn?.warehouseStore || "-" },
+        { label: "Receiving Store", value: returnStore || items[0]?.receiveStore || activeReturn?.warehouseStore || "-" },
       ],
       tableHeaders: [
         "SL",
@@ -546,17 +573,30 @@ function StoreReturnReceivePage() {
                 />
               </div>
 
-              {/* Return Store (Original) */}
+              {/* Return Store */}
               <div className="xl:col-span-2">
                 <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block mb-1">
-                  Return Store (Originating Warehouse)
+                  Return Store <span className="text-emerald-500">*</span>
                 </label>
-                <input
-                  type="text"
-                  readOnly
-                  value={activeReturn?.warehouseStore || "-"}
-                  className="w-full h-9 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-medium text-slate-700 cursor-not-allowed outline-none"
-                />
+                <select
+                  disabled={isReadOnly}
+                  value={returnStore}
+                  onChange={(e) => handleReturnStoreChange(e.target.value)}
+                  className={`w-full h-9 rounded-lg border border-slate-200 px-3 text-xs font-semibold outline-none transition cursor-pointer ${
+                    isReadOnly
+                      ? "bg-slate-100 text-slate-600 cursor-not-allowed"
+                      : "bg-slate-50/50 focus:bg-white focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 text-slate-800"
+                  }`}
+                >
+                  {warehouses.map((w) => {
+                    const storeVal = w.storeName || w.name || w.storeCode;
+                    return (
+                      <option key={w.id || w.storeCode} value={storeVal}>
+                        {storeVal} {w.storeCode ? `(${w.storeCode})` : ""}
+                      </option>
+                    );
+                  })}
+                </select>
               </div>
 
               {/* Receive Date */}
