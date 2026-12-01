@@ -32,6 +32,7 @@ export const coreCollaborationNav: NavItem[] = [
     subitems: [
       { label: "Conference Room Booking", to: "/conference-room-booking" },
       { label: "Booking List", to: "/conference-room-booking-list" },
+      { label: "Today's Booking", to: "/conference-room-todays-booking" },
       { label: "Approval", to: "/conference-room-approval" },
     ],
   },

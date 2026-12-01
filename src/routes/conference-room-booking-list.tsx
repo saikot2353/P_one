@@ -5,14 +5,10 @@ import { Topbar } from "@/components/dashboard/Topbar";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import {
   DoorOpen,
-  Calendar,
-  Clock,
-  Users,
-  Search,
+  Building2,
   CheckCircle2,
-  XCircle,
-  Clock3,
   ChevronRight,
+  ChevronLeft,
   Plus,
   Eye,
   Pencil,
@@ -20,19 +16,14 @@ import {
   Printer,
   FileText,
   X,
-  SearchIcon,
+  Search,
   RotateCcw,
   User,
   FileCheck,
   MessageSquare,
   Check,
-  ShieldCheck,
-  Laptop,
-  Tv,
-  Wifi,
-  Mic,
-  Video,
   History,
+  Users,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 
@@ -197,9 +188,12 @@ const INITIAL_BOOKINGS: BookingItem[] = [
 ];
 
 function ConferenceRoomBookingListPage() {
+  const todayStr = new Date().toISOString().split("T")[0];
   const [bookings, setBookings] = useState<BookingItem[]>(INITIAL_BOOKINGS);
-  const [fromDate, setFromDate] = useState("2026-09-14");
-  const [toDate, setToDate] = useState("2026-09-14");
+  const [fromDate, setFromDate] = useState(todayStr);
+  const [toDate, setToDate] = useState(todayStr);
+  const [appliedFromDate, setAppliedFromDate] = useState(todayStr);
+  const [appliedToDate, setAppliedToDate] = useState(todayStr);
   const [tableSearch, setTableSearch] = useState("");
 
   // Modals state
@@ -266,15 +260,33 @@ function ConferenceRoomBookingListPage() {
 
   const filteredBookings = useMemo(() => {
     return bookings.filter((item) => {
+      const matchesFrom = !appliedFromDate || item.date >= appliedFromDate;
+      const matchesTo = !appliedToDate || item.date <= appliedToDate;
+      const q = tableSearch.toLowerCase();
       const matchesSearch =
-        item.meetingRoom.toLowerCase().includes(tableSearch.toLowerCase()) ||
-        item.agenda.toLowerCase().includes(tableSearch.toLowerCase()) ||
-        item.responsibleDepts.toLowerCase().includes(tableSearch.toLowerCase()) ||
-        item.status.toLowerCase().includes(tableSearch.toLowerCase());
+        !q ||
+        item.id.toLowerCase().includes(q) ||
+        item.meetingRoom.toLowerCase().includes(q) ||
+        item.agenda.toLowerCase().includes(q) ||
+        item.responsibleDepts.toLowerCase().includes(q) ||
+        item.status.toLowerCase().includes(q);
 
-      return matchesSearch;
+      return matchesFrom && matchesTo && matchesSearch;
     });
-  }, [bookings, tableSearch]);
+  }, [bookings, appliedFromDate, appliedToDate, tableSearch]);
+
+  const handleSearch = () => {
+    setAppliedFromDate(fromDate);
+    setAppliedToDate(toDate);
+  };
+
+  const handleResetFilters = () => {
+    setFromDate("");
+    setToDate("");
+    setAppliedFromDate("");
+    setAppliedToDate("");
+    setTableSearch("");
+  };
 
   const handleExportCSV = () => {
     const headers = ["Meeting Room", "Date", "Start Time", "End Time", "Agenda", "Total Participants", "Responsible Depts", "Status"];
@@ -303,242 +315,287 @@ function ConferenceRoomBookingListPage() {
   const dateString = () => new Date().toISOString().split("T")[0];
 
   return (
-    <div className="min-h-screen flex bg-background text-foreground transition-colors duration-300">
+    <div className="min-h-screen flex bg-background text-foreground transition-colors duration-300 font-sans">
       <Sidebar />
       <main className="flex-1 min-w-0 flex flex-col relative overflow-y-auto">
         <Topbar />
 
-        <div className="p-4 sm:p-6 lg:p-8 space-y-6 max-w-[1700px] w-full mx-auto">
+        <div className="p-4 sm:p-6 space-y-5 w-full">
           {/* Breadcrumb & Header */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border pb-4">
-            <div>
-              <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1">
-                <span>Facility Management</span>
-                <ChevronRight className="w-3.5 h-3.5" />
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
+                <Link to="/" className="hover:text-foreground transition-colors">
+                  Home
+                </Link>
+                <ChevronRight className="w-3 h-3" />
+                <span>Configure</span>
+                <ChevronRight className="w-3 h-3" />
                 <span>Conference Room</span>
-                <ChevronRight className="w-3.5 h-3.5" />
-                <span className="text-primary">Booking List</span>
+                <ChevronRight className="w-3 h-3" />
+                <span className="text-foreground font-semibold">Room Booking List</span>
               </div>
-              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight flex items-center gap-3">
-                <DoorOpen className="w-8 h-8 text-primary" />
-                Conference Room Booking List
-              </h1>
-              <p className="text-sm text-muted-foreground mt-1">
-                Manage, search, view details, edit, and export corporate conference room bookings.
-              </p>
+              <div className="flex items-center gap-3">
+                <div className="size-9 rounded-lg bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 border border-blue-100 dark:border-blue-900 flex items-center justify-center shrink-0">
+                  <Building2 className="w-4.5 h-4.5" />
+                </div>
+                <div>
+                  <h1 className="text-lg font-bold text-foreground tracking-tight leading-tight">
+                    Conference Room Booking List
+                  </h1>
+                  <p className="text-xs text-muted-foreground">
+                    Manage, search, view details, edit, and export corporate conference room bookings.
+                  </p>
+                </div>
+              </div>
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex items-center">
               <Link
                 to="/conference-room-booking"
-                className="px-4 py-2.5 text-xs font-bold rounded-xl bg-primary text-primary-foreground hover:bg-primary/90 transition-all flex items-center gap-2 shadow-md"
+                className="h-9 px-4 text-[11px] font-bold rounded-lg bg-blue-600 hover:bg-blue-700 text-white transition-all flex items-center gap-1.5 shadow-xs uppercase tracking-wider"
               >
-                <Plus className="w-4 h-4" />
-                New Room Booking
+                <Plus className="w-3.5 h-3.5" />
+                NEW ROOM BOOKING
               </Link>
             </div>
           </div>
 
           {/* Toast Notice */}
           {toastMsg && (
-            <div className="p-4 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-900 dark:text-emerald-200 flex items-center gap-3 shadow-lg animate-in fade-in slide-in-from-top-2">
-              <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-              <div className="flex-1 text-xs font-bold">{toastMsg}</div>
+            <div className="p-3.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-900 dark:text-emerald-200 flex items-center gap-3 shadow-xs">
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <div className="flex-1 text-xs font-semibold">{toastMsg}</div>
             </div>
           )}
 
-          {/* TOP FILTER CONSOLE BOX (Matching Screenshot 1 Top Console) */}
-          <div className="p-4 sm:p-5 rounded-2xl border border-border bg-card shadow-sm space-y-4">
-            <div className="flex flex-col sm:flex-row items-end gap-4">
-              <div className="w-full sm:w-64">
-                <label className="block text-xs font-bold mb-1 text-muted-foreground">
+          {/* TOP FILTER CONSOLE BOX */}
+          <div className="p-4 rounded-xl border border-border bg-card shadow-2xs">
+            <div className="flex flex-wrap items-end gap-3">
+              <div className="w-full sm:w-52 space-y-1">
+                <label className="block text-[11px] font-semibold text-muted-foreground">
                   From Date
                 </label>
                 <input
                   type="date"
                   value={fromDate}
                   onChange={(e) => setFromDate(e.target.value)}
-                  className="w-full px-3.5 py-2 text-xs rounded-xl border border-border bg-background font-semibold focus:outline-none focus:ring-2 focus:ring-primary/40"
+                  className="w-full h-9 px-3 text-xs rounded-lg border border-border bg-background font-medium focus:outline-none focus:ring-1 focus:ring-primary"
                 />
               </div>
 
-              <div className="w-full sm:w-64">
-                <label className="block text-xs font-bold mb-1 text-muted-foreground">
+              <div className="w-full sm:w-52 space-y-1">
+                <label className="block text-[11px] font-semibold text-muted-foreground">
                   To Date
                 </label>
                 <input
                   type="date"
                   value={toDate}
                   onChange={(e) => setToDate(e.target.value)}
-                  className="w-full px-3.5 py-2 text-xs rounded-xl border border-border bg-background font-semibold focus:outline-none focus:ring-2 focus:ring-primary/40"
+                  className="w-full h-9 px-3 text-xs rounded-lg border border-border bg-background font-medium focus:outline-none focus:ring-1 focus:ring-primary"
                 />
               </div>
 
-              <div>
-                <button
-                  type="button"
-                  onClick={() => showToast(`Filtered records from ${fromDate} to ${toDate}`)}
-                  className="w-full sm:w-auto px-6 py-2 text-xs font-bold rounded-xl bg-lime-600 text-white hover:bg-lime-700 dark:bg-lime-700 dark:hover:bg-lime-800 transition-all shadow-md flex items-center justify-center gap-2"
-                >
-                  <SearchIcon className="w-3.5 h-3.5" />
-                  SEARCH
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={handleSearch}
+                className="h-9 px-4 text-[11px] font-bold rounded-lg bg-blue-600 hover:bg-blue-700 text-white transition-all flex items-center justify-center gap-1.5 uppercase tracking-wider cursor-pointer shadow-2xs"
+              >
+                <Search className="w-3.5 h-3.5" />
+                SEARCH
+              </button>
+
+              <button
+                type="button"
+                onClick={handleResetFilters}
+                title="Reset filters to view all bookings"
+                className="size-9 rounded-lg border border-border bg-card hover:bg-muted text-muted-foreground hover:text-foreground transition-all flex items-center justify-center cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+              </button>
             </div>
           </div>
 
-          {/* MAIN TABLE CARD BOX (Matching Screenshot 1 Table Console) */}
-          <div className="rounded-2xl border border-border bg-card shadow-sm overflow-hidden space-y-4 p-4 sm:p-6">
-            {/* Toolbar Row: Excel, Print, PDF & Search Bar */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border/70 pb-4">
-              {/* Export Buttons (EXCEL, PRINT, PDF) */}
+          {/* MAIN TABLE CARD BOX */}
+          <div className="rounded-xl border border-border bg-card shadow-2xs p-4 space-y-4">
+            {/* Toolbar Row: Search Bar (left) & Export Buttons (right) */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              {/* Search Bar Left */}
+              <div className="relative w-full sm:w-64">
+                <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  placeholder="Search by Room, Agenda..."
+                  value={tableSearch}
+                  onChange={(e) => setTableSearch(e.target.value)}
+                  className="w-full h-8.5 pl-8.5 pr-3 text-xs rounded-lg border border-border bg-background font-normal focus:outline-none focus:ring-1 focus:ring-primary"
+                />
+              </div>
+
+              {/* Export Buttons (EXCEL, PRINT, PDF) Right */}
               <div className="flex items-center gap-2">
                 <button
+                  type="button"
                   onClick={handleExportCSV}
-                  className="px-3.5 py-2 text-xs font-bold rounded-lg border border-border bg-background hover:bg-accent text-foreground transition-all flex items-center gap-1.5 shadow-sm"
+                  className="h-8 px-3 text-[11px] font-bold rounded-lg border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50/70 dark:bg-emerald-950/30 hover:bg-emerald-100/70 text-emerald-700 dark:text-emerald-400 transition-all flex items-center gap-1.5 cursor-pointer"
                 >
-                  <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+                  <FileSpreadsheet className="w-3.5 h-3.5" />
                   EXCEL
                 </button>
                 <button
+                  type="button"
                   onClick={() => window.print()}
-                  className="px-3.5 py-2 text-xs font-bold rounded-lg border border-border bg-background hover:bg-accent text-foreground transition-all flex items-center gap-1.5 shadow-sm"
+                  className="h-8 px-3 text-[11px] font-bold rounded-lg border border-blue-200 dark:border-blue-800/60 bg-blue-50/70 dark:bg-blue-950/30 hover:bg-blue-100/70 text-blue-700 dark:text-blue-400 transition-all flex items-center gap-1.5 cursor-pointer"
                 >
-                  <Printer className="w-3.5 h-3.5 text-blue-600" />
+                  <Printer className="w-3.5 h-3.5" />
                   PRINT
                 </button>
                 <button
+                  type="button"
                   onClick={handleExportCSV}
-                  className="px-3.5 py-2 text-xs font-bold rounded-lg border border-border bg-background hover:bg-accent text-foreground transition-all flex items-center gap-1.5 shadow-sm"
+                  className="h-8 px-3 text-[11px] font-bold rounded-lg border border-rose-200 dark:border-rose-800/60 bg-rose-50/70 dark:bg-rose-950/30 hover:bg-rose-100/70 text-rose-700 dark:text-rose-400 transition-all flex items-center gap-1.5 cursor-pointer"
                 >
-                  <FileText className="w-3.5 h-3.5 text-red-600" />
+                  <FileText className="w-3.5 h-3.5" />
                   PDF
                 </button>
               </div>
-
-              {/* Search Bar Right */}
-              <div className="flex items-center gap-2 w-full sm:w-72">
-                <span className="text-xs font-bold text-muted-foreground">Search:</span>
-                <input
-                  type="text"
-                  placeholder="Filter table entries..."
-                  value={tableSearch}
-                  onChange={(e) => setTableSearch(e.target.value)}
-                  className="w-full px-3 py-1.5 text-xs rounded-lg border border-border bg-background font-medium focus:outline-none focus:ring-2 focus:ring-primary/40"
-                />
-              </div>
             </div>
 
-            {/* High Density Table */}
-            <div className="rounded-xl border border-border/80 overflow-hidden">
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  {/* Pink/Soft Accent Header matching Screenshot 1 */}
-                  <thead className="bg-rose-50 dark:bg-rose-950/30 text-foreground font-extrabold border-b border-rose-200 dark:border-rose-900/40 text-[11px] uppercase tracking-wider">
+            {/* Table */}
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs border-collapse">
+                <thead className="bg-muted/50 text-muted-foreground font-bold border-y border-border/60 text-[10px] uppercase tracking-wider">
+                  <tr>
+                    <th className="py-2.5 px-3 w-10 text-center">SL</th>
+                    <th className="py-2.5 px-3 text-center">ACTION</th>
+                    <th className="py-2.5 px-3">BOOK NUMBER</th>
+                    <th className="py-2.5 px-3">MEETING ROOM</th>
+                    <th className="py-2.5 px-3">DATE</th>
+                    <th className="py-2.5 px-3">START TIME</th>
+                    <th className="py-2.5 px-3">END TIME</th>
+                    <th className="py-2.5 px-3">AGENDA</th>
+                    <th className="py-2.5 px-3 text-center">TOTAL PARTICIPANTS</th>
+                    <th className="py-2.5 px-3">RESPONSIBLE DEPTS.</th>
+                    <th className="py-2.5 px-3 text-center">STATUS</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border/50">
+                  {filteredBookings.length === 0 ? (
                     <tr>
-                      <th className="p-3.5 text-center">Action</th>
-                      <th className="p-3.5">Meeting Room</th>
-                      <th className="p-3.5">Date</th>
-                      <th className="p-3.5">Start Time</th>
-                      <th className="p-3.5">End Time</th>
-                      <th className="p-3.5">Agenda</th>
-                      <th className="p-3.5 text-center">Total Participants</th>
-                      <th className="p-3.5">Responsible Depts.</th>
-                      <th className="p-3.5 text-center">Status</th>
+                      <td colSpan={11} className="py-24 text-center text-muted-foreground">
+                        <div className="space-y-1">
+                          <p className="font-semibold text-xs text-muted-foreground">
+                            No data found
+                          </p>
+                          <p className="text-[11px] text-muted-foreground/80">
+                            Try adjusting filters or adding new data
+                          </p>
+                        </div>
+                      </td>
                     </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border/60">
-                    {filteredBookings.length === 0 ? (
-                      <tr>
-                        <td colSpan={9} className="p-8 text-center text-muted-foreground">
-                          No conference room booking entries found matching search criteria.
+                  ) : (
+                    filteredBookings.map((b, idx) => (
+                      <tr key={b.id} className="hover:bg-muted/30 transition-colors">
+                        <td className="py-2.5 px-3 text-center font-mono text-muted-foreground">
+                          {idx + 1}
+                        </td>
+                        {/* Action Column: View (Eye) & Edit (Pencil) */}
+                        <td className="py-2.5 px-3 text-center whitespace-nowrap">
+                          <div className="flex items-center justify-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setViewingBooking(b)}
+                              className="p-1.5 rounded-md hover:bg-amber-500/10 text-amber-600 dark:text-amber-400 transition-all cursor-pointer"
+                              title="View Booking Details"
+                            >
+                              <Eye className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleOpenEdit(b)}
+                              className="p-1.5 rounded-md hover:bg-blue-500/10 text-blue-600 dark:text-blue-400 transition-all cursor-pointer"
+                              title="Edit Booking Details"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </td>
+                        <td className="py-2.5 px-3 font-mono font-semibold text-foreground whitespace-nowrap">
+                          {b.id}
+                        </td>
+                        <td className="py-2.5 px-3 font-semibold text-foreground whitespace-nowrap">
+                          {b.meetingRoom}
+                        </td>
+                        <td className="py-2.5 px-3 font-mono text-muted-foreground whitespace-nowrap">
+                          {b.date}
+                        </td>
+                        <td className="py-2.5 px-3 font-mono font-semibold text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
+                          {b.startTime}
+                        </td>
+                        <td className="py-2.5 px-3 font-mono text-muted-foreground whitespace-nowrap">
+                          {b.endTime}
+                        </td>
+                        <td className="py-2.5 px-3 max-w-[220px]">
+                          <div className="font-medium text-foreground truncate" title={b.agenda}>
+                            {b.agenda}
+                          </div>
+                        </td>
+                        <td className="py-2.5 px-3 text-center font-semibold text-foreground">
+                          {b.totalParticipants}
+                        </td>
+                        <td className="py-2.5 px-3 text-foreground max-w-[180px] truncate">
+                          {b.responsibleDepts}
+                        </td>
+                        <td className="py-2.5 px-3 text-center whitespace-nowrap">
+                          <span
+                            className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                              b.status === "Approved"
+                                ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                                : b.status === "Pending"
+                                ? "border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400"
+                                : b.status === "Completed"
+                                ? "border-blue-500/30 bg-blue-500/10 text-blue-600 dark:text-blue-400"
+                                : "border-red-500/30 bg-red-500/10 text-red-600 dark:text-red-400"
+                            }`}
+                          >
+                            {b.status}
+                          </span>
                         </td>
                       </tr>
-                    ) : (
-                      filteredBookings.map((b) => (
-                        <tr key={b.id} className="hover:bg-accent/40 transition-colors">
-                          {/* Action Column: View (Eye) & Edit (Pencil) */}
-                          <td className="p-3.5 text-center whitespace-nowrap">
-                            <div className="flex items-center justify-center gap-2">
-                              <button
-                                onClick={() => setViewingBooking(b)}
-                                className="p-1.5 rounded-md hover:bg-amber-500/10 text-amber-600 dark:text-amber-400 transition-all"
-                                title="View Booking Details"
-                              >
-                                <Eye className="w-4 h-4" />
-                              </button>
-                              <button
-                                onClick={() => handleOpenEdit(b)}
-                                className="p-1.5 rounded-md hover:bg-blue-500/10 text-blue-600 dark:text-blue-400 transition-all"
-                                title="Edit Booking Details"
-                              >
-                                <Pencil className="w-4 h-4" />
-                              </button>
-                            </div>
-                          </td>
-
-                          <td className="p-3.5 font-bold text-foreground whitespace-nowrap">
-                            {b.meetingRoom}
-                          </td>
-                          <td className="p-3.5 font-medium whitespace-nowrap">
-                            {b.date}
-                          </td>
-                          <td className="p-3.5 font-mono font-semibold text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
-                            {b.startTime}
-                          </td>
-                          <td className="p-3.5 font-mono font-semibold text-muted-foreground whitespace-nowrap">
-                            {b.endTime}
-                          </td>
-                          <td className="p-3.5 max-w-[220px]">
-                            <div className="font-medium text-foreground truncate" title={b.agenda}>
-                              {b.agenda}
-                            </div>
-                          </td>
-                          <td className="p-3.5 text-center font-bold text-foreground">
-                            {b.totalParticipants}
-                          </td>
-                          <td className="p-3.5 font-semibold text-foreground max-w-[180px] truncate">
-                            {b.responsibleDepts}
-                          </td>
-                          <td className="p-3.5 text-center whitespace-nowrap">
-                            <span
-                              className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-extrabold border ${
-                                b.status === "Approved"
-                                  ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-                                  : b.status === "Pending"
-                                  ? "border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400"
-                                  : b.status === "Completed"
-                                  ? "border-blue-500/30 bg-blue-500/10 text-blue-600 dark:text-blue-400"
-                                  : "border-red-500/30 bg-red-500/10 text-red-600 dark:text-red-400"
-                              }`}
-                            >
-                              {b.status}
-                            </span>
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
+                    ))
+                  )}
+                </tbody>
+              </table>
             </div>
 
             {/* Table Footer: Entries Text & Pagination */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-muted-foreground pt-2">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-[11px] text-muted-foreground pt-2 border-t border-border/50">
               <div>
-                Showing 1 to {filteredBookings.length} of {filteredBookings.length} entries
+                Showing {filteredBookings.length > 0 ? 1 : 0} to {filteredBookings.length} of{" "}
+                {filteredBookings.length} entries
               </div>
 
-              {/* Pagination matching Screenshot 1 */}
-              <div className="flex items-center gap-1 font-semibold">
-                <button className="px-2.5 py-1 rounded border border-border hover:bg-accent text-xs">
+              {/* Pagination */}
+              <div className="flex items-center gap-1.5 font-medium">
+                <button
+                  type="button"
+                  className="h-7 px-2.5 rounded-md hover:bg-muted text-muted-foreground flex items-center gap-1 text-[11px]"
+                >
+                  <ChevronLeft className="w-3 h-3" />
                   Previous
                 </button>
-                <button className="px-3 py-1 rounded bg-lime-600 text-white font-bold text-xs shadow-sm">
+                <button
+                  type="button"
+                  className="size-7 rounded-md border border-border bg-card text-foreground font-bold text-[11px] shadow-3xs"
+                >
                   1
                 </button>
-                <button className="px-2.5 py-1 rounded border border-border hover:bg-accent text-xs">
+                <button
+                  type="button"
+                  className="h-7 px-2.5 rounded-md hover:bg-muted text-muted-foreground flex items-center gap-1 text-[11px]"
+                >
                   Next
+                  <ChevronRight className="w-3 h-3" />
                 </button>
               </div>
             </div>
