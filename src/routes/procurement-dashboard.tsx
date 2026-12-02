@@ -1266,10 +1266,10 @@ export function ProcurementDashboardPage() {
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4.5">
-              {/* KPI 1: Total Purchase Amount (Pastel Blue) */}
+              {/* KPI 1: Total Purchase Amount (Light Blue Gradient) */}
               <div
                 onClick={() => navigateWithFilters("/procurement-reports-monthly-purchase")}
-                className="bg-[#eff6ff] p-5 rounded-2xl border border-[#dbeafe] shadow-xs hover:border-blue-300 hover:shadow-md transition-all cursor-pointer group flex flex-col justify-between relative overflow-hidden"
+                className="bg-gradient-to-br from-[#eff6ff] via-[#e0edff] to-[#dbeafe] p-5 rounded-2xl border border-[#dbeafe] shadow-xs hover:border-blue-300 hover:shadow-md transition-all cursor-pointer group flex flex-col justify-between relative overflow-hidden"
               >
                 <div>
                   <div className="flex items-center justify-between">
@@ -1283,11 +1283,6 @@ export function ProcurementDashboardPage() {
                   <div className="mt-2.5">
                     <span className="text-2xl sm:text-3xl font-black text-slate-900 font-mono tracking-tight">
                       {formatAmount(kpiMetrics.totalPurchaseAmount, undefined, true)}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-1.5 mt-2">
-                    <span className="text-xs font-semibold text-blue-600">
-                      {kpiMetrics.purchaseCount} Purchase Commitments
                     </span>
                   </div>
                 </div>
@@ -1304,10 +1299,10 @@ export function ProcurementDashboardPage() {
                 </div>
               </div>
 
-              {/* KPI 2: Total Supplier Bill Amount (Pastel Emerald) */}
+              {/* KPI 2: Total Supplier Bill Amount (Light Emerald Gradient) */}
               <div
                 onClick={() => navigateWithFilters("/procurement-reports-monthly-supplier-bill")}
-                className="bg-[#f0fdf4] p-5 rounded-2xl border border-[#dcfce7] shadow-xs hover:border-emerald-300 hover:shadow-md transition-all cursor-pointer group flex flex-col justify-between relative overflow-hidden"
+                className="bg-gradient-to-br from-[#f0fdf4] via-[#e6fced] to-[#dcfce7] p-5 rounded-2xl border border-[#dcfce7] shadow-xs hover:border-emerald-300 hover:shadow-md transition-all cursor-pointer group flex flex-col justify-between relative overflow-hidden"
               >
                 <div>
                   <div className="flex items-center justify-between">
@@ -1321,13 +1316,6 @@ export function ProcurementDashboardPage() {
                   <div className="mt-2.5">
                     <span className="text-2xl sm:text-3xl font-black text-slate-900 font-mono tracking-tight">
                       {formatAmount(kpiMetrics.totalBillAmount, undefined, true)}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-1.5 mt-2">
-                    <span className="text-xs font-semibold text-emerald-600">
-                      {kpiMetrics.billCount} Invoices ({kpiMetrics.totalPurchaseAmount > 0
-                        ? ((kpiMetrics.totalBillAmount / kpiMetrics.totalPurchaseAmount) * 100).toFixed(1)
-                        : 0}% Realization)
                     </span>
                   </div>
                 </div>
@@ -1344,10 +1332,10 @@ export function ProcurementDashboardPage() {
                 </div>
               </div>
 
-              {/* KPI 3: Total Supplier Return Amount (Pastel Rose) */}
+              {/* KPI 3: Total Supplier Return Amount (Light Rose Gradient) */}
               <div
                 onClick={() => navigateWithFilters("/inv-report-monthly-supplier-return")}
-                className="bg-[#fff1f2] p-5 rounded-2xl border border-[#ffe4e6] shadow-xs hover:border-rose-300 hover:shadow-md transition-all cursor-pointer group flex flex-col justify-between relative overflow-hidden"
+                className="bg-gradient-to-br from-[#fff1f2] via-[#ffe8ea] to-[#ffe4e6] p-5 rounded-2xl border border-[#ffe4e6] shadow-xs hover:border-rose-300 hover:shadow-md transition-all cursor-pointer group flex flex-col justify-between relative overflow-hidden"
               >
                 <div>
                   <div className="flex items-center justify-between">
@@ -1361,13 +1349,6 @@ export function ProcurementDashboardPage() {
                   <div className="mt-2.5">
                     <span className="text-2xl sm:text-3xl font-black text-rose-600 font-mono tracking-tight">
                       {formatAmount(kpiMetrics.totalReturnAmount, undefined, true)}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-1.5 mt-2">
-                    <span className="text-xs font-semibold text-rose-600">
-                      {kpiMetrics.returnCount} Debit Notes ({kpiMetrics.totalPurchaseAmount > 0
-                        ? ((kpiMetrics.totalReturnAmount / kpiMetrics.totalPurchaseAmount) * 100).toFixed(1)
-                        : 0}% of Purchases)
                     </span>
                   </div>
                 </div>

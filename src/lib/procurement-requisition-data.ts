@@ -1339,11 +1339,138 @@ export function setStoredInternalRequisitions(records: InternalRequisition[]) {
 }
 
 // -------------------------------------------------------------
+// SERVICE REQUISITION DEFAULT DATA
+// -------------------------------------------------------------
+
+export const DEFAULT_SERVICE_REQUISITIONS: PurchaseRequisition[] = [
+  {
+    id: "sr-2026-001",
+    prNumber: "SR-2026-000001",
+    prDate: "2026-09-24",
+    company: "Pakiza Knit Composite Ltd",
+    department: "Maintenance & Engineering",
+    requestedBy: "Tahmid Afsar Shapno",
+    designation: "Asst. Manager",
+    requiredDate: "2026-10-08",
+    priority: "Urgent",
+    purpose: "Annual preventive maintenance and calibration service for industrial HVAC chillers and utility boilers.",
+    itemCategory: "Electrical & Machinery",
+    storeWarehouse: "Central Engineering Store",
+    expectedDeliveryDate: "2026-10-05",
+    deliveryInstructions: "Coordinate with Chief Engineer at Utility Block before starting on-site service.",
+    items: [
+      {
+        id: "sri-1",
+        sl: 1,
+        itemId: "srv-hvac-01",
+        itemCode: "SRV-HVAC-001",
+        itemName: "HVAC Chiller Preventive Maintenance & Gas Top-up",
+        specification: "Quarterly inspection, condenser coil cleaning, compressor oil & pressure check",
+        brand: "Carrier Service",
+        origin: "Bangladesh",
+        itemCategory: "Electrical & Machinery",
+        uom: "SET",
+        quantity: 2,
+        requestedQuantity: 2,
+        requiredQuantity: 2,
+        estimatedUnitPrice: 65000,
+        estimatedAmount: 130000,
+        remarks: "Utility Block Chiller Unit 1 & 2",
+      },
+    ],
+    totalItemQuantity: 2,
+    totalEstimatedAmount: 130000,
+    budgetAvailableAmount: 500000,
+    remainingBudget: 370000,
+    attachments: [],
+    status: "Approved",
+    currentApprovalLevel: 4,
+    approvalHistory: [
+      {
+        level: 1,
+        stageName: "Requester Submission",
+        approverName: "Tahmid Afsar Shapno",
+        designation: "Asst. Manager (Requester)",
+        action: "Submitted",
+        dateTime: "2026-09-24 10:00 AM",
+        remarks: "Submitted for departmental verification.",
+      },
+      {
+        level: 2,
+        stageName: "Department Head Approval",
+        approverName: "Engr. Zahirul Islam",
+        designation: "Head of Engineering",
+        action: "Approved",
+        dateTime: "2026-09-24 03:15 PM",
+        remarks: "Service scope verified against annual utility maintenance schedule.",
+      },
+    ],
+    createdDate: "2026-09-24",
+    submittedDate: "2026-09-24",
+  },
+  {
+    id: "sr-2026-002",
+    prNumber: "SR-2026-000002",
+    prDate: "2026-09-26",
+    company: "Pakiza Apparels Ltd",
+    department: "Information Technology",
+    requestedBy: "Nazmul Huda",
+    designation: "IT Coordinator",
+    requiredDate: "2026-10-12",
+    priority: "Normal",
+    purpose: "Managed firewall security audit and structured fiber cabling service for Garments Floor 4.",
+    itemCategory: "IT Hardware",
+    storeWarehouse: "Main IT Central Store",
+    expectedDeliveryDate: "2026-10-10",
+    deliveryInstructions: "Execute cabling work after 6:00 PM to avoid floor network disruption.",
+    items: [
+      {
+        id: "sri-2",
+        sl: 1,
+        itemId: "srv-it-01",
+        itemCode: "SRV-IT-002",
+        itemName: "Fiber Optic Splicing & Network Rack Termination Service",
+        specification: "12-core OM3 fiber termination, OTDR testing, and patch panel labeling",
+        brand: "Cisco / Panduit Certified",
+        origin: "Bangladesh",
+        itemCategory: "IT Hardware",
+        uom: "LOT",
+        quantity: 1,
+        requestedQuantity: 1,
+        requiredQuantity: 1,
+        estimatedUnitPrice: 45000,
+        estimatedAmount: 45000,
+        remarks: "Floor 4 Server Rack Expansion",
+      },
+    ],
+    totalItemQuantity: 1,
+    totalEstimatedAmount: 45000,
+    budgetAvailableAmount: 300000,
+    remainingBudget: 255000,
+    attachments: [],
+    status: "Pending Approval",
+    currentApprovalLevel: 2,
+    approvalHistory: [
+      {
+        level: 1,
+        stageName: "Requester Submission",
+        approverName: "Nazmul Huda",
+        designation: "IT Coordinator",
+        action: "Submitted",
+        dateTime: "2026-09-26 11:20 AM",
+        remarks: "Submitted for approval.",
+      },
+    ],
+    createdDate: "2026-09-26",
+    submittedDate: "2026-09-26",
+  },
+];
+
+// -------------------------------------------------------------
 // STORAGE HELPERS WITH AUTO-NORMALIZATION
 // -------------------------------------------------------------
 
-export function getStoredPurchaseRequisitions(): PurchaseRequisition[] {
-  const records = getStoredData("proc_purchase_requisitions_v2", DEFAULT_PURCHASE_REQUISITIONS);
+function normalizeRequisitionRecords(records: PurchaseRequisition[]): PurchaseRequisition[] {
   return (records || []).map((p) => {
     const cost = p.totalEstimatedCost ?? p.totalEstimatedAmount ?? 0;
     return {
@@ -1409,8 +1536,22 @@ export function getStoredPurchaseRequisitions(): PurchaseRequisition[] {
   });
 }
 
+export function getStoredPurchaseRequisitions(): PurchaseRequisition[] {
+  const records = getStoredData("proc_purchase_requisitions_v2", DEFAULT_PURCHASE_REQUISITIONS);
+  return normalizeRequisitionRecords(records);
+}
+
 export function setStoredPurchaseRequisitions(records: PurchaseRequisition[]) {
   setStoredData("proc_purchase_requisitions_v2", records);
+}
+
+export function getStoredServiceRequisitions(): PurchaseRequisition[] {
+  const records = getStoredData("proc_service_requisitions_v1", DEFAULT_SERVICE_REQUISITIONS);
+  return normalizeRequisitionRecords(records);
+}
+
+export function setStoredServiceRequisitions(records: PurchaseRequisition[]) {
+  setStoredData("proc_service_requisitions_v1", records);
 }
 
 export function getStoredMonthlyBudgetRequisitions(): MonthlyBudgetRequisition[] {

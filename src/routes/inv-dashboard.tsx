@@ -1099,7 +1099,7 @@ export function InvDashboardPage() {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4.5">
-              {/* KPI Card A: Total Stock Value (Pastel Blue) */}
+              {/* KPI Card A: Total Stock Value (Light Blue Gradient) */}
               <div
                 onClick={() =>
                   handleDrilldown("/inv-report-stock-valuation", {
@@ -1107,7 +1107,7 @@ export function InvDashboardPage() {
                     store: selectedStore !== "All Stores" ? selectedStore : "",
                   })
                 }
-                className="bg-[#eff6ff] p-5 rounded-2xl border border-[#dbeafe] shadow-xs hover:border-blue-300 hover:shadow-md transition-all cursor-pointer group flex flex-col justify-between relative overflow-hidden"
+                className="bg-gradient-to-br from-[#eff6ff] via-[#e0edff] to-[#dbeafe] p-5 rounded-2xl border border-[#dbeafe] shadow-xs hover:border-blue-300 hover:shadow-md transition-all cursor-pointer group flex flex-col justify-between relative overflow-hidden"
               >
                 <div>
                   <div className="flex items-center justify-between">
@@ -1123,11 +1123,6 @@ export function InvDashboardPage() {
                       {currencyCfg.symbol} {formatAmount(totalStockValue, currencyCfg.format)}
                     </span>
                   </div>
-                  <div className="flex items-center gap-1.5 mt-2">
-                    <span className="text-xs font-semibold text-blue-600">
-                      Weighted Average Valuation
-                    </span>
-                  </div>
                 </div>
                 <div className="mt-4 pt-3 border-t border-blue-200/60 flex items-center justify-between text-xs font-semibold text-blue-700 group-hover:text-blue-800 transition">
                   <span>View Valuation Register</span>
@@ -1141,7 +1136,7 @@ export function InvDashboardPage() {
                 </div>
               </div>
 
-              {/* KPI Card B: Total Stock Quantity (Pastel Emerald) */}
+              {/* KPI Card B: Total Stock Quantity (Light Emerald Gradient) */}
               <div
                 onClick={() =>
                   handleDrilldown("/inv-report-stock-balance", {
@@ -1149,7 +1144,7 @@ export function InvDashboardPage() {
                     store: selectedStore !== "All Stores" ? selectedStore : "",
                   })
                 }
-                className="bg-[#f0fdf4] p-5 rounded-2xl border border-[#dcfce7] shadow-xs hover:border-emerald-300 hover:shadow-md transition-all cursor-pointer group flex flex-col justify-between relative overflow-hidden"
+                className="bg-gradient-to-br from-[#f0fdf4] via-[#e6fced] to-[#dcfce7] p-5 rounded-2xl border border-[#dcfce7] shadow-xs hover:border-emerald-300 hover:shadow-md transition-all cursor-pointer group flex flex-col justify-between relative overflow-hidden"
               >
                 <div>
                   <div className="flex items-center justify-between">
@@ -1170,15 +1165,6 @@ export function InvDashboardPage() {
                         : "Units (Mixed)"}
                     </span>
                   </div>
-                  <div className="mt-2" title={stockQuantityAnalysis.breakdownText}>
-                    <p className="text-xs font-semibold text-emerald-600 truncate">
-                      {stockQuantityAnalysis.isSingleUOM ? (
-                        `All items measured in ${stockQuantityAnalysis.primaryUOM}`
-                      ) : (
-                        stockQuantityAnalysis.breakdownText
-                      )}
-                    </p>
-                  </div>
                 </div>
                 <div className="mt-4 pt-3 border-t border-emerald-200/60 flex items-center justify-between text-xs font-semibold text-emerald-700 group-hover:text-emerald-800 transition">
                   <span>View Stock Balance Register</span>
@@ -1192,7 +1178,7 @@ export function InvDashboardPage() {
                 </div>
               </div>
 
-              {/* KPI Card C: Low / Critical Stock Items (Pastel Rose) */}
+              {/* KPI Card C: Low / Critical Stock Items (Light Rose Gradient) */}
               <div
                 onClick={() =>
                   handleDrilldown("/inv-report-stock-balance", {
@@ -1201,7 +1187,7 @@ export function InvDashboardPage() {
                     stockStatus: "Low Stock",
                   })
                 }
-                className="bg-[#fff1f2] p-5 rounded-2xl border border-[#ffe4e6] shadow-xs hover:border-rose-300 hover:shadow-md transition-all cursor-pointer group flex flex-col justify-between relative overflow-hidden"
+                className="bg-gradient-to-br from-[#fff1f2] via-[#ffe8ea] to-[#ffe4e6] p-5 rounded-2xl border border-[#ffe4e6] shadow-xs hover:border-rose-300 hover:shadow-md transition-all cursor-pointer group flex flex-col justify-between relative overflow-hidden"
               >
                 <div>
                   <div className="flex items-center justify-between">
@@ -1218,11 +1204,6 @@ export function InvDashboardPage() {
                     </span>
                     <span className="text-xs font-semibold text-slate-400 ml-1.5 font-sans">SKUs at Risk</span>
                   </div>
-                  <div className="flex items-center gap-2 mt-2">
-                    <span className="text-xs font-semibold text-rose-600">
-                      <strong className="text-rose-700">{stockHealthMetrics.criticalCount} Critical</strong> • {stockHealthMetrics.lowCount} Low Stock
-                    </span>
-                  </div>
                 </div>
                 <div className="mt-4 pt-3 border-t border-rose-200/60 flex items-center justify-between text-xs font-semibold text-rose-700 group-hover:text-rose-800 transition">
                   <span>View Replenishment Ledger</span>
@@ -1236,7 +1217,7 @@ export function InvDashboardPage() {
                 </div>
               </div>
 
-              {/* KPI Card D: In-Transit Transfers (Pastel Amber) */}
+              {/* KPI Card D: In-Transit Transfers (Light Amber Gradient) */}
               <div
                 onClick={() =>
                   handleDrilldown("/inv-report-stock-transfer", {
@@ -1244,7 +1225,7 @@ export function InvDashboardPage() {
                     store: selectedStore !== "All Stores" ? selectedStore : "",
                   })
                 }
-                className="bg-[#fffbeb] p-5 rounded-2xl border border-[#fef3c7] shadow-xs hover:border-amber-300 hover:shadow-md transition-all cursor-pointer group flex flex-col justify-between relative overflow-hidden"
+                className="bg-gradient-to-br from-[#fffbeb] via-[#fef6d8] to-[#fef3c7] p-5 rounded-2xl border border-[#fef3c7] shadow-xs hover:border-amber-300 hover:shadow-md transition-all cursor-pointer group flex flex-col justify-between relative overflow-hidden"
               >
                 <div>
                   <div className="flex items-center justify-between">
@@ -1260,11 +1241,6 @@ export function InvDashboardPage() {
                       {inTransitMetrics.count}
                     </span>
                     <span className="text-xs font-semibold text-slate-400 ml-1.5 font-sans">Consignments</span>
-                  </div>
-                  <div className="mt-2">
-                    <span className="text-xs font-semibold text-amber-700">
-                      {inTransitMetrics.quantity.toLocaleString()} units awaiting receipt
-                    </span>
                   </div>
                 </div>
                 <div className="mt-4 pt-3 border-t border-amber-200/60 flex items-center justify-between text-xs font-semibold text-amber-700 group-hover:text-amber-800 transition">

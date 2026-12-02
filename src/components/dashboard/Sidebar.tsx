@@ -84,6 +84,16 @@ export const nav: NavItem[] = [
     label: "SSP",
     icon: Briefcase,
     subitems: [
+      {
+        label: "My Requests",
+        hidden: true,
+        subitems: [
+          { label: "Dashboard", to: "/ssp-my-requests-dashboard" },
+          { label: "Material Requisition", to: "/ssp-material-requisition-list" },
+          { label: "Service Requisition", to: "/ssp-service-requisition-list" },
+          { label: "Store Return", to: "/inv-return-to-store-list" },
+        ],
+      },
       { label: "New Requisition", to: "/ssp-new-requisition" },
       { label: "My Requisition", to: "/ssp-my-requisition" },
       { label: "Implementation", to: "/ssp-implementation" },

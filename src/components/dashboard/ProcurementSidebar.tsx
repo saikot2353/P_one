@@ -156,6 +156,16 @@ export const nav: NavItem[] = [
     ],
   },
   {
+    label: "Service Requisition",
+    icon: FileText,
+    subitems: [
+      {
+        label: "Service Requisition",
+        to: "/procurement-service-requisition",
+      },
+    ],
+  },
+  {
     label: "Quotation Evaluation",
     icon: ClipboardCheck,
     subitems: [

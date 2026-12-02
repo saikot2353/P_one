@@ -284,6 +284,8 @@ export interface SupplierBill {
   otherCharges: number;
   otherChargeServiceItemIds?: string[];
   otherChargesBreakdown?: { id: string; name: string; code?: string; amount: number }[];
+  exchangeAvailable?: boolean;
+  exchangeItems?: { id: string; itemCode?: string; itemName: string; value: number; sourceExchangeNo?: string }[];
   adjustment: number;
   netBillAmount: number;
   roundOff: number;
@@ -1763,6 +1765,7 @@ const STORAGE_KEYS = {
   RECEIVE_LIST: "cripton_material_receive_list_v2",
   SUPPLIER_BILLS: "cripton_supplier_bills_v2",
   SUPPLIER_RETURNS: "cripton_supplier_returns_v2",
+  ASSET_EXCHANGES: "cripton_asset_exchanges_v1",
   OPENING_STOCKS: "cripton_opening_stocks_v2",
 };
 
@@ -1959,6 +1962,56 @@ export function getStoredSupplierReturns(): SupplierReturn[] {
 
 export function setStoredSupplierReturns(returns: SupplierReturn[]): void {
   setStoredData(STORAGE_KEYS.SUPPLIER_RETURNS, returns);
+}
+
+export function getStoredAssetExchanges(): SupplierReturn[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.ASSET_EXCHANGES);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (err) {
+    console.error("Error reading asset exchanges from Local Storage:", err);
+    return [];
+  }
+}
+
+export function setStoredAssetExchanges(exchanges: SupplierReturn[]): boolean {
+  if (typeof window === "undefined") return false;
+  const serialized = JSON.stringify(exchanges);
+  try {
+    localStorage.setItem(STORAGE_KEYS.ASSET_EXCHANGES, serialized);
+    window.dispatchEvent(new Event("asset_exchanges_updated"));
+    return true;
+  } catch (err) {
+    // Handle QuotaExceededError by pruning large re-seedable default caches and retrying
+    console.warn("Local Storage quota exceeded while saving Asset Exchange; pruning large default caches...", err);
+    const prunableKeys = [
+      "cripton_changes_history_v1",
+      "cripton_mm_route_catalog_v1",
+      "proc_items_v2",
+      "cripton_purchase_orders_v2",
+      "cripton_material_receipts_v2",
+      "cripton_po_items_v2",
+      "cripton_wo_items_v2",
+      "cripton_material_receive_list_v2",
+      "cripton_supplier_bills_v2",
+      "cripton_opening_stocks_v2",
+    ];
+    for (const k of prunableKeys) {
+      try {
+        localStorage.removeItem(k);
+        localStorage.setItem(STORAGE_KEYS.ASSET_EXCHANGES, serialized);
+        window.dispatchEvent(new Event("asset_exchanges_updated"));
+        return true;
+      } catch {
+        // continue pruning until space is available
+      }
+    }
+    console.error("Failed to save asset exchanges to Local Storage:", err);
+    return false;
+  }
 }
 
 export function getStoredOpeningStocks(): OpeningStockRecord[] {

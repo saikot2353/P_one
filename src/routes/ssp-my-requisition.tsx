@@ -26,6 +26,14 @@ import {
 import { GroupLeaveApplicationModal } from "@/components/ssp/GroupLeaveApplicationModal";
 import { IOURequisitionModal } from "@/components/ssp/IOURequisitionModal";
 import { SimRequisitionModal } from "@/components/ssp/SimRequisitionModal";
+import { SSPRequisitionPreviewModal } from "@/components/ssp/SSPRequisitionPreviewModal";
+import {
+  getSSPMyRequisitionItems,
+  reviewSSPRequisition,
+  SSPMyRequisitionUnifiedItem,
+} from "@/lib/ssp-requisition-store";
+import { toast } from "sonner";
+import { X, ShieldCheck, MessageSquare, ThumbsUp, ThumbsDown } from "lucide-react";
 
 export const Route = createFileRoute("/ssp-my-requisition")({
   component: MyRequisitionPage,
@@ -111,6 +119,11 @@ function MyRequisitionPage() {
   const [iouModalOpen, setIouModalOpen] = useState(false);
   const [simModalOpen, setSimModalOpen] = useState(false);
   const [selectedSimReq, setSelectedSimReq] = useState<any>(null);
+  const [sspItems, setSspItems] = useState<SSPMyRequisitionUnifiedItem[]>(() =>
+    getSSPMyRequisitionItems(),
+  );
+  const [reviewModalItem, setReviewModalItem] = useState<SSPMyRequisitionUnifiedItem | null>(null);
+  const [reviewComments, setReviewComments] = useState("");
 
   // States
   const [requester, setRequester] = useState("Tahmid Afsar");
@@ -165,7 +178,39 @@ function MyRequisitionPage() {
 
   const requesterOptions = [{ value: "Tahmid Afsar", label: "Tahmid Afsar (Assistant Manager)" }];
 
+  const handleReviewDecision = (decision: "Approved" | "Rejected", comments: string) => {
+    if (!reviewModalItem) return;
+    reviewSSPRequisition({
+      sourceType: reviewModalItem.sourceType,
+      id: reviewModalItem.id,
+      decision,
+      comments,
+      reviewerName: requester,
+    });
+    const refreshed = getSSPMyRequisitionItems();
+    setSspItems(refreshed);
+    const updatedItem = refreshed.find(
+      (i) => i.id === reviewModalItem.id && i.sourceType === reviewModalItem.sourceType,
+    );
+    setReviewModalItem(updatedItem || null);
+    toast.success(
+      `${reviewModalItem.sourceType} (${reviewModalItem.reqNum}) ${decision.toLowerCase()} successfully.`,
+    );
+  };
+
   const tableData: RequisitionRow[] = [
+    ...sspItems.map((item) => ({
+      id: `${item.sourceType}-${item.id}`,
+      reqNum: item.reqNum,
+      date: item.date,
+      status: item.status,
+      doc: item.doc,
+      note: item.note,
+      onClickView: () => {
+        setReviewComments("");
+        setReviewModalItem(item);
+      },
+    })),
     ...customRows.map((r) => ({
       ...r,
       onClickView: () => {
@@ -461,7 +506,9 @@ function MyRequisitionPage() {
                           className={`px-2 py-0.5 rounded text-[8px] font-black uppercase tracking-wider border ${
                             row.status === "Approved"
                               ? "bg-emerald-50 text-emerald-700 border-emerald-200/50"
-                              : "bg-amber-50 text-amber-700 border-amber-200/50"
+                              : row.status === "Rejected"
+                                ? "bg-rose-50 text-rose-700 border-rose-200/50"
+                                : "bg-amber-50 text-amber-700 border-amber-200/50"
                           }`}
                         >
                           {row.status}
@@ -520,6 +567,21 @@ function MyRequisitionPage() {
       <GroupLeaveApplicationModal open={groupLeaveModalOpen} onOpenChange={setGroupLeaveModalOpen} />
       <IOURequisitionModal isOpen={iouModalOpen} onClose={() => setIouModalOpen(false)} />
       <SimRequisitionModal open={simModalOpen} onOpenChange={setSimModalOpen} data={selectedSimReq} />
+
+      {/* Standardized SSP Requisition Review & Approval Preview Modal */}
+      <SSPRequisitionPreviewModal
+        open={Boolean(reviewModalItem)}
+        onClose={() => setReviewModalItem(null)}
+        requisitionType={
+          reviewModalItem?.sourceType === "Product Budget Request"
+            ? "Monthly Budget Requisition"
+            : reviewModalItem?.sourceType || "Store Requisition"
+        }
+        mbr={reviewModalItem?.rawMBR}
+        mr={reviewModalItem?.rawMR}
+        canReview={true}
+        onReviewDecision={handleReviewDecision}
+      />
     </div>
   );
 }

@@ -1,1029 +1,1731 @@
-import { useState, useMemo, useRef } from "react";
-import { createFileRoute, Link, useSearch } from "@tanstack/react-router";
+import { useState, useMemo, useEffect } from "react";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Sidebar } from "@/components/dashboard/Sidebar";
 import { Topbar } from "@/components/dashboard/Topbar";
-import { SearchableSelect } from "@/components/ui/searchable-select";
+import { registerSSPMBRId } from "@/lib/ssp-requisition-store";
+import { toast } from "sonner";
 import {
-  ChevronRight,
+  CalendarRange,
   Plus,
-  Trash2,
-  Camera,
-  FileText,
-  Send,
+  Search,
+  Filter,
   Eye,
-  Printer,
+  Edit,
+  Trash2,
+  X,
   CheckCircle2,
   Clock,
-  X,
+  AlertTriangle,
+  Building2,
+  Calendar,
+  Send,
+  Save,
+  ArrowLeft,
+  ChevronRight,
+  FileSpreadsheet,
   Layers,
-  ShoppingBag,
-  Search,
-  Check,
+  ArrowRightCircle,
+  FileText,
+  DollarSign,
+  Package,
+  Printer,
+  Tag,
+  Link2,
 } from "lucide-react";
-import { toast } from "sonner";
+import {
+  StandardPreviewReportModal,
+  StandardReportData,
+} from "@/components/reports/StandardPreviewReportModal";
+import { SSPRequisitionPreviewModal } from "@/components/ssp/SSPRequisitionPreviewModal";
+import {
+  MonthlyBudgetRequisition,
+  BudgetItem,
+  getStoredMonthlyBudgetRequisitions,
+  setStoredMonthlyBudgetRequisitions,
+  getStoredPurchaseRequisitions,
+  setStoredPurchaseRequisitions,
+  generateId,
+  PurchaseRequisition,
+} from "@/lib/procurement-requisition-data";
+import {
+  getStoredData,
+  WarehouseStore,
+  DEFAULT_WAREHOUSES,
+  ItemProductMaster,
+  DEFAULT_ITEMS,
+  ItemCategory,
+  DEFAULT_ITEM_CATEGORIES,
+} from "@/lib/procurement-master-data";
+import {
+  getStoredMaterialRequisitions,
+  MaterialRequisition,
+} from "@/lib/inventory-requisition-issue-data";
+
+interface BudgetSearch {
+  action?: "list" | "create" | "edit" | "view";
+  id?: string;
+}
 
 export const Route = createFileRoute("/ssp-product-budget-request")({
-  head: () => ({
-    meta: [
-      { title: "Product Budget Request — CRIPTON HRIS" },
-      {
-        name: "description",
-        content:
-          "Submit monthly purchase requests for General stationery, consumables, pantry supplies, ICT hardware, monitors, toner, and IT accessories.",
-      },
-    ],
-  }),
-  component: ProductBudgetRequestPage,
+  validateSearch: (search: Record<string, unknown>): BudgetSearch => {
+    return {
+      action: search.action as any,
+      id: search.id as string | undefined,
+    };
+  },
+  component: SSPProductBudgetRequestPage,
 });
 
-export type ProductType = "General" | "ICT";
+export default function SSPProductBudgetRequestPage() {
+  const search = Route.useSearch();
+  const navigate = useNavigate();
 
-interface RequisitionItem {
-  id: string;
-  item: string;
-  productType: ProductType;
-  category: string;
-  quantity: string;
-  justification: string;
-  forUse: string;
-  attachmentName?: string;
-}
-
-interface BudgetRequestRecord {
-  id: string;
-  reqType: string;
-  productType: ProductType;
-  category: string;
-  items: RequisitionItem[];
-  onBehalf: boolean;
-  onBehalfEmp?: string;
-  date: string;
-  status: "Pending HOD" | "Approved" | "Under Review";
-}
-
-const inputClass =
-  "w-full h-9.5 px-3.5 text-[13px] font-bold text-foreground bg-muted/40 dark:bg-slate-900/40 border border-border/80 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary/60 hover:border-border transition-all placeholder:text-muted-foreground/45";
-
-const labelClass =
-  "block text-[10px] font-bold text-muted-foreground/80 uppercase tracking-widest mb-1.5";
-
-function Field({
-  label,
-  required,
-  children,
-}: {
-  label: string;
-  required?: boolean;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="space-y-1">
-      <label className={labelClass}>
-        {label}
-        {required && <span className="text-rose-500 ml-0.5 font-bold">*</span>}
-      </label>
-      {children}
-    </div>
+  const [requisitions, setRequisitions] = useState<MonthlyBudgetRequisition[]>([]);
+  const [viewMode, setViewMode] = useState<"list" | "create" | "edit" | "view">(
+    search.action || "list"
   );
-}
+  const [activeReqId, setActiveReqId] = useState<string | null>(search.id || null);
 
-const GENERAL_CATEGORIES = [
-  "General Stationary",
-  "Pantry & Refreshment",
-  "Cleaning & Sanitation",
-  "Printing & Paper Supplies",
-  "Hardware & Electrical",
-  "Office Furniture & Fixtures",
-  "Safety & Protective Wear",
-];
+  // Filter & Search states
+  const [searchTerm, setSearchTerm] = useState("");
+  const [monthFilter, setMonthFilter] = useState<string>("All");
+  const [statusFilter, setStatusFilter] = useState<string>("All");
 
-const ICT_CATEGORIES = [
-  "IT Hardware & Computers",
-  "Monitors & Displays",
-  "Network & Connectivity",
-  "Toner & Printing Supplies",
-  "Power & UPS",
-  "IT Accessories & Cables",
-];
+  // Master Data Reference
+  const [itemsMaster, setItemsMaster] = useState<ItemProductMaster[]>([]);
+  const [categories, setCategories] = useState<ItemCategory[]>([]);
+  const [warehouses, setWarehouses] = useState<WarehouseStore[]>([]);
 
-const GENERAL_PRODUCTS_BY_CAT: Record<string, string[]> = {
-  "General Stationary": [
-    "Pad Ink 1Ltr",
-    "A4 Paper (80 GSM Box)",
-    "Ballpoint Pen (Blue)",
-    "Ballpoint Pen (Black)",
-    "Box File (Legal Size)",
-    "Sticky Notes (Yellow 3x3)",
-    "Stapler (Heavy Duty) & Pins",
-    "Highlighter Marker (Assorted)",
-    "Permanent Marker (Black)",
-    "Punching Machine (Double Hole)",
-    "Clear File Folder (A4)",
-    "Desk Organizer Tray",
-    "Scissors 8 inch",
-    "Glue Stick 35g",
-    "Calculator 12 Digits",
-    "Paper Clips Box",
-  ],
-  "Pantry & Refreshment": [
-    "Tea Bags (Box of 100)",
-    "Coffee Powder (200g Jar)",
-    "Sugar (1kg Packet)",
-    "Powder Milk (500g)",
-    "Paper Cups (Pack of 100)",
-    "Tissue Box (Facial)",
-    "Drinking Water 20L Jar",
-  ],
-  "Cleaning & Sanitation": [
-    "Floor Cleaner Liquid (5L)",
-    "Hand Wash Liquid (5L)",
-    "Glass Cleaner Spray (500ml)",
-    "Air Freshener (300ml)",
-    "Microfiber Cleaning Cloth",
-    "Dustbin (Plastic 15L)",
-    "Toilet Cleaner Harpic",
-  ],
-  "Printing & Paper Supplies": [
-    "Letterhead Paper (100 GSM)",
-    "Envelope (Standard DL)",
-    "Envelope (A4 Size Brown)",
-    "Receipt Voucher Book",
-    "Gate Pass Book",
-    "Voucher Binding File",
-  ],
-  "Hardware & Electrical": [
-    "Multiplug Extension Socket 5-port",
-    "LED Bulb 15W Daylight",
-    "AA Batteries (Pack of 4)",
-    "AAA Batteries (Pack of 4)",
-    "Wall Clock",
-  ],
-  "Office Furniture & Fixtures": [
-    "Executive Office Chair",
-    "Visitor Chair",
-    "Footrest Ergonomic",
-    "Whiteboard 4x3 Feet",
-    "Whiteboard Duster & Pens",
-  ],
-  "Safety & Protective Wear": [
-    "Safety Face Masks (Box of 50)",
-    "First Aid Medicine Kit",
-    "Nitrile Gloves (Box)",
-    "Safety Goggles",
-  ],
-};
+  // Item Search Modal State
+  const [itemSearchOpen, setItemSearchOpen] = useState(false);
+  const [itemSearchRowIndex, setItemSearchRowIndex] = useState<number | null>(null);
+  const [itemSearchQuery, setItemSearchQuery] = useState("");
+  const [duplicateAlertItem, setDuplicateAlertItem] = useState<string | null>(null);
 
-const ICT_PRODUCTS_BY_CAT: Record<string, string[]> = {
-  "IT Hardware & Computers": [
-    "Desktop Computer Core i5",
-    "Laptop Core i7 16GB RAM",
-    "16GB DDR4 RAM 3200MHz",
-    "512GB NVMe M.2 SSD",
-  ],
-  "Monitors & Displays": [
-    'Dell 24" IPS Monitor',
-    'HP 27" FHD Monitor',
-    "Dual Monitor Stand Arm",
-  ],
-  "Network & Connectivity": [
-    "Cisco 24-Port Gigabit Switch",
-    "Cat6 UTP Cable Roll (305m)",
-    "RJ45 Connectors (Pack of 100)",
-    "Ethernet LAN Adapter USB-C",
-  ],
-  "Toner & Printing Supplies": [
-    "HP LaserJet Pro MFP Printer",
-    "HP 85A Black Toner Cartridge",
-    "Canon NPG-59 Toner Cartridge",
-  ],
-  "Power & UPS": [
-    "APC 1200VA Offline UPS",
-    "UPS Replacement Battery 12V 7Ah",
-  ],
-  "IT Accessories & Cables": [
-    "Logitech Wireless Keyboard & Mouse Combo",
-    "Logitech USB Headset with Mic",
-    "HDMI to Type-C Converter Cable",
-    "Logitech C922 Pro Webcam",
-    "USB 3.0 4-Port Hub",
-    "Laptop Charger 65W Type-C",
-  ],
-};
+  useEffect(() => {
+    setRequisitions(getStoredMonthlyBudgetRequisitions());
+    setItemsMaster(getStoredData("cripton_master_item_creation", DEFAULT_ITEMS));
+    setCategories(getStoredData("cripton_master_item_category", DEFAULT_ITEM_CATEGORIES));
+    setWarehouses(getStoredData("cripton_master_warehouses", DEFAULT_WAREHOUSES));
+  }, []);
 
-const DUMMY_EMPLOYEES = [
-  "Md. Anik Islam (Deputy Manager - HR & Admin)",
-  "Rajebul Hasan Rajon (Executive - IT Systems)",
-  "Md. Zahidul Islam (COO - Operations)",
-  "Tahmid Afsar Shapno (Software Engineer)",
-  "Ayesha Siddiqua (Senior Accountant - Finance)",
-  "Kazi Farhan (Procurement Officer - Supply Chain)",
-];
+  const filteredMasterItems = useMemo(() => {
+    if (!itemSearchQuery.trim()) return itemsMaster;
+    const q = itemSearchQuery.toLowerCase();
+    return itemsMaster.filter((it) => {
+      return (
+        (it.itemCode && it.itemCode.toLowerCase().includes(q)) ||
+        (it.itemName && it.itemName.toLowerCase().includes(q)) ||
+        (it.specification && it.specification.toLowerCase().includes(q)) ||
+        (it.description && it.description.toLowerCase().includes(q)) ||
+        (it.brand && it.brand.toLowerCase().includes(q)) ||
+        (it.origin && it.origin.toLowerCase().includes(q)) ||
+        ((it.stockUOM || it.stockUom) && (it.stockUOM || it.stockUom || "").toLowerCase().includes(q))
+      );
+    });
+  }, [itemsMaster, itemSearchQuery]);
 
-function ProductBudgetRequestPage() {
-  const searchParams = useSearch({ strict: false }) as { type?: string };
-  const initialProductType: ProductType =
-    searchParams?.type?.toUpperCase() === "ICT" ? "ICT" : "General";
-
-  // Tab State: LIST vs CREATE
-  const [activeTab, setActiveTab] = useState<"MY_LIST" | "CREATE">("MY_LIST");
+  // Sync route search params
+  useEffect(() => {
+    if (search.action) setViewMode(search.action);
+    if (search.id) setActiveReqId(search.id);
+  }, [search.action, search.id]);
 
   // Form State
-  const [productType, setProductType] = useState<ProductType>(initialProductType);
-  const [reqType, setReqType] = useState("Regular Purchase Request");
-  const [category, setCategory] = useState<string>(
-    initialProductType === "ICT" ? ICT_CATEGORIES[0] : GENERAL_CATEGORIES[0]
-  );
-  const [product, setProduct] = useState("");
-  const [quantity, setQuantity] = useState("");
-  const [justification, setJustification] = useState("");
-
-  const handleProductTypeChange = (newType: ProductType) => {
-    setProductType(newType);
-    setCategory(newType === "ICT" ? ICT_CATEGORIES[0] : GENERAL_CATEGORIES[0]);
-    setProduct("");
-  };
-
-  // Table items list
-  const [items, setItems] = useState<RequisitionItem[]>([
-    {
-      id: "1",
-      item: "Pad Ink 1Ltr",
-      productType: "General",
-      category: "General Stationary",
-      quantity: "1 PCS",
-      justification: "Monthly office supply replenishment",
-      forUse: "Regular",
-    },
-    {
-      id: "2",
-      item: 'Dell 24" IPS Monitor',
-      productType: "ICT",
-      category: "Monitors & Displays",
-      quantity: "1 PCS",
-      justification: "Development workstation monitor upgrade",
-      forUse: "Regular",
-    },
-  ]);
-
-  // On Behalf
-  const [onBehalf, setOnBehalf] = useState(false);
-  const [onBehalfEmp, setOnBehalfEmp] = useState(DUMMY_EMPLOYEES[0]);
-
-  // File Attachment
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const [attachingItemId, setAttachingItemId] = useState<string | null>(null);
-
-  // Search & Modal
-  const [searchLedger, setSearchLedger] = useState("");
-  const [typeFilter, setTypeFilter] = useState<"All" | "General" | "ICT">("All");
-  const [selectedViewRecord, setSelectedViewRecord] = useState<BudgetRequestRecord | null>(null);
-
-  // Saved requests in local storage
-  const [savedRequests, setSavedRequests] = useState<BudgetRequestRecord[]>(() => {
-    const saved = localStorage.getItem("ssp_product_budget_requests");
-    if (saved) {
-      try {
-        return JSON.parse(saved);
-      } catch {
-        // ignore
-      }
-    }
-    return [
-      {
-        id: "REQ-2026-PBR-001",
-        reqType: "Regular Purchase Request",
-        productType: "General",
-        category: "General Stationary",
-        items: [
-          {
-            id: "1",
-            item: "Pad Ink 1Ltr",
-            productType: "General",
-            category: "General Stationary",
-            quantity: "1 PCS",
-            justification: "Monthly supply replenishment",
-            forUse: "Regular",
-          },
-        ],
-        onBehalf: false,
-        date: "08/09/2026",
-        status: "Pending HOD",
-      },
-      {
-        id: "REQ-2026-PBR-002",
-        reqType: "Regular Purchase Request",
-        productType: "ICT",
-        category: "Monitors & Displays",
-        items: [
-          {
-            id: "2",
-            item: 'Dell 24" IPS Monitor',
-            productType: "ICT",
-            category: "Monitors & Displays",
-            quantity: "1 PCS",
-            justification: "Station monitor replacement",
-            forUse: "Regular",
-          },
-        ],
-        onBehalf: true,
-        onBehalfEmp: "Rajebul Hasan Rajon (Executive - IT Systems)",
-        date: "09/09/2026",
-        status: "Approved",
-      },
-    ];
+  const [formData, setFormData] = useState<Omit<MonthlyBudgetRequisition, "id">>({
+    requisitionNumber: "",
+    requisitionDate: new Date().toISOString().split("T")[0],
+    budgetMonth: new Date().toISOString().substring(0, 7), // YYYY-MM
+    organization: "Pakiza Knit Composite Ltd.",
+    department: "Spinning & Production",
+    remarks: "",
+    status: "Draft",
+    totalEstimatedBudget: 0,
+    items: [],
+    taggedInternalRequisitions: [],
+    auditHistory: [],
   });
 
-  const categories = productType === "ICT" ? ICT_CATEGORIES : GENERAL_CATEGORIES;
+  // Tag Internal Requisition Modal State
+  const [tagModalOpen, setTagModalOpen] = useState(false);
+  const [tagSearchQuery, setTagSearchQuery] = useState("");
+  const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
 
-  const productOptions = useMemo(() => {
-    const sourceMap = productType === "ICT" ? ICT_PRODUCTS_BY_CAT : GENERAL_PRODUCTS_BY_CAT;
-    const list = sourceMap[category] || Object.values(sourceMap).flat();
-    return list.map((item) => ({
-      value: item,
-      label: item,
-    }));
-  }, [productType, category]);
+  const approvedInternalReqs = useMemo(() => {
+    const all = getStoredMaterialRequisitions();
+    return all.filter((mr) => mr.status === "Approved");
+  }, []);
 
-  // Handle Add Item
-  const handleAddItem = (e?: React.FormEvent) => {
-    if (e) {
-      e.preventDefault();
-    }
-
-    const selectedProduct = product.trim();
-    if (!selectedProduct) {
-      toast.error("Please select or enter a Product name!");
-      return;
-    }
-
-    const trimmedQty = quantity.trim();
-    let formattedQty = "1 PCS";
-    if (trimmedQty) {
-      formattedQty = /^\d+$/.test(trimmedQty) ? `${trimmedQty} PCS` : trimmedQty;
-    }
-
-    const finalJustification = justification.trim() || "-";
-
-    const forValue =
-      onBehalf && onBehalfEmp
-        ? onBehalfEmp
-        : reqType.includes("Regular")
-        ? "Regular"
-        : "Monthly";
-
-    const newItem: RequisitionItem = {
-      id: Date.now().toString(),
-      item: selectedProduct,
-      productType,
-      category: category || (productType === "ICT" ? "IT Hardware" : "General Stationary"),
-      quantity: formattedQty,
-      justification: finalJustification,
-      forUse: forValue,
-    };
-
-    setItems((prev) => [...prev, newItem]);
-    toast.success(`Added "${newItem.item}" to table!`);
-
-    setProduct("");
-    setQuantity("");
-    setJustification("");
-  };
-
-  const handleRemoveItem = (id: string) => {
-    setItems((prev) => prev.filter((it) => it.id !== id));
-  };
-
-  const handleTriggerAttachment = (id: string) => {
-    setAttachingItemId(id);
-    if (fileInputRef.current) {
-      fileInputRef.current.value = "";
-      fileInputRef.current.click();
-    }
-  };
-
-  const handleFileSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file || !attachingItemId) return;
-
-    setItems((prev) =>
-      prev.map((it) =>
-        it.id === attachingItemId ? { ...it, attachmentName: file.name } : it
-      )
+  const filteredApprovedReqs = useMemo(() => {
+    if (!tagSearchQuery.trim()) return approvedInternalReqs;
+    const q = tagSearchQuery.toLowerCase();
+    return approvedInternalReqs.filter(
+      (mr) =>
+        (mr.mrNumber && mr.mrNumber.toLowerCase().includes(q)) ||
+        (mr.requestedBy && mr.requestedBy.toLowerCase().includes(q)) ||
+        (mr.department && mr.department.toLowerCase().includes(q))
     );
-    toast.success(`Attached "${file.name}"`);
-    setAttachingItemId(null);
+  }, [approvedInternalReqs, tagSearchQuery]);
+
+  const handleTagSingle = (mr: MaterialRequisition) => {
+    const current = formData.taggedInternalRequisitions || [];
+    if (current.some((t) => t.id === mr.id || t.mrNumber === mr.mrNumber)) {
+      toast.info(`Internal requisition ${mr.mrNumber} is already tagged.`);
+      return;
+    }
+    const newTag = {
+      id: mr.id,
+      mrNumber: mr.mrNumber,
+      approvedDate: mr.approvedDate || mr.requisitionDate,
+      requestedBy: mr.requestedBy,
+      department: mr.department,
+    };
+    setFormData((prev) => ({
+      ...prev,
+      taggedInternalRequisitions: [...(prev.taggedInternalRequisitions || []), newTag],
+    }));
+    toast.success(`Tagged ${mr.mrNumber}`);
   };
 
-  const handleSubmit = () => {
-    if (items.length === 0) {
-      toast.error("Please add at least one item before submitting!");
+  const handleConfirmBatchTag = () => {
+    const current = formData.taggedInternalRequisitions || [];
+    const toAdd: Array<{ id: string; mrNumber: string; approvedDate?: string; requestedBy: string; department: string }> = [];
+    selectedTagIds.forEach((id) => {
+      const mr = approvedInternalReqs.find((r) => r.id === id);
+      if (mr && !current.some((t) => t.id === mr.id || t.mrNumber === mr.mrNumber) && !toAdd.some((t) => t.id === mr.id)) {
+        toAdd.push({
+          id: mr.id,
+          mrNumber: mr.mrNumber,
+          approvedDate: mr.approvedDate || mr.requisitionDate,
+          requestedBy: mr.requestedBy,
+          department: mr.department,
+        });
+      }
+    });
+
+    if (toAdd.length === 0) {
+      toast.info("Selected requisitions are already tagged.");
+    } else {
+      setFormData((prev) => ({
+        ...prev,
+        taggedInternalRequisitions: [...(prev.taggedInternalRequisitions || []), ...toAdd],
+      }));
+      toast.success(`Tagged ${toAdd.length} internal requisition(s)`);
+    }
+    setSelectedTagIds([]);
+    setTagModalOpen(false);
+  };
+
+  // Preview Report State
+  const [previewReportOpen, setPreviewReportOpen] = useState(false);
+  const [reportTargetRecord, setReportTargetRecord] = useState<MonthlyBudgetRequisition | null>(null);
+
+  const activeRequisition = useMemo(() => {
+    return requisitions.find((r) => r.id === activeReqId) || null;
+  }, [requisitions, activeReqId]);
+
+  const budgetReportData: StandardReportData = useMemo(() => {
+    const active = reportTargetRecord || (viewMode === "view" && activeRequisition ? activeRequisition : { ...formData, id: "active-budget" });
+    const itemsList = (active as any).items || [];
+    const totalQty = itemsList.reduce((acc: number, i: any) => acc + (Number(i.estimatedQuantity) || 0), 0);
+    const totalVal = (active as any).totalEstimatedBudget || itemsList.reduce((acc: number, i: any) => acc + (Number(i.estimatedAmount) || (Number(i.estimatedQuantity) * (i.estimatedUnitPrice || 0))), 0);
+
+    return {
+      reportType: "monthly-budget-requisition",
+      title: "Monthly Budget Requisition (MBR)",
+      documentNo: (active as any).requisitionNumber || (active as any).requisitionId || "MBR-2026-001",
+      documentDate: (active as any).requisitionDate || new Date().toISOString().slice(0, 10),
+      department: (active as any).department || "Spinning & Production",
+      status: (active as any).status || "Approved",
+      hideLogo: true,
+      hideDocHeaderInfo: true,
+      hideCompanyHeader: true,
+      metadata: [
+        { label: "MBR Number", value: (active as any).requisitionNumber || (active as any).requisitionId || "MBR-2026-001", highlight: true },
+        { label: "Requisition Date", value: (active as any).requisitionDate || "—" },
+        { label: "Budget Month", value: (active as any).budgetMonth || "—", highlight: true },
+        { label: "Department", value: (active as any).department || "—" },
+      ],
+      items: itemsList.map((item: any, idx: number) => ({
+        sl: idx + 1,
+        itemCode: item.itemCode || `ITM-${idx + 1}`,
+        itemName: item.itemName,
+        specification: item.specification || "—",
+        brandOrigin: `${item.brand || "Standard"} / ${item.origin || "Local"}`,
+        uom: item.uom,
+        quantity: item.estimatedQuantity || 0,
+        remarks: item.remarks || (item.prId ? `PR: ${item.prId}` : undefined),
+      })),
+      financials: [
+        { label: "Total Budget Quantity", value: `${totalQty.toLocaleString()} units` },
+      ],
+      remarks: (active as any).remarks || "Monthly material requirement budget plan approved for operational purchase.",
+      signatures: [
+        { role: "Prepared By", name: "Engr. Nazmul Huda", title: "Assistant Store Incharge", date: (active as any).requisitionDate },
+        { role: "Department Head", name: "Engr. Zahirul Islam", title: "Head of Spinning", date: (active as any).requisitionDate },
+        { role: "Budget Controller", name: "Md. Rafiqul Islam", title: "General Manager (Finance & Accounts)", date: (active as any).requisitionDate },
+        { role: "Authorized Director", name: "Rafiqul Islam Pakiza", title: "Director (SCM & Operations)", date: (active as any).requisitionDate },
+      ],
+    };
+  }, [reportTargetRecord, viewMode, activeRequisition, formData]);
+
+  const handleOpenCreate = () => {
+    const nextSeq = String(requisitions.length + 1).padStart(3, "0");
+    const nextNumber = `MBR-${new Date().getFullYear()}-${nextSeq}`;
+
+    setFormData({
+      requisitionNumber: nextNumber,
+      requisitionDate: new Date().toISOString().split("T")[0],
+      budgetMonth: new Date().toISOString().substring(0, 7),
+      organization: "Pakiza Knit Composite Ltd.",
+      department: "Production & Maintenance",
+      remarks: "Monthly planned requirements for operational spare parts and general materials.",
+      status: "Draft",
+      totalEstimatedBudget: 0,
+      taggedInternalRequisitions: [],
+      items: [
+        {
+          id: generateId(),
+          itemName: "",
+          itemCode: "",
+          category: "",
+          uom: "Pcs",
+          estimatedQuantity: 10,
+          estimatedUnitPrice: 0,
+          totalEstimatedAmount: 0,
+          issueId: "",
+          prId: "",
+          remarks: "",
+        },
+      ],
+      auditHistory: [
+        {
+          action: "Requisition Draft Created",
+          date: new Date().toISOString().replace("T", " ").substring(0, 19),
+          user: "Current User",
+        },
+      ],
+    });
+    setActiveReqId(null);
+    setViewMode("create");
+    navigate({ to: "/ssp-product-budget-request", search: { action: "create" } });
+  };
+
+  const handleOpenEdit = (req: MonthlyBudgetRequisition) => {
+    if (req.status === "Approved") {
+      toast.error("Approved budget requisitions cannot be edited.");
+      return;
+    }
+    setFormData({ ...req });
+    setActiveReqId(req.id);
+    setViewMode("edit");
+    navigate({ to: "/ssp-product-budget-request", search: { action: "edit", id: req.id } });
+  };
+
+  const [viewModalOpen, setViewModalOpen] = useState(false);
+  const [selectedMBRForView, setSelectedMBRForView] = useState<MonthlyBudgetRequisition | null>(null);
+
+  const handleOpenView = (req: MonthlyBudgetRequisition) => {
+    setSelectedMBRForView(req);
+    setViewModalOpen(true);
+  };
+
+  const handleBackToList = () => {
+    setViewMode("list");
+    setActiveReqId(null);
+    navigate({ to: "/ssp-product-budget-request", search: { action: "list" } });
+  };
+
+  // Item modifications
+  const handleAddItemRow = () => {
+    setFormData((prev) => ({
+      ...prev,
+      items: [
+        ...prev.items,
+        {
+          id: generateId(),
+          itemName: "",
+          itemCode: "",
+          category: "",
+          uom: "Pcs",
+          estimatedQuantity: 1,
+          estimatedUnitPrice: 0,
+          totalEstimatedAmount: 0,
+          issueId: "",
+          prId: "",
+          remarks: "",
+        },
+      ],
+    }));
+  };
+
+  const handleRemoveItemRow = (index: number) => {
+    if (formData.items.length === 1) {
+      toast.error("Requisition must have at least one line item.");
+      return;
+    }
+    const updated = formData.items.filter((_, i) => i !== index);
+    const total = updated.reduce((sum, item) => sum + (item.totalEstimatedAmount || 0), 0);
+    setFormData((prev) => ({
+      ...prev,
+      items: updated,
+      totalEstimatedBudget: total,
+    }));
+  };
+
+  const handleItemSelect = (index: number, itemId: string) => {
+    const selected = itemsMaster.find((i) => i.id === itemId);
+    if (!selected) return;
+
+    const updated = [...formData.items];
+    const unitPrice = selected.standardCost || (selected as any).standardPurchasePrice || selected.lastPurchasePrice || 100;
+    const qty = updated[index].estimatedQuantity || 1;
+
+    updated[index] = {
+      ...updated[index],
+      itemName: selected.itemName,
+      itemCode: selected.itemCode,
+      specification: selected.specification || selected.description || "",
+      brand: selected.brand || "Standard OEM",
+      origin: selected.origin || "Imported",
+      category: selected.categoryName || (selected as any).itemCategory || "General",
+      uom: (selected as any).stockUOM || selected.stockUom || (selected as any).purchaseUOM || "Pcs",
+      estimatedUnitPrice: unitPrice,
+      totalEstimatedAmount: qty * unitPrice,
+    };
+
+    const total = updated.reduce((sum, item) => sum + (item.totalEstimatedAmount || 0), 0);
+    setFormData((prev) => ({
+      ...prev,
+      items: updated,
+      totalEstimatedBudget: total,
+    }));
+  };
+
+  const handleSelectItemFromModal = (selected: ItemProductMaster) => {
+    if (itemSearchRowIndex === null) return;
+
+    // Check for duplicate item in requisition
+    const isDuplicate = formData.items.some(
+      (it, idx) =>
+        idx !== itemSearchRowIndex &&
+        ((it.itemCode && it.itemCode === selected.itemCode) ||
+          (it.itemName && it.itemName.trim().toLowerCase() === selected.itemName.trim().toLowerCase()))
+    );
+
+    if (isDuplicate) {
+      setItemSearchOpen(false);
+      setDuplicateAlertItem(selected.itemName);
       return;
     }
 
-    const newReqId = `REQ-2026-PBR-${String(savedRequests.length + 1).padStart(3, "0")}`;
+    const updated = [...formData.items];
+    const unitPrice = selected.standardCost || (selected as any).standardPurchasePrice || selected.lastPurchasePrice || 100;
+    const qty = updated[itemSearchRowIndex].estimatedQuantity || 1;
 
-    const newRecord: BudgetRequestRecord = {
-      id: newReqId,
-      reqType,
-      productType,
-      category,
-      items: [...items],
-      onBehalf,
-      onBehalfEmp: onBehalf ? onBehalfEmp : undefined,
-      date: new Date().toLocaleDateString("en-GB"),
-      status: "Pending HOD",
+    updated[itemSearchRowIndex] = {
+      ...updated[itemSearchRowIndex],
+      itemName: selected.itemName,
+      itemCode: selected.itemCode,
+      specification: selected.specification || selected.description || "",
+      brand: selected.brand || "Standard OEM",
+      origin: selected.origin || "Imported",
+      category: selected.categoryName || (selected as any).itemCategory || "General",
+      uom: (selected as any).stockUOM || selected.stockUom || (selected as any).purchaseUOM || "Pcs",
+      estimatedUnitPrice: unitPrice,
+      totalEstimatedAmount: qty * unitPrice,
     };
 
-    const updated = [newRecord, ...savedRequests];
-    setSavedRequests(updated);
-    localStorage.setItem("ssp_product_budget_requests", JSON.stringify(updated));
-
-    toast.success(`Requisition #${newReqId} submitted successfully!`);
-
-    setItems([]);
-    setProduct("");
-    setQuantity("");
-    setJustification("");
-    setActiveTab("MY_LIST");
+    const total = updated.reduce((sum, item) => sum + (item.totalEstimatedAmount || 0), 0);
+    setFormData((prev) => ({
+      ...prev,
+      items: updated,
+      totalEstimatedBudget: total,
+    }));
+    setItemSearchOpen(false);
+    setItemSearchRowIndex(null);
+    toast.success(`Selected item: ${selected.itemName}`);
   };
 
-  const filteredRequests = useMemo(() => {
-    return savedRequests.filter((req) => {
-      const matchesType = typeFilter === "All" || req.productType === typeFilter;
-      const matchesQuery =
-        !searchLedger.trim() ||
-        req.id.toLowerCase().includes(searchLedger.toLowerCase()) ||
-        req.reqType.toLowerCase().includes(searchLedger.toLowerCase()) ||
-        req.items.some(
-          (i) =>
-            i.item.toLowerCase().includes(searchLedger.toLowerCase()) ||
-            i.category.toLowerCase().includes(searchLedger.toLowerCase())
-        );
-      return matchesType && matchesQuery;
+  const handleItemChange = (index: number, field: keyof BudgetItem, val: any) => {
+    const updated = [...formData.items];
+    const current = { ...updated[index], [field]: val };
+
+    if (field === "estimatedQuantity" || field === "estimatedUnitPrice") {
+      const qty = Number(field === "estimatedQuantity" ? val : current.estimatedQuantity) || 0;
+      const price = Number(field === "estimatedUnitPrice" ? val : current.estimatedUnitPrice) || 0;
+      current.totalEstimatedAmount = qty * price;
+    }
+
+    updated[index] = current;
+    const total = updated.reduce((sum, item) => sum + (item.totalEstimatedAmount || 0), 0);
+
+    setFormData((prev) => ({
+      ...prev,
+      items: updated,
+      totalEstimatedBudget: total,
+    }));
+  };
+
+  const handleSave = (submitForApproval: boolean) => {
+    // Validation
+    if (!formData.requisitionNumber?.trim()) {
+      toast.error("Requisition number is required.");
+      return;
+    }
+    if (!formData.organization?.trim() || !formData.department?.trim()) {
+      toast.error("Organization and Department are required.");
+      return;
+    }
+    if (!formData.budgetMonth?.trim()) {
+      toast.error("Budget month is required.");
+      return;
+    }
+    if (formData.items.length === 0 || !formData.items[0].itemName.trim()) {
+      toast.error("Please add at least one valid item to the budget.");
+      return;
+    }
+
+    const newStatus = submitForApproval ? "Submitted" : formData.status || "Draft";
+    const now = new Date().toISOString().replace("T", " ").substring(0, 19);
+
+    if (viewMode === "create") {
+      const newRecord: MonthlyBudgetRequisition = {
+        ...formData,
+        id: generateId(),
+        status: newStatus,
+        auditHistory: [
+          ...(formData.auditHistory || []),
+          {
+            action: submitForApproval ? "Submitted for Approval" : "Draft Saved",
+            date: now,
+            user: "Current User",
+          },
+        ],
+      };
+      const updated = [newRecord, ...requisitions];
+      setStoredMonthlyBudgetRequisitions(updated);
+      registerSSPMBRId(newRecord.id);
+      setRequisitions(updated);
+      toast.success(
+        submitForApproval
+          ? `Budget Requisition ${newRecord.requisitionNumber} submitted for approval!`
+          : `Budget Requisition draft saved!`
+      );
+    } else if (viewMode === "edit" && activeReqId) {
+      const updated = requisitions.map((r) => {
+        if (r.id !== activeReqId) return r;
+        return {
+          ...formData,
+          id: activeReqId,
+          status: newStatus,
+          auditHistory: [
+            ...(formData.auditHistory || []),
+            {
+              action: submitForApproval ? "Submitted for Approval" : "Updated Draft",
+              date: now,
+              user: "Current User",
+            },
+          ],
+        };
+      });
+      setStoredMonthlyBudgetRequisitions(updated);
+      registerSSPMBRId(activeReqId);
+      setRequisitions(updated);
+      toast.success(
+        submitForApproval
+          ? `Budget Requisition submitted for approval!`
+          : `Budget Requisition changes saved!`
+      );
+    }
+
+    handleBackToList();
+  };
+
+  const handleDelete = (id: string) => {
+    if (!confirm("Are you sure you want to delete this monthly budget requisition?")) return;
+    const updated = requisitions.filter((r) => r.id !== id);
+    setStoredMonthlyBudgetRequisitions(updated);
+    setRequisitions(updated);
+    toast.success("Budget requisition deleted.");
+  };
+
+  // Convert Approved Budget Item to Purchase Requisition
+  const handleConvertToPR = (req: MonthlyBudgetRequisition) => {
+    if (req.status !== "Approved") {
+      toast.error("Only Approved Budget Requisitions can be converted into Purchase Requisitions.");
+      return;
+    }
+
+    const currentPRs = getStoredPurchaseRequisitions();
+    const nextSeq = String(currentPRs.length + 1).padStart(3, "0");
+    const prNumber = `PR-${new Date().getFullYear()}-${nextSeq}`;
+
+    const newPR: PurchaseRequisition = {
+      id: generateId(),
+      prNumber,
+      prDate: new Date().toISOString().split("T")[0],
+      requiredByDate: new Date(Date.now() + 14 * 86400000).toISOString().split("T")[0],
+      organization: req.organization,
+      department: req.department,
+      requesterName: "Budget Control Officer",
+      requesterDesignation: "Budget Admin",
+      costCenter: `${req.department} Operations`,
+      warehouseId: warehouses[0]?.id || "wh-1",
+      warehouseName: warehouses[0]?.storeName || "Central Spare Parts Warehouse",
+      requisitionType: "Budgeted",
+      priority: "Medium",
+      currency: "BDT",
+      purpose: `Procurement against Approved Monthly Budget: ${req.requisitionNumber} (${req.budgetMonth})`,
+      budgetHead: {
+        code: "OPEX-401",
+        name: "Monthly Operational & Spare Parts Budget",
+        allocatedAmount: (req.totalEstimatedBudget || 0) * 1.5,
+        utilizedAmount: 0,
+        remainingAmount: (req.totalEstimatedBudget || 0) * 1.5,
+        budgetAvailable: true,
+      },
+      status: "Draft",
+      totalEstimatedCost: req.totalEstimatedBudget || 0,
+      items: req.items.map((bItem, idx) => ({
+        id: generateId(),
+        itemCode: bItem.itemCode,
+        itemName: bItem.itemName,
+        categoryName: bItem.category,
+        uom: bItem.uom,
+        currentStock: 15,
+        requiredQuantity: bItem.estimatedQuantity,
+        estimatedUnitPrice: bItem.estimatedUnitPrice || 0,
+        totalEstimatedPrice: bItem.totalEstimatedAmount,
+        specifications: bItem.remarks || "As per monthly budget specification",
+        preferredBrand: "OEM Standard",
+        preferredOrigin: "Bangladesh / Import",
+        remarks: `Converted from Budget ${req.requisitionNumber} Item #${idx + 1}`,
+      })),
+      attachments: [],
+      approvalWorkflow: [
+        {
+          stageNumber: 1,
+          stageName: "Department Review",
+          approverRole: "Head of Department",
+          status: "Pending",
+        },
+      ],
+      auditHistory: [
+        {
+          action: `Converted from Monthly Budget Requisition ${req.requisitionNumber}`,
+          date: new Date().toISOString().replace("T", " ").substring(0, 19),
+          user: "Budget Control Admin",
+        },
+      ],
+    };
+
+    // Update Budget items with PR reference ID
+    const updatedBudgetItems = req.items.map((item) => ({
+      ...item,
+      prId: prNumber,
+    }));
+
+    const updatedBudgetReqs = requisitions.map((r) =>
+      r.id === req.id ? { ...r, items: updatedBudgetItems } : r
+    );
+
+    setStoredMonthlyBudgetRequisitions(updatedBudgetReqs);
+    setRequisitions(updatedBudgetReqs);
+
+    setStoredPurchaseRequisitions([newPR, ...currentPRs]);
+    toast.success(`Purchase Requisition ${prNumber} created from this budget requisition!`);
+    navigate({ to: "/procurement-purchase-requisition", search: { action: "view", id: newPR.id } });
+  };
+
+  // Filtered List
+  const filteredList = useMemo(() => {
+    return (requisitions || []).filter((r) => {
+      const reqNo = r.requisitionNumber || r.requisitionId || "";
+      const org = r.organization || r.company || "";
+      const dept = r.department || "";
+      const bMonth = r.budgetMonth || "";
+
+      const matchesSearch =
+        reqNo.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        org.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        dept.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        bMonth.includes(searchTerm);
+
+      const matchesMonth = monthFilter === "All" || bMonth === monthFilter;
+      const matchesStatus = statusFilter === "All" || r.status === statusFilter;
+
+      return matchesSearch && matchesMonth && matchesStatus;
     });
-  }, [savedRequests, searchLedger, typeFilter]);
+  }, [requisitions, searchTerm, monthFilter, statusFilter]);
+
+  const uniqueMonths = useMemo(() => {
+    return Array.from(new Set((requisitions || []).map((r) => r.budgetMonth || ""))).filter(Boolean).sort().reverse();
+  }, [requisitions]);
+
+  const totalBudgetSum = useMemo(() => {
+    return (requisitions || []).reduce((sum, r) => sum + (r.totalEstimatedBudget ?? r.estimatedRequirementValue ?? 0), 0);
+  }, [requisitions]);
 
   return (
-    <div className="min-h-screen flex bg-background text-foreground transition-colors duration-300">
+    <div className="flex h-screen bg-slate-50 font-sans antialiased text-slate-800">
       <Sidebar />
-      <main className="flex-1 min-w-0 flex flex-col relative">
+
+      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         <Topbar />
 
-        <div className="p-4 md:p-6 space-y-5">
-          {/* Header Card (Matching Manpower Requisitions Screenshot) */}
-          <div className="bg-card rounded-2xl border border-border/80 p-5 shadow-3xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
+          {/* Header */}
+          <div className="mb-6 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
             <div>
-              <div className="flex items-center gap-1.5 text-[10px] font-bold text-muted-foreground/60 uppercase tracking-widest mb-1.5">
-                <Link to="/" className="hover:text-primary transition-colors">
-                  HOME
-                </Link>
-                <ChevronRight className="size-2.5 text-muted-foreground/60" />
-                <Link to="/ssp-new-requisition" className="hover:text-primary transition-colors">
-                  SELF SERVICE PORTAL
-                </Link>
-                <ChevronRight className="size-2.5 text-muted-foreground/60" />
-                <span className="text-primary font-extrabold">PRODUCT BUDGET REQUEST</span>
+              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-indigo-600 mb-1">
+                <span>Purchase Requisition</span>
+                <ChevronRight className="w-3.5 h-3.5" />
+                <span>Monthly Budget Requisition</span>
               </div>
-              <h1 className="text-xl md:text-2xl font-black text-foreground flex items-center gap-2">
-                <div className="p-2 bg-primary/10 rounded-xl border border-primary/20 text-primary">
-                  <ShoppingBag className="size-6 text-primary" />
-                </div>
-                <span>Product Budget Request</span>
+              <h1 className="text-2xl font-bold tracking-tight text-slate-900 flex items-center gap-2.5">
+                <CalendarRange className="w-7 h-7 text-indigo-600" />
+                Monthly Budget Requisition
               </h1>
+              <p className="text-sm text-slate-500 mt-1">
+                Plan and estimate monthly department material requirements with Issue ID and PR ID tracking.
+              </p>
             </div>
-            <div className="flex items-center gap-2">
+
+            {viewMode === "list" ? (
               <button
-                onClick={() => setActiveTab(activeTab === "CREATE" ? "MY_LIST" : "CREATE")}
-                className="h-10 px-4 bg-primary hover:bg-primary-glow hover:shadow-primary/15 active:scale-[0.98] text-white font-extrabold text-xs rounded-xl shadow-xs transition duration-150 flex items-center gap-1.5 uppercase cursor-pointer"
+                onClick={handleOpenCreate}
+                className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 transition shadow-sm"
               >
-                {activeTab === "CREATE" ? (
-                  <>
-                    <FileText className="size-4" />
-                    <span>View Requisitions List</span>
-                  </>
-                ) : (
-                  <>
-                    <Plus className="size-4" />
-                    <span>Submit New Request</span>
-                  </>
-                )}
+                <Plus className="w-4 h-4" />
+                Create Monthly Budget
               </button>
-            </div>
+            ) : (
+              <button
+                onClick={handleBackToList}
+                className="inline-flex items-center gap-2 px-3 py-2 text-sm font-medium text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                Back to Budget List
+              </button>
+            )}
           </div>
 
-          {/* Workflow Pill Tabs (Matching Screenshot) */}
-          <div className="flex items-center gap-2 flex-wrap text-[10px] font-black uppercase tracking-wide select-none border-b border-border/30 pb-3">
-            <button
-              onClick={() => setActiveTab("MY_LIST")}
-              className={`px-3.5 py-1.5 rounded-lg border transition duration-150 flex items-center gap-1.5 ${
-                activeTab === "MY_LIST"
-                  ? "bg-slate-900 border-slate-900 text-white dark:bg-slate-100 dark:border-slate-100 dark:text-slate-950 font-bold"
-                  : "bg-muted/40 border-border hover:bg-muted text-muted-foreground font-semibold"
-              }`}
-            >
-              <FileText className="size-3.5" />
-              My Requests List ({savedRequests.length})
-            </button>
-            <button
-              onClick={() => setActiveTab("CREATE")}
-              className={`px-3.5 py-1.5 rounded-lg border transition duration-150 flex items-center gap-1.5 ${
-                activeTab === "CREATE"
-                  ? "bg-blue-600 border-blue-600 text-white font-bold"
-                  : "bg-muted/40 border-border hover:bg-blue-500/5 text-blue-600 font-semibold"
-              }`}
-            >
-              <Plus className="size-3.5" />
-              Create Product Requisition
-            </button>
-          </div>
-
-          {/* Hidden File Input */}
-          <input
-            type="file"
-            ref={fileInputRef}
-            onChange={handleFileSelected}
-            className="hidden"
-          />
-
-          {/* TAB: MY_LIST (Matching Screenshot) */}
-          {activeTab === "MY_LIST" && (
-            <div className="bg-card rounded-2xl border border-border/80 p-5 shadow-xs space-y-4 animate-in fade-in slide-in-from-bottom-2">
-              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-                <div className="flex items-center gap-3">
-                  <span className="text-[10px] font-black uppercase text-primary tracking-wider">
-                    Requisitions Submitted By Me
-                  </span>
-
-                  {/* Type Filter Pills */}
-                  <div className="inline-flex p-0.5 bg-muted/50 rounded-lg text-[10px] font-extrabold border border-border/50">
-                    {(["All", "General", "ICT"] as const).map((t) => (
-                      <button
-                        key={t}
-                        type="button"
-                        onClick={() => setTypeFilter(t)}
-                        className={`px-2.5 py-0.5 rounded-md transition-all ${
-                          typeFilter === t
-                            ? "bg-primary text-white shadow-2xs"
-                            : "text-muted-foreground hover:text-foreground"
-                        }`}
-                      >
-                        {t}
-                      </button>
-                    ))}
+          {viewMode === "list" ? (
+            /* List View */
+            <div className="space-y-6">
+              {/* Summary Cards */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div className="p-4 rounded-xl border border-slate-200 bg-white shadow-sm">
+                  <div className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1">
+                    Total Requisitions
                   </div>
+                  <div className="text-2xl font-bold text-slate-900">{requisitions.length}</div>
+                  <p className="text-xs text-slate-400 mt-1">Across all departments</p>
                 </div>
-
-                <div className="relative w-full sm:w-72">
-                  <Search className="size-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground/60" />
-                  <input
-                    type="text"
-                    value={searchLedger}
-                    onChange={(e) => setSearchLedger(e.target.value)}
-                    placeholder="Search my requests..."
-                    className="w-full h-8.5 pl-9 pr-3 rounded-lg bg-muted border border-border/40 focus:border-primary outline-none text-xs font-bold transition duration-200"
-                  />
+                <div className="p-4 rounded-xl border border-emerald-200 bg-emerald-50/50 shadow-sm">
+                  <div className="text-xs font-semibold text-emerald-700 uppercase tracking-wider mb-1">
+                    Approved Budgets
+                  </div>
+                  <div className="text-2xl font-bold text-emerald-900">
+                    {requisitions.filter((r) => r.status === "Approved").length}
+                  </div>
+                  <p className="text-xs text-emerald-600 mt-1">Active for PR conversion</p>
+                </div>
+                <div className="p-4 rounded-xl border border-amber-200 bg-amber-50/50 shadow-sm">
+                  <div className="text-xs font-semibold text-amber-700 uppercase tracking-wider mb-1">
+                    Under Review
+                  </div>
+                  <div className="text-2xl font-bold text-amber-900">
+                    {requisitions.filter((r) => r.status === "Submitted").length}
+                  </div>
+                  <p className="text-xs text-amber-600 mt-1">Awaiting budget committee</p>
                 </div>
               </div>
 
-              <div className="overflow-x-auto border border-border/50 rounded-xl shadow-3xs">
-                <table className="min-w-[900px] w-full border-collapse text-[10.5px] text-left">
-                  <thead>
-                    <tr className="bg-[#f8fafc] dark:bg-slate-800/20 text-slate-800 dark:text-slate-250 font-black border-b border-slate-200 dark:border-slate-800/80">
-                      <th className="px-4 py-3 font-extrabold">Req ID</th>
-                      <th className="px-4 py-3 font-extrabold">Type</th>
-                      <th className="px-4 py-3 font-extrabold">Req. Schedule</th>
-                      <th className="px-4 py-3 font-extrabold">Items Summary</th>
-                      <th className="px-4 py-3 font-extrabold text-center">Date</th>
-                      <th className="px-4 py-3 font-extrabold text-center">Delegation</th>
-                      <th className="px-4 py-3 font-extrabold text-center">Current Status</th>
-                      <th className="px-4 py-3 font-extrabold text-center">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-medium">
-                    {filteredRequests.map((r) => {
-                      let statusBadge =
-                        "bg-amber-100 text-amber-700 dark:bg-amber-950/20 dark:text-amber-400";
-                      if (r.status === "Approved")
-                        statusBadge =
-                          "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/20 dark:text-emerald-450";
-
-                      return (
-                        <tr
-                          key={r.id}
-                          className="hover:bg-slate-50/50 dark:hover:bg-slate-900/40 transition"
-                        >
-                          <td className="px-4 py-3 font-mono font-bold text-primary">{r.id}</td>
-                          <td className="px-4 py-3 font-bold text-foreground">
-                            <span
-                              className={`inline-flex items-center px-2 py-0.5 rounded text-[9.5px] font-black ${
-                                r.productType === "ICT"
-                                  ? "bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 border border-cyan-500/20"
-                                  : "bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20"
-                              }`}
-                            >
-                              {r.productType} Product
-                            </span>
-                          </td>
-                          <td className="px-4 py-3 font-bold text-muted-foreground">{r.reqType}</td>
-                          <td className="px-4 py-3 font-semibold text-foreground max-w-xs truncate">
-                            {r.items.map((i) => i.item).join(", ")}
-                          </td>
-                          <td className="px-4 py-3 text-center text-muted-foreground font-bold">
-                            {r.date}
-                          </td>
-                          <td className="px-4 py-3 text-center font-bold">
-                            {r.onBehalf ? (
-                              <span className="text-rose-600 dark:text-rose-400 font-bold">
-                                On Behalf
-                              </span>
-                            ) : (
-                              <span className="text-muted-foreground">Self</span>
-                            )}
-                          </td>
-                          <td className="px-4 py-3 text-center">
-                            <span
-                              className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[8.5px] font-black uppercase ${statusBadge}`}
-                            >
-                              <span
-                                className={`size-1 rounded-full ${
-                                  r.status === "Approved" ? "bg-emerald-500" : "bg-amber-500"
-                                }`}
-                              />
-                              {r.status}
-                            </span>
-                          </td>
-                          <td className="px-4 py-3 text-center">
-                            <div className="flex items-center justify-center gap-2">
-                              <button
-                                onClick={() => setSelectedViewRecord(r)}
-                                className="p-1.5 rounded-full border border-border hover:bg-primary/10 text-primary transition"
-                                title="View Requisition"
-                              >
-                                <Eye className="size-3.5" />
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                    {filteredRequests.length === 0 && (
-                      <tr>
-                        <td
-                          colSpan={8}
-                          className="px-4 py-12 text-center text-muted-foreground font-bold"
-                        >
-                          No requisitions found. Click "Submit New Request" to create one.
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
-
-          {/* TAB: CREATE (Form Workflow) */}
-          {activeTab === "CREATE" && (
-            <div className="bg-card rounded-2xl border border-border/80 p-6 shadow-xs space-y-5 animate-in fade-in slide-in-from-bottom-2">
-              <div className="border-b border-border/40 pb-3 flex items-center justify-between">
-                <span className="text-xs font-black uppercase tracking-wider text-primary">
-                  New Product Budget Requisition Form
-                </span>
-                <span className="text-[10px] text-muted-foreground font-bold uppercase tracking-widest">
-                  Fill items & add to queue before submitting
-                </span>
-              </div>
-
-              {/* Smart Inputs Grid */}
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                <Field label="Type" required>
-                  <select
-                    value={productType}
-                    onChange={(e) => handleProductTypeChange(e.target.value as ProductType)}
-                    className={inputClass}
-                  >
-                    <option value="General">General Product</option>
-                    <option value="ICT">ICT Product</option>
-                  </select>
-                </Field>
-
-                <Field label="Req. Type" required>
-                  <select
-                    value={reqType}
-                    onChange={(e) => setReqType(e.target.value)}
-                    className={inputClass}
-                  >
-                    <option value="Regular Purchase Request">Regular Purchase Request</option>
-                    <option value="Monthly Purchase Request">Monthly Purchase Request</option>
-                  </select>
-                </Field>
-
-                <Field label="Category" required>
-                  <select
-                    value={category}
-                    onChange={(e) => {
-                      setCategory(e.target.value);
-                      setProduct("");
-                    }}
-                    className={inputClass}
-                  >
-                    {categories.map((cat) => (
-                      <option key={cat} value={cat}>
-                        {cat}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-
-                <Field label="Product" required>
-                  <SearchableSelect
-                    options={productOptions}
-                    value={product}
-                    onChange={setProduct}
-                    placeholder={`Select ${productType} product...`}
-                    className="h-9.5 rounded-xl bg-muted/40 dark:bg-slate-900/40 border border-border/80 text-xs font-bold"
-                  />
-                </Field>
-
-                <Field label="Quantity" required>
-                  <input
-                    type="text"
-                    value={quantity}
-                    onChange={(e) => setQuantity(e.target.value)}
-                    placeholder="e.g. 1, 5, 2 Box"
-                    className={inputClass}
-                  />
-                </Field>
-
-                <Field label="Justification">
-                  <div className="flex items-center gap-2">
+              {/* Filters & Table */}
+              <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                <div className="p-4 border-b border-slate-200 bg-slate-50/60 flex flex-col md:flex-row items-center justify-between gap-3">
+                  <div className="relative w-full md:w-80">
+                    <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                     <input
                       type="text"
-                      value={justification}
-                      onChange={(e) => setJustification(e.target.value)}
-                      placeholder="Enter justification or purpose..."
-                      className={inputClass}
+                      placeholder="Search budget #, department, month..."
+                      value={searchTerm}
+                      onChange={(e) => setSearchTerm(e.target.value)}
+                      className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                     />
-                    <button
-                      type="button"
-                      onClick={() => handleAddItem()}
-                      className="h-9.5 px-4 bg-primary hover:bg-primary/90 text-white font-extrabold text-xs rounded-xl shadow-xs transition duration-150 shrink-0 flex items-center gap-1 uppercase"
-                    >
-                      <Plus className="size-4" /> Add
-                    </button>
                   </div>
-                </Field>
-              </div>
 
-              {/* Items Queue Table */}
-              <div className="border border-border/60 rounded-xl overflow-hidden shadow-3xs space-y-0">
-                <div className="bg-muted/40 px-4 py-2.5 border-b border-border/60 flex items-center justify-between">
-                  <span className="text-[10px] font-black uppercase text-foreground tracking-wider flex items-center gap-1.5">
-                    <Layers className="size-3.5 text-primary" />
-                    Requested Items Queue ({items.length})
-                  </span>
+                  <div className="flex items-center gap-3 w-full md:w-auto">
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs text-slate-500 font-medium">Month:</span>
+                      <select
+                        value={monthFilter}
+                        onChange={(e) => setMonthFilter(e.target.value)}
+                        className="text-xs bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                      >
+                        <option value="All">All Months</option>
+                        {uniqueMonths.map((m) => (
+                          <option key={m} value={m}>
+                            {m}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs text-slate-500 font-medium">Status:</span>
+                      <select
+                        value={statusFilter}
+                        onChange={(e) => setStatusFilter(e.target.value)}
+                        className="text-xs bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                      >
+                        <option value="All">All Statuses</option>
+                        <option value="Draft">Draft</option>
+                        <option value="Submitted">Submitted</option>
+                        <option value="Approved">Approved</option>
+                        <option value="Rejected">Rejected</option>
+                      </select>
+                    </div>
+                  </div>
                 </div>
 
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse text-[11px]">
+                  <table className="w-full text-left border-collapse">
                     <thead>
-                      <tr className="bg-[#f8fafc] dark:bg-slate-800/30 text-slate-800 dark:text-slate-200 font-extrabold border-b border-border/60 uppercase">
-                        <th className="py-2.5 px-4 w-10 text-center">#</th>
-                        <th className="py-2.5 px-4">Item</th>
-                        <th className="py-2.5 px-4">Type / Category</th>
-                        <th className="py-2.5 px-4">Quantity</th>
-                        <th className="py-2.5 px-4">Justification</th>
-                        <th className="py-2.5 px-4">For</th>
-                        <th className="py-2.5 px-4 text-center">Attach</th>
-                        <th className="py-2.5 px-4 text-right">Action</th>
+                      <tr className="border-b border-slate-200 bg-slate-100/75 text-[11px] font-semibold text-slate-600 uppercase tracking-wider">
+                        <th className="py-3 px-4">Budget Requisition #</th>
+                        <th className="py-3 px-4">Budget Month</th>
+                        <th className="py-3 px-4">Department</th>
+                        <th className="py-3 px-4 text-center">Items</th>
+                        <th className="py-3 px-4 text-center">Status</th>
+                        <th className="py-3 px-4 text-right">Actions</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-border/40 font-medium">
-                      {items.length === 0 ? (
+                    <tbody className="divide-y divide-slate-100 text-sm">
+                      {filteredList.length === 0 ? (
                         <tr>
-                          <td colSpan={8} className="py-8 text-center text-muted-foreground font-bold">
-                            No items queued. Fill out the fields above and click "+ Add".
+                          <td colSpan={6} className="py-12 text-center text-slate-400">
+                            <CalendarRange className="w-10 h-10 mx-auto text-slate-300 mb-2" />
+                            <p className="font-medium text-slate-600">No monthly budget requisitions found</p>
+                            <p className="text-xs text-slate-400 mt-0.5">
+                              Create a new monthly requirement estimate to get started.
+                            </p>
                           </td>
                         </tr>
                       ) : (
-                        items.map((item, idx) => (
-                          <tr
-                            key={item.id}
-                            className="hover:bg-muted/30 transition-colors"
-                          >
-                            <td className="py-2.5 px-4 text-center font-bold text-muted-foreground">
-                              {idx + 1}
+                        filteredList.map((req) => {
+                          const reqNo = req.requisitionNumber || req.requisitionId || "MBR";
+                          const org = req.organization || req.company || "Pakiza Group";
+                          const itemsCount = req.items?.length || 0;
+
+                          return (
+                          <tr key={req.id} className="hover:bg-slate-50/80 transition group">
+                            <td className="py-3.5 px-4">
+                              <div className="font-semibold text-indigo-600">{reqNo}</div>
+                              <div className="text-xs text-slate-400 flex items-center gap-1 mt-0.5">
+                                <Calendar className="w-3 h-3" />
+                                {req.requisitionDate}
+                              </div>
                             </td>
-                            <td className="py-2.5 px-4 font-black text-foreground">
-                              {item.item}
+                            <td className="py-3.5 px-4">
+                              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-100">
+                                <Calendar className="w-3 h-3 text-indigo-500" />
+                                {req.budgetMonth}
+                              </span>
                             </td>
-                            <td className="py-2.5 px-4 text-muted-foreground font-semibold">
-                              <span className="font-bold text-primary">{item.productType}</span>: {item.category}
+                            <td className="py-3.5 px-4">
+                              <div className="font-medium text-slate-800">{req.department}</div>
                             </td>
-                            <td className="py-2.5 px-4 font-extrabold text-foreground">
-                              {item.quantity}
+                            <td className="py-3.5 px-4 text-center">
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium bg-slate-100 text-slate-700">
+                                {itemsCount} items
+                              </span>
                             </td>
-                            <td className="py-2.5 px-4 text-muted-foreground max-w-xs truncate">
-                              {item.justification}
-                            </td>
-                            <td className="py-2.5 px-4 text-muted-foreground font-semibold">
-                              {item.forUse}
-                            </td>
-                            <td className="py-2.5 px-4 text-center">
-                              {item.attachmentName ? (
-                                <span className="text-[10px] text-emerald-600 font-bold bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded-md">
-                                  {item.attachmentName}
-                                </span>
-                              ) : (
-                                <button
-                                  type="button"
-                                  onClick={() => handleTriggerAttachment(item.id)}
-                                  className="p-1.5 text-muted-foreground hover:text-primary transition"
-                                  title="Attach file"
-                                >
-                                  <Camera className="size-3.5" />
-                                </button>
-                              )}
-                            </td>
-                            <td className="py-2.5 px-4 text-right">
-                              <button
-                                type="button"
-                                onClick={() => handleRemoveItem(item.id)}
-                                className="p-1.5 text-muted-foreground hover:text-rose-500 transition"
-                                title="Remove item"
+                            <td className="py-3.5 px-4 text-center">
+                              <span
+                                className={`inline-flex items-center gap-1 px-2.5 py-0.5 text-xs font-semibold rounded-full ${
+                                  req.status === "Approved"
+                                    ? "bg-emerald-100 text-emerald-800"
+                                    : req.status === "Submitted"
+                                    ? "bg-amber-100 text-amber-800"
+                                    : req.status === "Returned"
+                                    ? "bg-amber-100 text-amber-800"
+                                    : req.status === "Rejected"
+                                    ? "bg-rose-100 text-rose-800"
+                                    : "bg-slate-100 text-slate-700"
+                                }`}
                               >
-                                <Trash2 className="size-3.5" />
-                              </button>
+                                {req.status}
+                              </span>
+                            </td>
+                            <td className="py-3.5 px-4 text-right">
+                              <div className="flex items-center justify-end gap-1.5">
+                                <button
+                                  onClick={() => {
+                                    setReportTargetRecord(req);
+                                    setPreviewReportOpen(true);
+                                  }}
+                                  className="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-slate-100 rounded-lg transition cursor-pointer"
+                                  title="Preview Report"
+                                >
+                                  <Printer className="w-4 h-4" />
+                                </button>
+                                <button
+                                  onClick={() => handleOpenView(req)}
+                                  className="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-slate-100 rounded-lg transition"
+                                  title="View Details"
+                                >
+                                  <Eye className="w-4 h-4" />
+                                </button>
+                                {req.status === "Approved" && (
+                                  <button
+                                    onClick={() => handleConvertToPR(req)}
+                                    className="p-1.5 text-emerald-600 hover:bg-emerald-50 rounded-lg transition"
+                                    title="Create Purchase Requisition from this Budget"
+                                  >
+                                    <ArrowRightCircle className="w-4 h-4" />
+                                  </button>
+                                )}
+                                {req.status !== "Approved" && (
+                                  <>
+                                    <button
+                                      onClick={() => handleOpenEdit(req)}
+                                      className="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-slate-100 rounded-lg transition"
+                                      title="Edit Budget"
+                                    >
+                                      <Edit className="w-4 h-4" />
+                                    </button>
+                                    <button
+                                      onClick={() => handleDelete(req.id)}
+                                      className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-slate-100 rounded-lg transition"
+                                      title="Delete"
+                                    >
+                                      <Trash2 className="w-4 h-4" />
+                                    </button>
+                                  </>
+                                )}
+                              </div>
                             </td>
                           </tr>
-                        ))
+                          );
+                        })
                       )}
                     </tbody>
                   </table>
                 </div>
               </div>
+            </div>
+          ) : viewMode === "view" && activeRequisition ? (
+            /* View Details Mode */
+            <div className="space-y-6">
+              {(() => {
+                const reqNo = activeRequisition.requisitionNumber || activeRequisition.requisitionId || "MBR";
+                const org = activeRequisition.organization || activeRequisition.company || "Pakiza Group";
+                const totalBudget = activeRequisition.totalEstimatedBudget ?? activeRequisition.estimatedRequirementValue ?? 0;
+                const itemsList = activeRequisition.items || [];
+                const auditList = activeRequisition.auditHistory || [];
 
-              {/* Bottom Actions Row */}
-              <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-3 border-t border-border/40">
-                <div className="flex items-center gap-3 w-full sm:w-auto">
-                  <label className="flex items-center gap-2 cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      checked={onBehalf}
-                      onChange={(e) => setOnBehalf(e.target.checked)}
-                      className="w-4 h-4 rounded border-border text-rose-500 focus:ring-rose-500"
-                    />
-                    <span className="text-xs font-bold text-rose-600 dark:text-rose-400 uppercase tracking-wider">
-                      On Behalf :
+                return (
+                  <>
+              <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xl font-bold text-slate-900">
+                      {reqNo}
                     </span>
-                  </label>
-
-                  {onBehalf && (
-                    <div className="w-64 sm:w-72">
-                      <select
-                        value={onBehalfEmp}
-                        onChange={(e) => setOnBehalfEmp(e.target.value)}
-                        className={inputClass}
-                      >
-                        {DUMMY_EMPLOYEES.map((emp) => (
-                          <option key={emp} value={emp}>
-                            {emp}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  )}
+                    <span
+                      className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${
+                        activeRequisition.status === "Approved"
+                          ? "bg-emerald-100 text-emerald-800"
+                          : activeRequisition.status === "Submitted"
+                          ? "bg-amber-100 text-amber-800"
+                          : "bg-slate-100 text-slate-700"
+                      }`}
+                    >
+                      {activeRequisition.status}
+                    </span>
+                    <span className="px-2 py-0.5 rounded text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-100">
+                      Month: {activeRequisition.budgetMonth}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-500 mt-1">
+                    Created on {activeRequisition.requisitionDate} • {org} (
+                    {activeRequisition.department})
+                  </p>
                 </div>
 
                 <div className="flex items-center gap-2">
                   <button
-                    type="button"
-                    onClick={() => setActiveTab("MY_LIST")}
-                    className="h-10 px-4 bg-muted hover:bg-muted/80 text-foreground font-bold text-xs rounded-xl transition uppercase"
+                    onClick={() => {
+                      setReportTargetRecord(null);
+                      setPreviewReportOpen(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-lg hover:bg-indigo-100 transition cursor-pointer"
+                    title="Preview Standard Report"
                   >
-                    Cancel
+                    <Printer className="w-4 h-4" />
+                    Preview Report
                   </button>
-                  <button
-                    type="button"
-                    onClick={handleSubmit}
-                    className="h-10 px-6 bg-primary hover:bg-primary-glow text-white font-extrabold text-xs rounded-xl shadow-xs transition uppercase flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <Send className="size-3.5" /> Submit Requisition
-                  </button>
+                  {activeRequisition.status === "Approved" && (
+                    <button
+                      onClick={() => handleConvertToPR(activeRequisition)}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 transition shadow-sm"
+                    >
+                      <ArrowRightCircle className="w-4 h-4" />
+                      Create PR from Budget
+                    </button>
+                  )}
+                  {activeRequisition.status !== "Approved" && (
+                    <button
+                      onClick={() => handleOpenEdit(activeRequisition)}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-lg hover:bg-indigo-100 transition"
+                    >
+                      <Edit className="w-4 h-4" />
+                      Edit Budget
+                    </button>
+                  )}
                 </div>
               </div>
-            </div>
-          )}
-        </div>
-      </main>
 
-      {/* View Record Modal */}
-      {selectedViewRecord && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-card rounded-2xl max-w-xl w-full border border-border shadow-2xl overflow-hidden animate-in fade-in zoom-in-95">
-            <div className="bg-primary text-white px-5 py-4 flex items-center justify-between">
-              <div>
-                <h3 className="text-sm font-black flex items-center gap-1.5">
-                  <FileText className="size-4 text-white" />
-                  Requisition #{selectedViewRecord.id}
+              {/* Tagged Internal Requisitions (View Mode) */}
+              {activeRequisition.taggedInternalRequisitions && activeRequisition.taggedInternalRequisitions.length > 0 && (
+                <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+                  <h3 className="text-sm font-bold text-slate-900 mb-3 flex items-center gap-2">
+                    <Link2 className="w-4 h-4 text-indigo-600" />
+                    Tagged Internal Requisitions ({activeRequisition.taggedInternalRequisitions.length})
+                  </h3>
+                  <div className="overflow-x-auto border border-slate-200 rounded-lg">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200 text-[11px] uppercase tracking-wider">
+                          <th className="py-2 px-3">Internal Requisition ID</th>
+                          <th className="py-2 px-3">Approval Date</th>
+                          <th className="py-2 px-3">Requested By</th>
+                          <th className="py-2 px-3">Department</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {activeRequisition.taggedInternalRequisitions.map((t) => (
+                          <tr key={t.id} className="hover:bg-slate-50/50">
+                            <td className="py-2 px-3 font-semibold text-indigo-600">{t.mrNumber}</td>
+                            <td className="py-2 px-3 text-slate-600">{t.approvedDate || "—"}</td>
+                            <td className="py-2 px-3 font-medium text-slate-800">{t.requestedBy}</td>
+                            <td className="py-2 px-3 text-slate-600">{t.department}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+
+              {/* Items Table with Issue ID & PR ID */}
+              <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                <div className="p-4 border-b border-slate-200 bg-slate-50/60 flex items-center justify-between">
+                  <h2 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
+                    <Layers className="w-4 h-4 text-indigo-600" />
+                    Estimated Material Requirements & Tracking ({itemsList.length} items)
+                  </h2>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs min-w-[850px]">
+                    <thead>
+                      <tr className="border-b border-slate-200 bg-slate-100/75 font-semibold text-slate-600 uppercase tracking-wider text-[11px]">
+                        <th className="py-2.5 px-3 w-10">#</th>
+                        <th className="py-2.5 px-3 min-w-[200px]">Item Name</th>
+                        <th className="py-2.5 px-3 min-w-[150px]">Specification</th>
+                        <th className="py-2.5 px-3 w-28">Brand</th>
+                        <th className="py-2.5 px-3 w-28">Origin</th>
+                        <th className="py-2.5 px-3 w-20">UOM</th>
+                        <th className="py-2.5 px-3 text-right w-24">Est. Req Qty</th>
+                        <th className="py-2.5 px-3 text-center bg-indigo-50/50 w-28">Issue ID</th>
+                        <th className="py-2.5 px-3 text-center bg-indigo-50/50 w-28">PR ID</th>
+                        <th className="py-2.5 px-3">Remarks</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {itemsList.map((item, idx) => {
+                        const qty = item.estimatedQuantity ?? 1;
+
+                        return (
+                        <tr key={item.id} className="hover:bg-slate-50/80 transition">
+                          <td className="py-3 px-3 text-slate-400 font-medium">{idx + 1}</td>
+                          <td className="py-3 px-3 font-semibold text-slate-900">{item.itemName}</td>
+                          <td className="py-3 px-3 text-slate-600">{item.specification || (item as any).specifications || "—"}</td>
+                          <td className="py-3 px-3 text-slate-600">{item.brand || "Standard OEM"}</td>
+                          <td className="py-3 px-3 text-slate-600">{item.origin || "Imported"}</td>
+                          <td className="py-3 px-3 font-medium text-slate-700">{item.uom}</td>
+                          <td className="py-3 px-3 text-right font-bold text-slate-900">
+                            {qty.toLocaleString()}
+                          </td>
+                          <td className="py-3 px-3 text-center bg-indigo-50/30">
+                            {item.issueId ? (
+                              <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-100 text-emerald-800">
+                                {item.issueId}
+                              </span>
+                            ) : (
+                              <span className="text-[11px] text-slate-400 italic">Not issued yet</span>
+                            )}
+                          </td>
+                          <td className="py-3 px-3 text-center bg-indigo-50/30">
+                            {item.prId ? (
+                              <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-indigo-100 text-indigo-800">
+                                {item.prId}
+                              </span>
+                            ) : (
+                              <span className="text-[11px] text-slate-400 italic">Not in PR yet</span>
+                            )}
+                          </td>
+                          <td className="py-3 px-3 text-slate-600">{item.remarks || "—"}</td>
+                        </tr>
+                      );})}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {/* Remarks & Purpose (Audit Trail Hidden as per requirement) */}
+              <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
+                <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
+                  Remarks & Purpose
                 </h3>
-                <p className="text-[11px] text-white/80 font-semibold">
-                  Submitted {selectedViewRecord.date} • {selectedViewRecord.productType} Product Request
+                <p className="text-xs text-slate-600 bg-slate-50 p-3 rounded-lg border border-slate-200 leading-relaxed">
+                  {activeRequisition.remarks || "No additional remarks specified."}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setSelectedViewRecord(null)}
-                className="p-1 rounded-lg text-white/80 hover:text-white hover:bg-white/20 transition"
-              >
-                <X className="size-4" />
-              </button>
+                  </>
+                );
+              })()}
             </div>
+          ) : (
+            /* Create / Edit Form */
+            <div className="space-y-6">
+              {/* Form Header */}
+              <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
+                <h2 className="text-base font-bold text-slate-900 mb-4 flex items-center gap-2">
+                  <FileSpreadsheet className="w-5 h-5 text-indigo-600" />
+                  {viewMode === "create" ? "Create Monthly Budget Requisition" : "Edit Monthly Budget Requisition"}
+                </h2>
 
-            <div className="p-5 space-y-4 max-h-[70vh] overflow-y-auto">
-              <div className="grid grid-cols-2 gap-3 p-3.5 bg-muted/40 rounded-xl border border-border/50 text-xs">
-                <div>
-                  <span className="text-muted-foreground block font-bold text-[9.5px] uppercase tracking-wider">
-                    Req. Type
-                  </span>
-                  <span className="font-extrabold text-foreground">
-                    {selectedViewRecord.reqType}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-muted-foreground block font-bold text-[9.5px] uppercase tracking-wider">
-                    Status
-                  </span>
-                  <span className="font-extrabold text-amber-600">{selectedViewRecord.status}</span>
-                </div>
-                <div>
-                  <span className="text-muted-foreground block font-bold text-[9.5px] uppercase tracking-wider">
-                    Delegation
-                  </span>
-                  <span className="font-extrabold text-foreground">
-                    {selectedViewRecord.onBehalf ? "On Behalf" : "Self Request"}
-                  </span>
-                </div>
-                {selectedViewRecord.onBehalfEmp && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 text-xs">
                   <div>
-                    <span className="text-muted-foreground block font-bold text-[9.5px] uppercase tracking-wider">
-                      On Behalf Of
+                    <label className="block font-semibold text-slate-700 mb-1">Requisition Date*</label>
+                    <input
+                      type="date"
+                      value={formData.requisitionDate}
+                      onChange={(e) => setFormData({ ...formData, requisitionDate: e.target.value })}
+                      className="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Budget Month* (YYYY-MM)</label>
+                    <input
+                      type="month"
+                      value={formData.budgetMonth}
+                      onChange={(e) => setFormData({ ...formData, budgetMonth: e.target.value })}
+                      className="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 font-semibold text-indigo-700"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Department*</label>
+                    <input
+                      type="text"
+                      readOnly
+                      disabled
+                      value={formData.department}
+                      className="w-full px-3 py-2 border border-slate-200 bg-slate-100 text-slate-600 rounded-lg cursor-not-allowed outline-none font-medium"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Status</label>
+                    <span className="inline-block w-full px-3 py-2 bg-slate-100 border border-slate-200 rounded-lg font-semibold text-slate-700">
+                      {formData.status}
                     </span>
-                    <span className="font-extrabold text-foreground">
-                      {selectedViewRecord.onBehalfEmp}
-                    </span>
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Remarks & Operational Notes</label>
+                    <input
+                      type="text"
+                      value={formData.remarks}
+                      onChange={(e) => setFormData({ ...formData, remarks: e.target.value })}
+                      placeholder="e.g. Spares requirement"
+                      className="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Tag Approved Internal Requisitions Section */}
+              <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 pb-3 border-b border-slate-100">
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                      <Link2 className="w-4 h-4 text-indigo-600" />
+                      Tag Approved Internal Requisitions
+                    </h3>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Attach approved store/material requisitions into this monthly budget allocation.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTagSearchQuery("");
+                      setSelectedTagIds([]);
+                      setTagModalOpen(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg transition shadow-sm cursor-pointer"
+                  >
+                    <Tag className="w-3.5 h-3.5" />
+                    Tag
+                  </button>
+                </div>
+
+                {formData.taggedInternalRequisitions && formData.taggedInternalRequisitions.length > 0 ? (
+                  <div className="overflow-x-auto border border-slate-200 rounded-lg">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200 text-[11px] uppercase tracking-wider">
+                          <th className="py-2.5 px-3">Internal Requisition ID</th>
+                          <th className="py-2.5 px-3">Approval Date</th>
+                          <th className="py-2.5 px-3">Requested By</th>
+                          <th className="py-2.5 px-3">Department</th>
+                          <th className="py-2.5 px-3 text-right">Action</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {formData.taggedInternalRequisitions.map((tagReq) => (
+                          <tr key={tagReq.id} className="hover:bg-slate-50/50 transition">
+                            <td className="py-2 px-3 font-semibold text-indigo-600">{tagReq.mrNumber}</td>
+                            <td className="py-2 px-3 text-slate-600">{tagReq.approvedDate || "—"}</td>
+                            <td className="py-2 px-3 font-medium text-slate-800">{tagReq.requestedBy}</td>
+                            <td className="py-2 px-3 text-slate-600">{tagReq.department}</td>
+                            <td className="py-2 px-3 text-right">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setFormData((prev) => ({
+                                    ...prev,
+                                    taggedInternalRequisitions: (prev.taggedInternalRequisitions || []).filter(
+                                      (t) => t.id !== tagReq.id
+                                    ),
+                                  }));
+                                  toast.success(`Removed tag for ${tagReq.mrNumber}`);
+                                }}
+                                className="p-1 hover:bg-red-50 text-red-600 rounded transition cursor-pointer"
+                                title="Remove Tag"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <div className="p-4 text-center border border-dashed border-slate-200 rounded-lg bg-slate-50/50">
+                    <p className="text-xs text-slate-500">
+                      No internal requisitions tagged. Click <strong className="text-indigo-600 font-semibold">Tag</strong> above to link approved requisitions.
+                    </p>
                   </div>
                 )}
               </div>
 
-              <div>
-                <h4 className="text-[10px] font-black uppercase tracking-widest text-muted-foreground mb-2">
-                  Requested Items ({selectedViewRecord.items.length})
-                </h4>
-                <div className="border border-border/60 rounded-xl overflow-hidden">
-                  <table className="w-full text-left text-xs">
+              {/* Items Estimation Table */}
+              <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                <div className="p-4 border-b border-slate-200 bg-slate-50/60 flex items-center justify-between">
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                      <Layers className="w-4 h-4 text-indigo-600" />
+                      Monthly Estimated Item Requirements
+                    </h3>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Item Name is selectable via search only. Specification, Brand, and Origin are automatically populated.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleAddItemRow}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-lg hover:bg-indigo-100 transition shadow-sm cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Add Item
+                  </button>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs min-w-[900px]">
                     <thead>
-                      <tr className="bg-muted/40 text-foreground font-black border-b border-border/60 text-[10.5px]">
-                        <th className="py-2.5 px-3">Item</th>
-                        <th className="py-2.5 px-3">Category</th>
-                        <th className="py-2.5 px-3">Qty</th>
-                        <th className="py-2.5 px-3">Justification</th>
+                      <tr className="border-b border-slate-200 bg-slate-100/75 font-semibold text-slate-600 uppercase tracking-wider text-[11px]">
+                        <th className="py-2.5 px-3 w-8">#</th>
+                        <th className="py-2.5 px-3 min-w-[240px]">Item Name</th>
+                        <th className="py-2.5 px-3 min-w-[150px]">Specification</th>
+                        <th className="py-2.5 px-3 min-w-[110px]">Brand</th>
+                        <th className="py-2.5 px-3 min-w-[110px]">Origin</th>
+                        <th className="py-2.5 px-3 min-w-[80px]">UOM</th>
+                        <th className="py-2.5 px-3 min-w-[100px] text-right">Est. Req Qty*</th>
+                        <th className="py-2.5 px-3 min-w-[110px] text-center bg-indigo-50/40">Issue ID</th>
+                        <th className="py-2.5 px-3 min-w-[110px] text-center bg-indigo-50/40">PR ID</th>
+                        <th className="py-2.5 px-3 min-w-[150px]">Remarks</th>
+                        <th className="py-2.5 px-3 w-10 text-center"></th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-border/40 font-medium">
-                      {selectedViewRecord.items.map((it) => (
-                        <tr key={it.id}>
-                          <td className="py-2.5 px-3 font-extrabold text-foreground">
-                            {it.item}
+                    <tbody className="divide-y divide-slate-100">
+                      {formData.items.map((item, idx) => (
+                        <tr key={item.id} className="hover:bg-slate-50/50">
+                          <td className="py-2.5 px-3 text-slate-400 font-medium">{idx + 1}</td>
+                          <td className="py-2.5 px-3">
+                            <div className="flex items-center gap-1.5">
+                              <input
+                                type="text"
+                                readOnly
+                                disabled
+                                value={item.itemName ? `${item.itemName} (${item.itemCode || "—"})` : ""}
+                                placeholder="Search Item..."
+                                onClick={() => {
+                                  setItemSearchRowIndex(idx);
+                                  setItemSearchQuery("");
+                                  setItemSearchOpen(true);
+                                }}
+                                className="w-full text-xs bg-slate-100 border border-slate-200 rounded-lg p-2 font-medium text-slate-800 cursor-pointer hover:bg-slate-200/70 focus:outline-none"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setItemSearchRowIndex(idx);
+                                  setItemSearchQuery("");
+                                  setItemSearchOpen(true);
+                                }}
+                                className="p-2 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 transition shrink-0 cursor-pointer shadow-2xs"
+                                title="Search Item Catalog (Search Only)"
+                              >
+                                <Search className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
                           </td>
-                          <td className="py-2.5 px-3 text-muted-foreground">{it.category}</td>
-                          <td className="py-2.5 px-3 font-bold text-foreground">
-                            {it.quantity}
+                          <td className="py-2.5 px-3">
+                            <input
+                              type="text"
+                              readOnly
+                              disabled
+                              value={item.specification || ""}
+                              placeholder="—"
+                              className="w-full text-xs border border-slate-200 bg-slate-100 text-slate-600 rounded px-2 py-1.5 cursor-not-allowed font-medium outline-none"
+                            />
                           </td>
-                          <td className="py-2.5 px-3 text-muted-foreground">{it.justification}</td>
+                          <td className="py-2.5 px-3">
+                            <input
+                              type="text"
+                              readOnly
+                              disabled
+                              value={item.brand || ""}
+                              placeholder="—"
+                              className="w-full text-xs border border-slate-200 bg-slate-100 text-slate-600 rounded px-2 py-1.5 cursor-not-allowed font-medium outline-none"
+                            />
+                          </td>
+                          <td className="py-2.5 px-3">
+                            <input
+                              type="text"
+                              readOnly
+                              disabled
+                              value={item.origin || ""}
+                              placeholder="—"
+                              className="w-full text-xs border border-slate-200 bg-slate-100 text-slate-600 rounded px-2 py-1.5 cursor-not-allowed font-medium outline-none"
+                            />
+                          </td>
+                          <td className="py-2.5 px-3">
+                            <input
+                              type="text"
+                              readOnly
+                              disabled
+                              value={item.uom}
+                              placeholder="UOM"
+                              className="w-full text-xs border border-slate-200 bg-slate-100 text-slate-500 rounded px-2 py-1.5 cursor-not-allowed font-medium"
+                            />
+                          </td>
+                          <td className="py-2.5 px-3 text-right">
+                            <input
+                              type="number"
+                              min="1"
+                              value={item.estimatedQuantity}
+                              onChange={(e) =>
+                                handleItemChange(idx, "estimatedQuantity", Number(e.target.value))
+                              }
+                              className="w-20 text-xs border border-slate-200 rounded px-2 py-1.5 text-right font-semibold focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                            />
+                          </td>
+                          <td className="py-2.5 px-3 text-center bg-indigo-50/20">
+                            <input
+                              type="text"
+                              readOnly
+                              disabled
+                              value={item.issueId || ""}
+                              placeholder="Auto Generated"
+                              className="w-28 text-xs border border-slate-200 bg-slate-100 text-slate-500 rounded px-2 py-1 text-center cursor-not-allowed font-mono"
+                            />
+                          </td>
+                          <td className="py-2.5 px-3 text-center bg-indigo-50/20">
+                            <input
+                              type="text"
+                              readOnly
+                              disabled
+                              value={item.prId || ""}
+                              placeholder="Auto Generated"
+                              className="w-28 text-xs border border-slate-200 bg-slate-100 text-slate-500 rounded px-2 py-1 text-center cursor-not-allowed font-mono"
+                            />
+                          </td>
+                          <td className="py-2.5 px-3">
+                            <input
+                              type="text"
+                              value={item.remarks || ""}
+                              onChange={(e) => handleItemChange(idx, "remarks", e.target.value)}
+                              placeholder="Notes"
+                              className="w-full text-xs border border-slate-200 rounded px-2 py-1.5"
+                            />
+                          </td>
+                          <td className="py-2.5 px-3 text-center">
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveItemRow(idx)}
+                              className="text-slate-400 hover:text-rose-600 transition cursor-pointer"
+                              title="Remove item"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
                 </div>
+
+                {/* Total Required Quantity Display Below Table */}
+                <div className="p-3.5 bg-indigo-50/50 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div className="text-xs text-slate-500 font-medium">
+                    Total Line Items: <strong className="text-slate-800">{formData.items.length}</strong>
+                  </div>
+                  <div className="flex items-center gap-2 text-xs">
+                    <span className="font-semibold text-slate-700">Total Required Quantity:</span>
+                    <span className="font-bold text-sm text-indigo-700 bg-white border border-indigo-200 px-3 py-1 rounded-lg shadow-2xs font-mono">
+                      {formData.items
+                        .reduce((sum, item) => sum + (Number(item.estimatedQuantity) || 0), 0)
+                        .toLocaleString()}{" "}
+                      Units
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Action Buttons */}
+              <div className="flex items-center justify-end gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setReportTargetRecord(null);
+                    setPreviewReportOpen(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-lg hover:bg-indigo-100 transition shadow-sm cursor-pointer"
+                >
+                  <Printer className="w-4 h-4" />
+                  Preview Report
+                </button>
+                <button
+                  type="button"
+                  onClick={handleBackToList}
+                  className="px-4 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100 rounded-lg transition cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSave(false)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition shadow-sm cursor-pointer"
+                >
+                  <Save className="w-4 h-4" />
+                  Save Draft
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSave(true)}
+                  className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-semibold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 transition shadow-sm cursor-pointer"
+                >
+                  <Send className="w-4 h-4" />
+                  Submit for Approval
+                </button>
               </div>
             </div>
+          )}
 
-            <div className="bg-muted/30 px-5 py-3 border-t border-border/60 flex justify-end gap-2">
+          {/* ITEM SEARCH MODAL */}
+          {itemSearchOpen && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
+              <div className="bg-white border border-slate-200 w-full max-w-4xl rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh] animate-in fade-in zoom-in-95 duration-150">
+                <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200">
+                  <div className="flex items-center gap-2.5">
+                    <div className="p-2 rounded-xl bg-indigo-50 text-indigo-600">
+                      <Search className="size-5" />
+                    </div>
+                    <div>
+                      <h2 className="text-base font-bold text-slate-900">Select Item for Budget Requisition</h2>
+                      <p className="text-xs text-slate-500">Search and select item code, name, specification, brand, origin, and UOM</p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setItemSearchOpen(false);
+                      setItemSearchRowIndex(null);
+                    }}
+                    className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition cursor-pointer"
+                  >
+                    <X className="size-5" />
+                  </button>
+                </div>
+
+                <div className="p-4 border-b border-slate-200 bg-slate-50/60">
+                  <div className="relative">
+                    <Search className="size-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                    <input
+                      type="text"
+                      value={itemSearchQuery}
+                      onChange={(e) => setItemSearchQuery(e.target.value)}
+                      placeholder="Search by Item Code, Name, Specification, Brand, Origin, UOM..."
+                      className="w-full h-9 pl-9 pr-4 rounded-xl border border-slate-200 bg-white text-xs text-slate-900 focus:border-indigo-500 outline-none"
+                      autoFocus
+                    />
+                  </div>
+                </div>
+
+                <div className="flex-1 overflow-y-auto p-4">
+                  <div className="rounded-xl border border-slate-200 overflow-x-auto">
+                    <table className="w-full text-left text-xs min-w-[700px]">
+                      <thead className="bg-slate-100/75 border-b border-slate-200 text-[11px] font-bold text-slate-600 uppercase">
+                        <tr>
+                          <th className="py-2.5 px-3">Item Code</th>
+                          <th className="py-2.5 px-3">Item Name</th>
+                          <th className="py-2.5 px-3">Specification</th>
+                          <th className="py-2.5 px-3">Brand</th>
+                          <th className="py-2.5 px-3">Origin</th>
+                          <th className="py-2.5 px-3">UOM</th>
+                          <th className="py-2.5 px-3 text-right">Action</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {filteredMasterItems.length === 0 ? (
+                          <tr>
+                            <td colSpan={7} className="py-8 text-center text-slate-400 italic">
+                              No items match &quot;{itemSearchQuery}&quot;
+                            </td>
+                          </tr>
+                        ) : (
+                          filteredMasterItems.map((im) => (
+                            <tr key={im.id} className="hover:bg-slate-50 transition">
+                              <td className="py-2 px-3 font-mono font-bold text-indigo-600">{im.itemCode}</td>
+                              <td className="py-2 px-3 font-bold text-slate-900">{im.itemName}</td>
+                              <td className="py-2 px-3 text-slate-600">{im.specification || im.description || "—"}</td>
+                              <td className="py-2 px-3 text-slate-600">{im.brand || "Standard OEM"}</td>
+                              <td className="py-2 px-3 text-slate-600">{im.origin || "Imported"}</td>
+                              <td className="py-2 px-3 font-mono font-bold">{im.stockUOM || im.stockUom || im.purchaseUOM || "Pcs"}</td>
+                              <td className="py-2 px-3 text-right">
+                                <button
+                                  type="button"
+                                  onClick={() => handleSelectItemFromModal(im)}
+                                  className="px-3 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs transition cursor-pointer"
+                                >
+                                  Select
+                                </button>
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                  <div className="p-3 bg-indigo-50/50 border-t border-slate-200 flex items-center justify-between text-xs">
+                    <span className="text-slate-500">
+                      Matching Items Found: <strong>{filteredMasterItems.length}</strong>
+                    </span>
+                    <span className="text-slate-500 italic">
+                      Click &quot;Select&quot; to populate item details into row
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+        </main>
+      </div>
+
+      {/* Duplicate Item Alert Modal */}
+      {duplicateAlertItem && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
+          <div className="bg-white rounded-xl shadow-2xl border border-rose-200 max-w-md w-full p-5 animate-in fade-in zoom-in duration-150">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div className="flex-1">
+                <h4 className="text-sm font-bold text-slate-900">Duplicate Item Detected</h4>
+                <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                  The item <strong className="text-rose-700 font-semibold">&ldquo;{duplicateAlertItem}&rdquo;</strong> has already been added to this Monthly Budget Requisition.
+                </p>
+                <p className="text-xs text-slate-500 mt-1.5 leading-relaxed">
+                  Each item may only be added once per requisition. You can adjust the estimated quantity on the existing item line if more units are needed.
+                </p>
+                <div className="mt-4 flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setDuplicateAlertItem(null)}
+                    className="px-4 py-1.5 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-lg shadow-sm transition cursor-pointer"
+                  >
+                    Close & Keep Existing
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Tag Approved Internal Requisitions */}
+      {tagModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4 animate-in fade-in duration-150">
+          <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-3xl max-h-[85vh] flex flex-col overflow-hidden">
+            <div className="p-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                  <Tag className="w-4 h-4 text-indigo-600" />
+                  Tag Approved Internal Requisitions
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Select one or more approved internal requisitions to attach to this monthly budget.
+                </p>
+              </div>
               <button
                 type="button"
-                onClick={() => {
-                  toast.info("Preparing print...");
-                  window.print();
-                }}
-                className="px-4 py-2 bg-muted hover:bg-muted/80 text-foreground text-xs font-bold rounded-xl transition flex items-center gap-1.5"
+                onClick={() => setTagModalOpen(false)}
+                className="p-1.5 rounded-lg hover:bg-slate-200 text-slate-500 transition cursor-pointer"
               >
-                <Printer className="size-3.5" /> Print
+                <X className="w-4 h-4" />
               </button>
+            </div>
+
+            {/* Search Filter & Multi-select header */}
+            <div className="p-3 border-b border-slate-100 flex items-center justify-between gap-3 bg-white">
+              <div className="relative flex-1">
+                <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  value={tagSearchQuery}
+                  onChange={(e) => setTagSearchQuery(e.target.value)}
+                  placeholder="Search by ID, Requester, or Department..."
+                  className="w-full pl-8 pr-3 py-1.5 text-xs border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500"
+                />
+              </div>
               <button
                 type="button"
-                onClick={() => setSelectedViewRecord(null)}
-                className="px-5 py-2 bg-primary hover:bg-primary-glow text-white text-xs font-black rounded-xl shadow-xs transition"
+                disabled={selectedTagIds.length === 0}
+                onClick={handleConfirmBatchTag}
+                className="px-3 py-1.5 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg transition shadow-xs cursor-pointer shrink-0"
+              >
+                Tag Selected ({selectedTagIds.length})
+              </button>
+            </div>
+
+            {/* Table */}
+            <div className="overflow-y-auto flex-1 p-3">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200 text-[11px] uppercase tracking-wider">
+                    <th className="py-2.5 px-3 w-8">
+                      <input
+                        type="checkbox"
+                        checked={filteredApprovedReqs.length > 0 && selectedTagIds.length === filteredApprovedReqs.length}
+                        onChange={(e) => {
+                          if (e.target.checked) {
+                            setSelectedTagIds(filteredApprovedReqs.map((r) => r.id));
+                          } else {
+                            setSelectedTagIds([]);
+                          }
+                        }}
+                        className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                      />
+                    </th>
+                    <th className="py-2.5 px-3">Internal Requisition ID</th>
+                    <th className="py-2.5 px-3">Approval Date</th>
+                    <th className="py-2.5 px-3">Requested By</th>
+                    <th className="py-2.5 px-3">Department</th>
+                    <th className="py-2.5 px-3 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {filteredApprovedReqs.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="py-8 text-center text-slate-400">
+                        No approved internal requisitions found matching search criteria.
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredApprovedReqs.map((req) => {
+                      const isTagged = (formData.taggedInternalRequisitions || []).some(
+                        (t) => t.id === req.id || t.mrNumber === req.mrNumber
+                      );
+                      const isChecked = selectedTagIds.includes(req.id);
+
+                      return (
+                        <tr key={req.id} className={`hover:bg-slate-50 transition ${isTagged ? "bg-slate-50/70" : ""}`}>
+                          <td className="py-2 px-3">
+                            <input
+                              type="checkbox"
+                              disabled={isTagged}
+                              checked={isChecked}
+                              onChange={(e) => {
+                                if (e.target.checked) {
+                                  setSelectedTagIds((prev) => [...prev, req.id]);
+                                } else {
+                                  setSelectedTagIds((prev) => prev.filter((id) => id !== req.id));
+                                }
+                              }}
+                              className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 disabled:opacity-40"
+                            />
+                          </td>
+                          <td className="py-2 px-3 font-semibold text-indigo-600">{req.mrNumber}</td>
+                          <td className="py-2 px-3 text-slate-600">{req.approvedDate || req.requisitionDate || "—"}</td>
+                          <td className="py-2 px-3 font-medium text-slate-800">{req.requestedBy}</td>
+                          <td className="py-2 px-3 text-slate-600">{req.department}</td>
+                          <td className="py-2 px-3 text-right">
+                            {isTagged ? (
+                              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+                                <CheckCircle2 className="w-3 h-3" /> Tagged
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => handleTagSingle(req)}
+                                className="px-2.5 py-1 text-[11px] font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded transition cursor-pointer"
+                              >
+                                Tag
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="p-3 border-t border-slate-200 bg-slate-50 flex items-center justify-between text-xs text-slate-500">
+              <span>Total Approved Available: {filteredApprovedReqs.length}</span>
+              <button
+                type="button"
+                onClick={() => setTagModalOpen(false)}
+                className="px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-200 rounded-lg transition cursor-pointer"
               >
                 Close
               </button>
@@ -1031,6 +1733,27 @@ function ProductBudgetRequestPage() {
           </div>
         </div>
       )}
+
+      {/* Standard Preview Report Modal */}
+      <StandardPreviewReportModal
+        isOpen={previewReportOpen}
+        onClose={() => {
+          setPreviewReportOpen(false);
+          setReportTargetRecord(null);
+        }}
+        data={budgetReportData}
+      />
+
+      {/* Standardized SSP Requisition Preview Modal */}
+      <SSPRequisitionPreviewModal
+        open={viewModalOpen}
+        onClose={() => {
+          setViewModalOpen(false);
+          setSelectedMBRForView(null);
+        }}
+        requisitionType="Monthly Budget Requisition"
+        mbr={selectedMBRForView}
+      />
     </div>
   );
 }

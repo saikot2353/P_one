@@ -127,12 +127,13 @@ export const nav: NavItem[] = [
     icon: PackageOpen,
     subitems: [
       {
-        label: "Issue Register",
+        label: "Material Issue",
         to: "/inv-issue-list",
       },
       {
         label: "New Issue",
         to: "/inv-issue-regular",
+        hidden: true,
       },
     ],
   },
@@ -165,7 +166,7 @@ export const nav: NavItem[] = [
     icon: Undo2,
     subitems: [
       {
-        label: "Return Register",
+        label: "Supplier Return",
         to: "/inv-supplier-return-list",
       },
       {
@@ -337,6 +338,21 @@ export const nav: NavItem[] = [
       {
         label: "Write-Off Approval",
         to: "/inv-stock-writeoff-approval-list",
+      },
+    ],
+  },
+  {
+    label: "Asset Exchange",
+    icon: ArrowLeftRight,
+    subitems: [
+      {
+        label: "Asset Exchange",
+        to: "/inv-asset-exchange-list",
+      },
+      {
+        label: "New Asset Exchange",
+        to: "/inv-asset-exchange",
+        hidden: true,
       },
     ],
   },

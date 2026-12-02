@@ -30,6 +30,7 @@ import {
   ShieldCheck,
   FileText,
   DollarSign,
+  Download,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -44,6 +45,7 @@ import {
   getStoredPoItems,
   getStoredWoItems,
   getStoredDirectMRRs,
+  getStoredAssetExchanges,
   DirectMRRRecord,
 } from "@/lib/procurement-order-inventory-data";
 import {
@@ -197,6 +199,20 @@ export function SupplierBillPage() {
   const [mrrModalOpen, setMrrModalOpen] = useState(false);
   const [mrrSearchQuery, setMrrSearchQuery] = useState("");
   const [previewReportOpen, setPreviewReportOpen] = useState(false);
+  const [mrrAttachmentModalOpen, setMrrAttachmentModalOpen] = useState(false);
+  const [activeMrrForAttachments, setActiveMrrForAttachments] = useState<string | null>(null);
+
+  // Exchange Item State
+  interface BillExchangeItem {
+    id: string;
+    itemCode?: string;
+    itemName: string;
+    value: number;
+    sourceExchangeNo?: string;
+  }
+  const [exchangeAvailable, setExchangeAvailable] = useState<boolean>(false);
+  const [hasAutoExchangeForPo, setHasAutoExchangeForPo] = useState<boolean>(false);
+  const [exchangeItems, setExchangeItems] = useState<BillExchangeItem[]>([]);
 
   // Active PO reference
   const currentPo = useMemo(() => {
@@ -330,6 +346,86 @@ export function SupplierBillPage() {
     );
   }, [materialReceipts, selectedPoNumber, mrrSearchQuery]);
 
+  // Populate Exchange Items from Asset Exchange entries against a PO
+  const populateExchangeItemsForPo = (poNumber: string) => {
+    if (!poNumber || poNumber === "DIRECT-SERVICE" || poNumber === "DIRECT-RECEIVE") {
+      setHasAutoExchangeForPo(false);
+      setExchangeAvailable(false);
+      setExchangeItems([]);
+      return;
+    }
+    const allExchanges = getStoredAssetExchanges();
+    const matchedExchanges = allExchanges.filter((ae) => ae.poNumber === poNumber);
+    const autoItems: BillExchangeItem[] = [];
+    matchedExchanges.forEach((ae) => {
+      (ae.items || []).forEach((item, idx) => {
+        autoItems.push({
+          id: `ex-${ae.returnNumber}-${item.itemCode || idx}-${idx}`,
+          itemCode: item.itemCode,
+          itemName: item.itemName,
+          value: 0,
+          sourceExchangeNo: ae.returnNumber,
+        });
+      });
+    });
+
+    if (autoItems.length > 0) {
+      setHasAutoExchangeForPo(true);
+      setExchangeAvailable(true);
+      setExchangeItems(autoItems);
+    } else {
+      setHasAutoExchangeForPo(false);
+      setExchangeAvailable(false);
+      setExchangeItems([]);
+    }
+  };
+
+  // Sync exchange items automatically on initial create mode load
+  useEffect(() => {
+    if (formMode === "create" && !searchParams.id && selectedPoNumber) {
+      populateExchangeItemsForPo(selectedPoNumber);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Active MRR attachments lookup (Read-Only Modal)
+  const activeMrrAttachments = useMemo(() => {
+    if (!activeMrrForAttachments) return [];
+    const mrr = materialReceipts.find((m) => m.receiveNumber === activeMrrForAttachments);
+    if (mrr && Array.isArray((mrr as any).attachments)) {
+      return (mrr as any).attachments as any[];
+    }
+    const dmrr = directMrrs.find((d) => d.mrrNumber === activeMrrForAttachments);
+    if (dmrr && Array.isArray((dmrr as any).attachments)) {
+      return (dmrr as any).attachments as any[];
+    }
+    return [];
+  }, [activeMrrForAttachments, materialReceipts, directMrrs]);
+
+  const handleOpenMrrAttachments = (mrrNo: string) => {
+    setActiveMrrForAttachments(mrrNo);
+    setMrrAttachmentModalOpen(true);
+  };
+
+  const handleDownloadMrrAttachment = (att: any) => {
+    try {
+      const link = document.createElement("a");
+      if (att.dataUrl && (att.dataUrl.startsWith("data:") || att.dataUrl.startsWith("blob:"))) {
+        link.href = att.dataUrl;
+      } else {
+        const textContent = `CRIPTON Material Receive Document\nMRR: ${activeMrrForAttachments || ""}\nFilename: ${att.fileName || ""}\nTitle: ${att.title || ""}\nUploaded By: ${att.uploadedBy || ""}\nUpload Time: ${att.uploadTime || ""}\nNote: ${att.note || "N/A"}`;
+        const blob = new Blob([textContent], { type: "text/plain;charset=utf-8" });
+        link.href = URL.createObjectURL(blob);
+      }
+      link.download = att.fileName || `${att.title || "attachment"}.pdf`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    } catch {
+      toast.error("Failed to download attachment.");
+    }
+  };
+
   // Derived Bill Items from selected MRRs
   const [billItems, setBillItems] = useState<SupplierBillItem[]>([
     {
@@ -420,6 +516,23 @@ export function SupplierBillPage() {
     setManualDiscount(bill.discount ?? 0);
     setManualVatAmount(bill.vat ?? 0);
     setBillItems(bill.items || []);
+
+    const hasAuto = Boolean(
+      bill.poNumber &&
+        bill.poNumber !== "DIRECT-SERVICE" &&
+        bill.poNumber !== "DIRECT-RECEIVE" &&
+        getStoredAssetExchanges().some((ae) => ae.poNumber === bill.poNumber && (ae.items?.length ?? 0) > 0)
+    );
+    setHasAutoExchangeForPo(hasAuto);
+    if (bill.exchangeItems && bill.exchangeItems.length > 0) {
+      setExchangeItems(bill.exchangeItems);
+      setExchangeAvailable(bill.exchangeAvailable ?? true);
+    } else if (hasAuto && bill.exchangeAvailable !== false) {
+      populateExchangeItemsForPo(bill.poNumber);
+    } else {
+      setExchangeAvailable(bill.exchangeAvailable ?? false);
+      setExchangeItems([]);
+    }
   };
 
   // Switch to new create mode
@@ -432,6 +545,7 @@ export function SupplierBillPage() {
     const firstPo = approvedPurchaseOrders[0];
     if (firstPo) {
       setSelectedPoNumber(firstPo.orderNumber);
+      populateExchangeItemsForPo(firstPo.orderNumber);
       const related = materialReceipts.filter((m) => m.poNumber === firstPo.orderNumber);
       if (related.length > 0) {
         const mrrNos = [related[0].receiveNumber];
@@ -445,6 +559,7 @@ export function SupplierBillPage() {
       setSelectedPoNumber("");
       setSelectedMrrNumbers([]);
       setBillItems([]);
+      populateExchangeItemsForPo("");
     }
     setSupplierBillNo(`INV-2026-${Math.floor(1000 + Math.random() * 9000)}`);
     setSupplierBillDate(new Date().toISOString().slice(0, 10));
@@ -471,6 +586,7 @@ export function SupplierBillPage() {
         setSelectedPoNumber("");
         setSelectedMrrNumbers([]);
         setBillItems([]);
+        populateExchangeItemsForPo("");
       }
     } else if (newType === "Bill against WO") {
       const firstWo = approvedWorkOrders[0];
@@ -480,9 +596,11 @@ export function SupplierBillPage() {
         setSelectedPoNumber("");
         setSelectedMrrNumbers([]);
         setBillItems([]);
+        populateExchangeItemsForPo("");
       }
     } else if (newType === "Bill against Receive") {
       setSelectedPoNumber("");
+      populateExchangeItemsForPo("");
       const supplierWithDirectMrr =
         allSuppliers.find((s) =>
           directMrrs.some(
@@ -742,6 +860,7 @@ export function SupplierBillPage() {
   const handleSelectPo = (po: PurchaseOrder) => {
     setSelectedPoNumber(po.orderNumber);
     setPoModalOpen(false);
+    populateExchangeItemsForPo(po.orderNumber);
     // Auto-display related MRRs below
     const related = materialReceipts.filter((m) => m.poNumber === po.orderNumber);
     if (related.length > 0) {
@@ -993,7 +1112,11 @@ export function SupplierBillPage() {
     const tax = autoItemsTax + (taxAmount !== "" ? Math.max(0, Number(taxAmount)) : 0);
     const others = Math.max(0, Number(otherCharges) || 0);
     const adj = Number(adjustment) || 0;
-    const net = Math.max(0, sub - disc + vat + tax + others + adj);
+    const exchangeDeduction = exchangeItems.reduce(
+      (sum, item) => sum + Math.max(0, Number(item.value) || 0),
+      0
+    );
+    const net = Math.max(0, sub - disc + vat + tax + others + adj - exchangeDeduction);
     const round = Math.round(net) - net;
 
     return {
@@ -1003,11 +1126,12 @@ export function SupplierBillPage() {
       tax: tax,
       autoItemsTax: autoItemsTax,
       otherCharges: others,
+      exchangeDeduction,
       adjustment: adj,
       netBillAmount: Math.round(net),
       roundOff: round,
     };
-  }, [billItems, otherCharges, adjustment, manualDiscount, manualVatAmount, taxAmount]);
+  }, [billItems, otherCharges, adjustment, manualDiscount, manualVatAmount, taxAmount, exchangeItems]);
 
   // Save / Submit Bill
   const handleSubmitBill = (approvalStatus: SupplierBill["approvalStatus"]) => {
@@ -1081,6 +1205,8 @@ export function SupplierBillPage() {
               tax: summary.tax,
               otherCharges: summary.otherCharges,
               otherChargeServiceItemIds: selectedServiceItemIds,
+              exchangeAvailable,
+              exchangeItems,
               adjustment: summary.adjustment,
               netBillAmount: summary.netBillAmount,
               roundOff: summary.roundOff,
@@ -1132,6 +1258,8 @@ export function SupplierBillPage() {
           amount: serviceItemAmounts[id] ?? 0,
         };
       }),
+      exchangeAvailable,
+      exchangeItems,
       adjustment: summary.adjustment,
       netBillAmount: summary.netBillAmount,
       roundOff: summary.roundOff,
@@ -1252,6 +1380,9 @@ export function SupplierBillPage() {
         { label: "VAT", value: `+ ৳ ${summary.vat.toLocaleString()}` },
         { label: "Tax", value: `+ ৳ ${summary.tax.toLocaleString()}` },
         { label: "Other Charges", value: `+ ৳ ${summary.otherCharges.toLocaleString()}` },
+        ...(summary.exchangeDeduction > 0
+          ? [{ label: "Exchange Item Deduction", value: `- ৳ ${summary.exchangeDeduction.toLocaleString()}` }]
+          : []),
         { label: "Adjustment", value: `৳ ${summary.adjustment.toLocaleString()}` },
         {
           label: "Total Amount",
@@ -1600,6 +1731,21 @@ export function SupplierBillPage() {
                   className="w-full px-3 py-2 font-semibold bg-muted/50 border border-border rounded-lg cursor-not-allowed"
                 />
               </div>
+
+              {/* 8. Remarks & Payment Notes (Compact, right side of Currency*) */}
+              <div>
+                <label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider block mb-1">
+                  Remarks & Payment Notes
+                </label>
+                <input
+                  type="text"
+                  disabled={isReadOnly}
+                  value={remarks}
+                  onChange={(e) => setRemarks(e.target.value)}
+                  placeholder="Enter audit notes, bank settlement remarks..."
+                  className="w-full px-3 py-2 text-xs bg-background border border-border rounded-lg outline-none focus:border-amber-500 disabled:opacity-75 disabled:cursor-not-allowed"
+                />
+              </div>
             </div>
 
             {/* MRR Reference Section (Multiple MRR Support) - Hidden for Service Bill Entry */}
@@ -1636,6 +1782,15 @@ export function SupplierBillPage() {
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-400 font-mono font-bold text-xs"
                     >
                       {mrrNo}
+                      <button
+                        type="button"
+                        onClick={() => handleOpenMrrAttachments(mrrNo)}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 ml-1 rounded-md bg-teal-500/15 hover:bg-teal-500/25 border border-teal-500/30 text-teal-700 dark:text-teal-300 font-sans font-semibold text-[10.5px] transition-colors cursor-pointer"
+                        title={`View attachments for ${mrrNo}`}
+                      >
+                        <Paperclip className="size-3" />
+                        Attachment
+                      </button>
                       {!isReadOnly && (
                         <button
                           type="button"
@@ -1646,7 +1801,7 @@ export function SupplierBillPage() {
                               handleToggleMrr(mrrNo);
                             }
                           }}
-                          className="hover:text-rose-500 cursor-pointer"
+                          className="hover:text-rose-500 cursor-pointer ml-0.5"
                         >
                           <X className="size-3" />
                         </button>
@@ -2081,17 +2236,200 @@ export function SupplierBillPage() {
             {/* 4. Bill Amount Summary & Calculations */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-2">
               <div className="space-y-3">
-                <label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider block">
-                  Remarks & Payment Notes
-                </label>
-                <textarea
-                  rows={3}
-                  disabled={isReadOnly}
-                  value={remarks}
-                  onChange={(e) => setRemarks(e.target.value)}
-                  placeholder="Enter audit notes, bank settlement remarks..."
-                  className="w-full p-2.5 text-xs bg-background border border-border rounded-xl outline-none focus:border-amber-500 disabled:opacity-75 disabled:cursor-not-allowed"
-                />
+                {/* Exchange Item Section (Above Other Charges) */}
+                <div className="p-3 bg-muted/40 border border-border rounded-xl space-y-2.5 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold text-foreground uppercase tracking-wider flex items-center gap-1.5">
+                      Exchange Item
+                      {hasAutoExchangeForPo && (
+                        <span className="px-2 py-0.5 rounded-full bg-teal-500/15 text-teal-700 dark:text-teal-300 border border-teal-500/30 text-[10px] font-semibold normal-case">
+                          Auto-linked ({selectedPoNumber})
+                        </span>
+                      )}
+                    </span>
+
+                    {!hasAutoExchangeForPo && (
+                      <div className="flex items-center gap-2">
+                        <span className="text-[10.5px] font-bold text-muted-foreground uppercase">
+                          Exchange Available?
+                        </span>
+                        <div className="inline-flex rounded-lg border border-border overflow-hidden bg-background">
+                          <button
+                            type="button"
+                            disabled={isReadOnly}
+                            onClick={() => {
+                              setExchangeAvailable(true);
+                              if (exchangeItems.length === 0) {
+                                setExchangeItems([
+                                  {
+                                    id: `ex-manual-${Date.now()}`,
+                                    itemName: "",
+                                    value: 0,
+                                  },
+                                ]);
+                              }
+                            }}
+                            className={`px-2.5 py-1 text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-75 disabled:cursor-not-allowed ${
+                              exchangeAvailable
+                                ? "bg-teal-600 text-white"
+                                : "text-muted-foreground hover:bg-muted"
+                            }`}
+                          >
+                            Yes
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isReadOnly}
+                            onClick={() => {
+                              setExchangeAvailable(false);
+                              setExchangeItems([]);
+                            }}
+                            className={`px-2.5 py-1 text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-75 disabled:cursor-not-allowed ${
+                              !exchangeAvailable
+                                ? "bg-muted-foreground/20 text-foreground"
+                                : "text-muted-foreground hover:bg-muted"
+                            }`}
+                          >
+                            No
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {hasAutoExchangeForPo ? (
+                    <div className="space-y-1.5">
+                      {exchangeItems.map((ex) => (
+                        <div
+                          key={ex.id}
+                          className="flex items-center justify-between gap-3 p-2 bg-background border border-border rounded-lg"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="font-semibold text-foreground truncate">
+                              {ex.itemName}
+                            </div>
+                            {(ex.itemCode || ex.sourceExchangeNo) && (
+                              <div className="text-[10px] text-muted-foreground font-mono">
+                                {[ex.itemCode, ex.sourceExchangeNo].filter(Boolean).join(" • ")}
+                              </div>
+                            )}
+                          </div>
+                          <div className="w-32 shrink-0">
+                            <div className="relative">
+                              <span className="absolute left-2 top-1/2 -translate-y-1/2 text-[10px] font-bold text-muted-foreground">
+                                ৳
+                              </span>
+                              <input
+                                type="number"
+                                min={0}
+                                disabled={isReadOnly}
+                                placeholder="Value"
+                                value={ex.value === 0 ? "" : ex.value}
+                                onChange={(e) => {
+                                  const val = Math.max(0, Number(e.target.value) || 0);
+                                  setExchangeItems((prev) =>
+                                    prev.map((row) =>
+                                      row.id === ex.id ? { ...row, value: val } : row
+                                    )
+                                  );
+                                }}
+                                className="w-full pl-5 pr-2 py-1 text-right font-mono text-xs bg-background border border-border rounded outline-none focus:border-teal-500 disabled:opacity-75 disabled:cursor-not-allowed"
+                              />
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : exchangeAvailable ? (
+                    <div className="space-y-2">
+                      {exchangeItems.map((ex, idx) => (
+                        <div
+                          key={ex.id}
+                          className="flex items-center gap-2 p-2 bg-background border border-border rounded-lg"
+                        >
+                          <input
+                            type="text"
+                            disabled={isReadOnly}
+                            placeholder={`Item name #${idx + 1}`}
+                            value={ex.itemName}
+                            onChange={(e) => {
+                              const name = e.target.value;
+                              setExchangeItems((prev) =>
+                                prev.map((row) =>
+                                  row.id === ex.id ? { ...row, itemName: name } : row
+                                )
+                              );
+                            }}
+                            className="flex-1 min-w-0 px-2.5 py-1 text-xs bg-background border border-border rounded outline-none focus:border-teal-500 disabled:opacity-75 disabled:cursor-not-allowed"
+                          />
+                          <div className="w-28 shrink-0 relative">
+                            <span className="absolute left-2 top-1/2 -translate-y-1/2 text-[10px] font-bold text-muted-foreground">
+                              ৳
+                            </span>
+                            <input
+                              type="number"
+                              min={0}
+                              disabled={isReadOnly}
+                              placeholder="Value"
+                              value={ex.value === 0 ? "" : ex.value}
+                              onChange={(e) => {
+                                const val = Math.max(0, Number(e.target.value) || 0);
+                                setExchangeItems((prev) =>
+                                  prev.map((row) =>
+                                    row.id === ex.id ? { ...row, value: val } : row
+                                  )
+                                );
+                              }}
+                              className="w-full pl-5 pr-2 py-1 text-right font-mono text-xs bg-background border border-border rounded outline-none focus:border-teal-500 disabled:opacity-75 disabled:cursor-not-allowed"
+                            />
+                          </div>
+                          {!isReadOnly && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setExchangeItems((prev) => prev.filter((row) => row.id !== ex.id))
+                              }
+                              className="p-1 text-muted-foreground hover:text-rose-500 transition-colors cursor-pointer shrink-0"
+                              title="Delete row"
+                            >
+                              <Trash2 className="size-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      ))}
+
+                      {!isReadOnly && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExchangeItems((prev) => [
+                              ...prev,
+                              {
+                                id: `ex-manual-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+                                itemName: "",
+                                value: 0,
+                              },
+                            ])
+                          }
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border border-teal-500/40 bg-teal-500/10 text-teal-700 dark:text-teal-300 hover:bg-teal-500/20 transition-colors cursor-pointer"
+                        >
+                          <Plus className="size-3" /> Add Item
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="text-[11px] text-muted-foreground italic">
+                      No Asset Exchange items linked to this PO. Select &ldquo;Yes&rdquo; above to add manual exchange items.
+                    </div>
+                  )}
+
+                  {summary.exchangeDeduction > 0 && (
+                    <div className="flex items-center justify-between pt-1.5 border-t border-border/70 text-[11px] font-bold text-rose-600 dark:text-rose-400">
+                      <span>Total Exchange Item Deduction:</span>
+                      <span className="font-mono">- ৳ {summary.exchangeDeduction.toLocaleString()}</span>
+                    </div>
+                  )}
+                </div>
 
                 {/* Additional Financial Adjustment Inputs:
                     Other Charges, Adjustment (+/-), followed immediately by Discount and VAT Amount */}
@@ -2248,7 +2586,7 @@ export function SupplierBillPage() {
                     )}
                   </div>
 
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  <div className="grid grid-cols-1 gap-2.5">
                     <div>
                       <label className="text-[10.5px] font-bold text-muted-foreground uppercase block mb-1">
                         Adjustment (+/-)
@@ -2261,60 +2599,6 @@ export function SupplierBillPage() {
                           setAdjustment(e.target.value === "" ? "" : Number(e.target.value))
                         }
                         className="w-full px-2.5 py-1.5 font-mono bg-background border border-border rounded-lg outline-none disabled:opacity-75 disabled:cursor-not-allowed"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="text-[10.5px] font-bold text-emerald-600 uppercase block mb-1">
-                        Discount (৳)
-                      </label>
-                      <input
-                        type="number"
-                        min="0"
-                        disabled={isReadOnly}
-                        placeholder={String(summary.discount)}
-                        value={manualDiscount}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setManualDiscount(val === "" ? "" : Math.max(0, Number(val)));
-                        }}
-                        className="w-full px-2.5 py-1.5 font-mono bg-background border border-emerald-500/40 rounded-lg outline-none focus:ring-1 focus:ring-emerald-500 disabled:opacity-75 disabled:cursor-not-allowed"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="text-[10.5px] font-bold text-blue-600 uppercase block mb-1">
-                        VAT (৳)
-                      </label>
-                      <input
-                        type="number"
-                        min="0"
-                        disabled={isReadOnly}
-                        placeholder={String(summary.vat)}
-                        value={manualVatAmount}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setManualVatAmount(val === "" ? "" : Math.max(0, Number(val)));
-                        }}
-                        className="w-full px-2.5 py-1.5 font-mono bg-background border border-blue-500/40 rounded-lg outline-none focus:ring-1 focus:ring-blue-500 disabled:opacity-75 disabled:cursor-not-allowed"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="text-[10.5px] font-bold text-amber-600 uppercase block mb-1">
-                        Tax (৳)
-                      </label>
-                      <input
-                        type="number"
-                        min="0"
-                        disabled={isReadOnly}
-                        placeholder="0"
-                        value={taxAmount}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setTaxAmount(val === "" ? "" : Math.max(0, Number(val)));
-                        }}
-                        className="w-full px-2.5 py-1.5 font-mono bg-background border border-amber-500/40 rounded-lg outline-none focus:ring-1 focus:ring-amber-500 disabled:opacity-75 disabled:cursor-not-allowed"
                       />
                     </div>
                   </div>
@@ -2355,6 +2639,14 @@ export function SupplierBillPage() {
                     + ৳ {summary.otherCharges.toLocaleString()}
                   </span>
                 </div>
+                {summary.exchangeDeduction > 0 && (
+                  <div className="flex justify-between items-center text-rose-600 dark:text-rose-400">
+                    <span>Exchange Item Deduction</span>
+                    <span className="font-mono font-bold">
+                      - ৳ {summary.exchangeDeduction.toLocaleString()}
+                    </span>
+                  </div>
+                )}
                 <div className="flex justify-between items-center text-muted-foreground">
                   <span>Adjustment</span>
                   <span className="font-mono font-bold text-foreground">
@@ -2952,6 +3244,130 @@ export function SupplierBillPage() {
               <button
                 type="button"
                 onClick={() => setServiceItemModalOpen(false)}
+                className="px-4 py-2 bg-muted text-foreground hover:bg-muted/80 rounded-lg text-xs font-semibold cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Read-Only MRR Document Storage — Material Receive Attachments Modal */}
+      {mrrAttachmentModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+          <div className="bg-card border border-border rounded-2xl w-full max-w-4xl shadow-2xl p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-xl bg-teal-500/10 text-teal-600 dark:text-teal-400 border border-teal-500/20">
+                  <Paperclip className="size-4" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-foreground">
+                    Document Storage — Material Receive Attachments
+                  </h3>
+                  <p className="text-xs text-muted-foreground">
+                    MRR Reference:{" "}
+                    <span className="font-mono font-bold text-foreground">
+                      {activeMrrForAttachments}
+                    </span>{" "}
+                    • Read-Only View
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setMrrAttachmentModalOpen(false);
+                  setActiveMrrForAttachments(null);
+                }}
+                className="p-1.5 rounded-lg hover:bg-muted text-muted-foreground cursor-pointer"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              <span className="text-[11px] font-bold text-foreground uppercase tracking-wider block">
+                Attached Documents ({activeMrrAttachments.length})
+              </span>
+
+              <div className="max-h-80 overflow-y-auto rounded-xl border border-border">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead>
+                    <tr className="bg-muted/70 text-muted-foreground text-[10px] uppercase tracking-wider border-b border-border sticky top-0 backdrop-blur-xs">
+                      <th className="py-2.5 px-3 w-10 text-center font-bold">SL</th>
+                      <th className="py-2.5 px-3 font-bold">Document Title</th>
+                      <th className="py-2.5 px-3 font-bold">Note</th>
+                      <th className="py-2.5 px-3 font-bold">Uploaded By</th>
+                      <th className="py-2.5 px-3 font-bold text-center w-28">Upload Time</th>
+                      <th className="py-2.5 px-3 font-bold text-right w-20">Size</th>
+                      <th className="py-2.5 px-3 font-bold text-center w-24">Download</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {activeMrrAttachments.length > 0 ? (
+                      activeMrrAttachments.map((att: any, idx: number) => (
+                        <tr key={att.id || idx} className="hover:bg-muted/30">
+                          <td className="py-2 px-3 text-center text-muted-foreground font-bold">
+                            {idx + 1}
+                          </td>
+                          <td className="py-2 px-3">
+                            <div className="font-semibold text-foreground">
+                              {att.title || att.fileName || "Document"}
+                            </div>
+                            {att.fileName && (
+                              <div className="text-[10px] text-muted-foreground font-mono">
+                                {att.fileName}
+                              </div>
+                            )}
+                          </td>
+                          <td className="py-2 px-3 text-muted-foreground">
+                            {att.note || "—"}
+                          </td>
+                          <td className="py-2 px-3 font-medium text-foreground">
+                            {att.uploadedBy || "—"}
+                          </td>
+                          <td className="py-2 px-3 text-center text-muted-foreground font-mono text-[11px]">
+                            {att.uploadTime || "—"}
+                          </td>
+                          <td className="py-2 px-3 text-right text-muted-foreground font-mono text-[11px]">
+                            {att.fileSize || "—"}
+                          </td>
+                          <td className="py-2 px-3 text-center">
+                            <button
+                              type="button"
+                              onClick={() => handleDownloadMrrAttachment(att)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-teal-500/10 text-teal-700 dark:text-teal-300 border border-teal-500/30 hover:bg-teal-500/20 transition-colors cursor-pointer"
+                            >
+                              <Download className="size-3" />
+                              Download
+                            </button>
+                          </td>
+                        </tr>
+                      ))
+                    ) : (
+                      <tr>
+                        <td
+                          colSpan={7}
+                          className="py-8 text-center text-muted-foreground italic"
+                        >
+                          No attachments uploaded for {activeMrrForAttachments}.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div className="flex justify-end pt-2 border-t border-border">
+              <button
+                type="button"
+                onClick={() => {
+                  setMrrAttachmentModalOpen(false);
+                  setActiveMrrForAttachments(null);
+                }}
                 className="px-4 py-2 bg-muted text-foreground hover:bg-muted/80 rounded-lg text-xs font-semibold cursor-pointer"
               >
                 Close
