@@ -102,6 +102,15 @@ const modules = [
     path: "/inv-dashboard",
   },
   {
+    id: "gate-pass",
+    name: "Gate Pass Management",
+    description: "Gate pass requisitions, approvals, returnable tracking & reports",
+    icon: FileText,
+    color: "from-sky-500 to-blue-600",
+    shadow: "shadow-sky-500/20",
+    path: "/gate-pass-requisition",
+  },
+  {
     id: "digital-business-card",
     name: "Digital Business Card",
     description: "Smart digital cards, NFC/QR sharing & contact exchange",

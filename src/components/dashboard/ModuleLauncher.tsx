@@ -77,6 +77,14 @@ const modules: ModuleConfig[] = [
     path: "/inv-dashboard",
   },
   {
+    id: "gate-pass",
+    name: "Gate Pass",
+    icon: FileText,
+    color: "from-sky-500 to-blue-600",
+    shadow: "shadow-sky-500/20",
+    path: "/gate-pass-requisition",
+  },
+  {
     id: "digital-business-card",
     name: "Business Card",
     icon: CreditCard,
