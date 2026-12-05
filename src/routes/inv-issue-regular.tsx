@@ -140,7 +140,6 @@ function InvIssueRegularPage() {
   const [selectedMRId, setSelectedMRId] = useState<string>(() => {
     if (viewingIssueRecord) return viewingIssueRecord.mrId || "";
     if (searchParams.mrId) return searchParams.mrId;
-    if (approvedMRs.length > 0) return approvedMRs[0].id;
     return "";
   });
 
@@ -1070,6 +1069,7 @@ function InvIssueRegularPage() {
                           onChange={(e) => setSelectedMRId(e.target.value)}
                           className="w-full h-9 rounded-lg border border-slate-200 bg-slate-50/50 px-3 text-xs font-mono font-bold text-indigo-700 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 outline-none appearance-none pr-8 cursor-pointer"
                         >
+                          <option value="">Select Material Requisition ID</option>
                           {approvedMRs.map((mr) => (
                             <option key={mr.id} value={mr.id}>
                               {mr.mrNumber} ({mr.department}) — Rem: {mr.remainingQuantity}
@@ -1094,10 +1094,10 @@ function InvIssueRegularPage() {
                     />
                   </div>
 
-                  {/* Field 4: Requested By / Issued To */}
+                  {/* Field 4: Issue To * */}
                   <div>
                     <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block mb-1">
-                      Requested By (Issued To)
+                      Issue To *
                     </label>
                     <input
                       type="text"
@@ -1145,20 +1145,7 @@ function InvIssueRegularPage() {
                     )}
                   </div>
 
-                  {/* Row 2 - Field 7: MR Required Date */}
-                  <div>
-                    <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block mb-1">
-                      MR Required Date
-                    </label>
-                    <input
-                      type="text"
-                      readOnly
-                      value={activeMR?.requiredDate || "-"}
-                      className="w-full h-9 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-mono text-slate-600 cursor-not-allowed outline-none"
-                    />
-                  </div>
-
-                  {/* Row 2 - Field 8: Is Returnable Item? (Immediately after MR Required Date) */}
+                  {/* Row 2 - Field 7: Is Returnable Item? */}
                   <div>
                     <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block mb-1">
                       Is Returnable Item?
@@ -1181,8 +1168,8 @@ function InvIssueRegularPage() {
                     </div>
                   </div>
 
-                  {/* Row 2 - Field 9: Remarks / Dispatch Notes (Spans remaining 2 cols: 1+1+1+2 = 5 cols) */}
-                  <div className="col-span-1 sm:col-span-2 md:col-span-2 lg:col-span-2">
+                  {/* Row 2 - Field 8: Remarks / Dispatch Notes (Spans remaining 3 cols: 1+1+3 = 5 cols) */}
+                  <div className="col-span-1 sm:col-span-2 md:col-span-3 lg:col-span-3">
                     <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block mb-1">
                       Remarks / Dispatch Notes
                     </label>
