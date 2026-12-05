@@ -30,6 +30,8 @@ import {
   GATE_PASS_DEPARTMENTS,
   GATE_PASS_UNITS,
   MASTER_GATE_PASS_TYPES,
+  MASTER_GP_STORAGE_KEY,
+  idbGetGatePassKey,
   getStoredGatePassRequisitions,
   getStoredMasterGatePassRequisitions,
   setStoredMasterGatePassRequisitions,
@@ -183,6 +185,11 @@ export function MasterGatePassRequisitionPage() {
       );
     syncMaster();
     syncApproved();
+    void idbGetGatePassKey<MasterGatePassRequisition[]>(MASTER_GP_STORAGE_KEY).then((idbData) => {
+      if (idbData && idbData.length > 0) {
+        setRecords(idbData);
+      }
+    });
     window.addEventListener("master_gate_pass_requisitions_updated", syncMaster);
     window.addEventListener("gate_pass_requisitions_updated", syncApproved);
     window.addEventListener("storage", () => {

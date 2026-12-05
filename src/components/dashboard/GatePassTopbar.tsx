@@ -57,6 +57,12 @@ const searchableMenus: SearchMenuLink[] = [
     to: "/returnable-gate-pass",
     description: "Receive and track returnable items against approved Master Gate Passes",
   },
+  {
+    label: "Returnable Gate Pass Approval",
+    parent: "Gate Pass",
+    to: "/returnable-gate-pass-approval",
+    description: "Approve, return, or reject submitted Returnable Gate Pass Receive entries",
+  },
 ];
 
 export function GatePassTopbar() {

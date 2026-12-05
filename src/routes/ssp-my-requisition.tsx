@@ -9,6 +9,7 @@ import {
   Printer,
   FileText,
   Eye,
+  Pencil,
   Table as TableIcon,
   CalendarRange,
   CheckCircle2,
@@ -32,6 +33,11 @@ import {
   reviewSSPRequisition,
   SSPMyRequisitionUnifiedItem,
 } from "@/lib/ssp-requisition-store";
+import {
+  EmployeeGatePassRecord,
+  getStoredEmployeeGatePasses,
+} from "@/lib/ssp-employee-gate-pass-data";
+import { EmployeeGatePassPrintModal } from "@/components/ssp/EmployeeGatePassPrintModal";
 import { toast } from "sonner";
 import { X, ShieldCheck, MessageSquare, ThumbsUp, ThumbsDown } from "lucide-react";
 
@@ -39,7 +45,7 @@ export const Route = createFileRoute("/ssp-my-requisition")({
   component: MyRequisitionPage,
 });
 
-type RequisitionStatus = "Approved" | "Pending" | "Rejected";
+type RequisitionStatus = "Draft" | "Approved" | "Pending" | "Rejected";
 
 interface RequisitionRow {
   id: string;
@@ -49,6 +55,8 @@ interface RequisitionRow {
   doc: string;
   note: string;
   onClickView: () => void;
+  onClickEdit?: () => void;
+  onClickPreview?: () => void;
 }
 
 const BASE_TABLE_DATA: Omit<RequisitionRow, "onClickView">[] = [
@@ -129,10 +137,27 @@ function MyRequisitionPage() {
   const [requester, setRequester] = useState("Tahmid Afsar");
   const [statusFilter, setStatusFilter] = useState<RequisitionStatus | "All">("All");
   const [dateFrom, setDateFrom] = useState("2026-03-01");
-  const [dateTo, setDateTo] = useState("2026-09-30");
+  const [dateTo, setDateTo] = useState("2026-12-31");
   const [reqNumber, setReqNumber] = useState("");
   const [globalSearch, setGlobalSearch] = useState("");
   const [customRows, setCustomRows] = useState<Omit<RequisitionRow, "onClickView">[]>([]);
+  const [employeeGatePasses, setEmployeeGatePasses] = useState<EmployeeGatePassRecord[]>(() =>
+    getStoredEmployeeGatePasses()
+  );
+  const [egpPreviewData, setEgpPreviewData] = useState<EmployeeGatePassRecord | null>(null);
+
+  useEffect(() => {
+    const syncEgp = () => setEmployeeGatePasses(getStoredEmployeeGatePasses());
+    syncEgp();
+    window.addEventListener("ssp_employee_gate_passes_updated", syncEgp);
+    window.addEventListener("storage", syncEgp);
+    window.addEventListener("focus", syncEgp);
+    return () => {
+      window.removeEventListener("ssp_employee_gate_passes_updated", syncEgp);
+      window.removeEventListener("storage", syncEgp);
+      window.removeEventListener("focus", syncEgp);
+    };
+  }, []);
 
   useEffect(() => {
     try {
@@ -199,6 +224,31 @@ function MyRequisitionPage() {
   };
 
   const tableData: RequisitionRow[] = [
+    ...employeeGatePasses.map((egp) => ({
+      id: `egp-${egp.id}`,
+      reqNum: egp.reqNo,
+      date: egp.gatePassDate || egp.fromDate || egp.createdAt,
+      status: egp.status,
+      doc: `Employee Gate Pass (${egp.gatePassType})`,
+      note:
+        (egp.gatePassType === "Short Gate Pass"
+          ? egp.shortPurpose
+          : egp.longPurpose) || egp.employeeName,
+      onClickView: () =>
+        navigate({
+          to: "/ssp-employee-gate-pass",
+          search: { action: "view", id: egp.id },
+        }),
+      onClickEdit:
+        egp.status === "Draft" || egp.status === "Pending"
+          ? () =>
+              navigate({
+                to: "/ssp-employee-gate-pass",
+                search: { action: "edit", id: egp.id },
+              })
+          : undefined,
+      onClickPreview: () => setEgpPreviewData(egp),
+    })),
     ...sspItems.map((item) => ({
       id: `${item.sourceType}-${item.id}`,
       reqNum: item.reqNum,
@@ -399,7 +449,7 @@ function MyRequisitionPage() {
             {/* Smart Filter Pills (One-click filtering) */}
             <div className="flex items-center gap-3">
               <div className="flex items-center bg-slate-50 border border-slate-200 rounded-lg p-0.5 shadow-3xs">
-                {(["All", "Approved", "Pending", "Rejected"] as const).map((filter) => {
+                {(["All", "Draft", "Approved", "Pending", "Rejected"] as const).map((filter) => {
                   const isActive = statusFilter === filter;
                   return (
                     <button
@@ -490,11 +540,25 @@ function MyRequisitionPage() {
                         <div className="flex items-center gap-1.5">
                           <button
                             onClick={row.onClickView}
+                            title="View"
                             className="size-7 rounded-lg bg-slate-50 hover:bg-slate-900 border border-slate-200 hover:border-slate-900 hover:text-white transition-all flex items-center justify-center cursor-pointer shadow-3xs"
                           >
                             <Eye className="size-3.5" />
                           </button>
-                          <button className="size-7 rounded-lg bg-slate-50 hover:bg-slate-900 border border-slate-200 hover:border-slate-900 hover:text-white transition-all flex items-center justify-center cursor-pointer shadow-3xs">
+                          {row.onClickEdit && (
+                            <button
+                              onClick={row.onClickEdit}
+                              title="Edit"
+                              className="size-7 rounded-lg bg-slate-50 hover:bg-blue-600 border border-slate-200 hover:border-blue-600 hover:text-white transition-all flex items-center justify-center cursor-pointer shadow-3xs"
+                            >
+                              <Pencil className="size-3.5" />
+                            </button>
+                          )}
+                          <button
+                            onClick={row.onClickPreview}
+                            title="Preview / Print"
+                            className="size-7 rounded-lg bg-slate-50 hover:bg-slate-900 border border-slate-200 hover:border-slate-900 hover:text-white transition-all flex items-center justify-center cursor-pointer shadow-3xs"
+                          >
                             <Printer className="size-3.5" />
                           </button>
                         </div>
@@ -508,7 +572,9 @@ function MyRequisitionPage() {
                               ? "bg-emerald-50 text-emerald-700 border-emerald-200/50"
                               : row.status === "Rejected"
                                 ? "bg-rose-50 text-rose-700 border-rose-200/50"
-                                : "bg-amber-50 text-amber-700 border-amber-200/50"
+                                : row.status === "Draft"
+                                  ? "bg-slate-100 text-slate-700 border-slate-300/70"
+                                  : "bg-amber-50 text-amber-700 border-amber-200/50"
                           }`}
                         >
                           {row.status}
@@ -581,6 +647,11 @@ function MyRequisitionPage() {
         mr={reviewModalItem?.rawMR}
         canReview={true}
         onReviewDecision={handleReviewDecision}
+      />
+      <EmployeeGatePassPrintModal
+        isOpen={Boolean(egpPreviewData)}
+        onClose={() => setEgpPreviewData(null)}
+        data={egpPreviewData}
       />
     </div>
   );

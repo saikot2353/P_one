@@ -69,8 +69,9 @@ export const gatePassNav: GatePassNavItem[] = [
   },
   {
     label: "Returnable Gate Pass Approval",
+    to: "/returnable-gate-pass-approval",
     icon: FileCheck2,
-    comingSoon: true,
+    activeRoutes: ["/returnable-gate-pass-approval"],
   },
   {
     label: "Reports",

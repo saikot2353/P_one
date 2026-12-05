@@ -87,6 +87,18 @@ function NewRequisitionPage() {
 
   const categories = [
     {
+      title: "Employee Gate Pass",
+      icon: UserCheck,
+      desc: "Apply for a Short Gate Pass (same-day hourly exit) or Long Gate Pass (multi-day leave) with HRIS employee profile binding and printable pass.",
+      to: "/ssp-employee-gate-pass",
+      color: "from-indigo-500/10 via-blue-500/5 to-transparent hover:border-indigo-500/40",
+      iconColor: "text-indigo-500",
+      iconBg: "bg-indigo-500/10 border-indigo-500/20",
+      badge: "Active",
+      badgeColor: "bg-indigo-500/10 text-indigo-600 border-indigo-500/20",
+      isStoreModal: false,
+    },
+    {
       title: "Product Budget Request",
       icon: ShoppingBag,
       desc: "Submit monthly purchase & budget requests for general stationery, pantry, cleaning, ICT hardware, monitors, toner, and IT accessories.",

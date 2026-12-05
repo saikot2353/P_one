@@ -29,6 +29,7 @@ import {
   Square,
 } from "lucide-react";
 import { toast } from "sonner";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import {
   SupplierReturn,
   SupplierReturnItem,
@@ -41,6 +42,8 @@ import {
 import {
   DEFAULT_STORE_LOCATIONS,
   DEFAULT_ITEMS,
+  DEFAULT_WAREHOUSES,
+  WarehouseStore,
   ItemProductMaster,
   getStoredData,
 } from "@/lib/procurement-master-data";
@@ -193,11 +196,37 @@ export function AssetExchangePage() {
     );
   }, [materialReceipts, selectedPoNumber]);
 
-  // Receiving store auto-populated from MRR, non-editable
-  const receivingStore = useMemo(() => {
+  // Issuing store (searchable dropdown, defaulted from targetReturn / MRR / PO)
+  const defaultIssuingStore = useMemo(() => {
     if (targetReturn?.storeName) return targetReturn.storeName;
     return availableMrrs[0]?.warehouseStore || currentPo?.deliveryWarehouse || "Pakiza Central Store";
   }, [targetReturn, availableMrrs, currentPo]);
+
+  const [issuingStore, setIssuingStore] = useState<string>(defaultIssuingStore);
+
+  useEffect(() => {
+    setIssuingStore(defaultIssuingStore);
+  }, [defaultIssuingStore]);
+
+  const issuingStoreOptions = useMemo(() => {
+    const rawWarehouses = getStoredData<WarehouseStore[]>("proc_warehouses_v2", DEFAULT_WAREHOUSES);
+    const list = rawWarehouses && rawWarehouses.length > 0 ? rawWarehouses : DEFAULT_WAREHOUSES;
+    const seen = new Set<string>();
+    const options: { value: string; label: string }[] = [];
+
+    const addOption = (name?: string) => {
+      const trimmed = name?.trim();
+      if (!trimmed || seen.has(trimmed)) return;
+      seen.add(trimmed);
+      options.push({ value: trimmed, label: trimmed });
+    };
+
+    addOption(issuingStore);
+    addOption(defaultIssuingStore);
+    list.forEach((w) => addOption(w.storeName || w.storeCode));
+
+    return options;
+  }, [issuingStore, defaultIssuingStore]);
 
   // Return By auto-populated from currently logged-in user
   const returnBy = useMemo(() => {
@@ -523,7 +552,7 @@ export function AssetExchangePage() {
           label: "Supplier / Vendor",
           value: `${targetReturn?.supplierName || currentPo?.supplierName || "Apex Textile"} (${currentPo?.supplierCode || "SUP-VENDOR"})`,
         },
-        { label: "Receiving Store", value: receivingStore },
+        { label: "Issuing Store", value: issuingStore },
         { label: "Department", value: department },
       ],
       tableHeaders: [
@@ -565,7 +594,7 @@ export function AssetExchangePage() {
     currentPo,
     selectedPoNumber,
     targetReturn,
-    receivingStore,
+    issuingStore,
     returnItems,
     totalReturnedQty,
     totalReturnValue,
@@ -595,7 +624,7 @@ export function AssetExchangePage() {
       mrrDate: flattenedMrrItems[0]?.mrrDate || returnDate,
       supplierId: currentPo?.supplierId || "sup-1",
       supplierName: currentPo?.supplierName || "Default Supplier",
-      storeName: receivingStore,
+      storeName: issuingStore,
       returnedBy: returnBy,
       returnReason: "Defective",
       returnRemarks,
@@ -614,7 +643,7 @@ export function AssetExchangePage() {
         poNumber: selectedPoNumber,
         mrrNumber: flattenedMrrItems[0]?.mrrNumber || targetReturn.mrrNumber,
         mrrDate: flattenedMrrItems[0]?.mrrDate || targetReturn.mrrDate,
-        storeName: receivingStore,
+        storeName: issuingStore,
         returnRemarks,
         totalReturnedQty,
         totalReturnValue,
@@ -635,7 +664,7 @@ export function AssetExchangePage() {
     toast.success(
       isEditMode
         ? `Asset Exchange "${returnNumber}" updated successfully!`
-        : `Asset Exchange "${returnNumber}" posted! Stock successfully deducted by ${totalReturnedQty} units in ${receivingStore}.`
+        : `Asset Exchange "${returnNumber}" posted! Stock successfully deducted by ${totalReturnedQty} units in ${issuingStore}.`
     );
     navigate({ to: "/inv-asset-exchange-list" });
   };
@@ -767,16 +796,18 @@ export function AssetExchangePage() {
                 />
               </div>
 
-              {/* Receiving Store (Auto-populated from MRR, non-editable) */}
+              {/* Issuing Store (Searchable Dropdown) */}
               <div>
                 <label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-1 mb-1">
-                  <Lock className="size-3 text-muted-foreground" /> Receiving Store
+                  Issuing Store
                 </label>
-                <input
-                  type="text"
-                  readOnly
-                  value={receivingStore}
-                  className="w-full px-3 py-2 font-bold bg-muted/50 border border-border rounded-lg cursor-not-allowed text-foreground"
+                <SearchableSelect
+                  options={issuingStoreOptions}
+                  value={issuingStore}
+                  onChange={setIssuingStore}
+                  placeholder="Select Issuing Store..."
+                  disabled={isViewMode}
+                  allowCustom={true}
                 />
               </div>
 
@@ -839,7 +870,6 @@ export function AssetExchangePage() {
                     <th className="py-2.5 px-3 min-w-[180px] font-bold">Item Description & Spec</th>
                     <th className="py-2.5 px-3 font-bold w-24">Brand / Origin</th>
                     <th className="py-2.5 px-3 w-16 font-bold text-center">UOM</th>
-                    <th className="py-2.5 px-3 text-right font-bold w-20">MRR Rec.</th>
                     {/* Current Stock Qty (Replaces Returnable Qty) */}
                     <th className="py-2.5 px-3 text-right font-bold w-24 text-emerald-600">
                       Current Stock Qty
@@ -867,9 +897,6 @@ export function AssetExchangePage() {
                       </td>
                       <td className="py-2.5 px-3 text-center text-muted-foreground font-semibold">
                         {item.uom}
-                      </td>
-                      <td className="py-2.5 px-3 text-right font-mono font-bold text-foreground">
-                        {item.mrrReceivedQty}
                       </td>
                       {/* Current Stock Quantity */}
                       <td className="py-2.5 px-3 text-right font-mono font-bold text-emerald-600">
@@ -908,7 +935,7 @@ export function AssetExchangePage() {
                   ))}
                   {returnItems.length === 0 && (
                     <tr>
-                      <td colSpan={8} className="py-8 text-center text-muted-foreground">
+                      <td colSpan={7} className="py-8 text-center text-muted-foreground">
                         No items selected. Click &quot;+ Add Item&quot; above to add items.
                       </td>
                     </tr>
@@ -1120,7 +1147,7 @@ export function AssetExchangePage() {
           itemCode={activeLocItem.itemCode}
           transactionQty={activeLocItem.currentReturnQty}
           uom={activeLocItem.uom}
-          currentStore={receivingStore}
+          currentStore={issuingStore}
           initialEntries={
             activeLocItem.locationEntries ||
             (activeLocItem.selectedLocation
@@ -1150,7 +1177,7 @@ export function AssetExchangePage() {
           itemCode={activeBatchItem.itemCode}
           transactionQty={activeBatchItem.currentReturnQty}
           uom={activeBatchItem.uom}
-          currentStore={receivingStore}
+          currentStore={issuingStore}
           initialEntries={
             activeBatchItem.batchEntries ||
             (activeBatchItem.selectedBatch

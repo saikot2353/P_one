@@ -213,7 +213,61 @@ export const MASTER_GATE_PASS_TYPES = [
   "Sub-Contract Delivery",
 ];
 
-const MASTER_GP_STORAGE_KEY = "cripton_master_gate_pass_requisitions_v1";
+// ---------------------------------------------------------------------------
+// IndexedDB Hybrid Persistence (bypasses 5MB localStorage quota limits)
+// ---------------------------------------------------------------------------
+const IDB_NAME = "cripton_gate_pass_db";
+const IDB_STORE = "kv_store";
+
+function openGatePassDB(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    if (typeof window === "undefined" || !window.indexedDB) {
+      reject(new Error("IndexedDB not available"));
+      return;
+    }
+    const req = window.indexedDB.open(IDB_NAME, 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(IDB_STORE)) {
+        db.createObjectStore(IDB_STORE);
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+export async function idbGetGatePassKey<T>(key: string): Promise<T | null> {
+  try {
+    const db = await openGatePassDB();
+    return await new Promise<T | null>((resolve) => {
+      const tx = db.transaction(IDB_STORE, "readonly");
+      const store = tx.objectStore(IDB_STORE);
+      const getReq = store.get(key);
+      getReq.onsuccess = () => resolve((getReq.result as T) ?? null);
+      getReq.onerror = () => resolve(null);
+    });
+  } catch {
+    return null;
+  }
+}
+
+export async function idbSetGatePassKey<T>(key: string, value: T): Promise<void> {
+  try {
+    const db = await openGatePassDB();
+    await new Promise<void>((resolve) => {
+      const tx = db.transaction(IDB_STORE, "readwrite");
+      const store = tx.objectStore(IDB_STORE);
+      store.put(value, key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    });
+  } catch {
+    // ignore
+  }
+}
+
+export const MASTER_GP_STORAGE_KEY = "cripton_master_gate_pass_requisitions_v1";
 
 export function getStoredMasterGatePassRequisitions(): MasterGatePassRequisition[] {
   if (typeof window === "undefined") return [];
@@ -229,7 +283,20 @@ export function getStoredMasterGatePassRequisitions(): MasterGatePassRequisition
 
 export function setStoredMasterGatePassRequisitions(data: MasterGatePassRequisition[]): void {
   if (typeof window === "undefined") return;
-  localStorage.setItem(MASTER_GP_STORAGE_KEY, JSON.stringify(data));
+  try {
+    localStorage.setItem(MASTER_GP_STORAGE_KEY, JSON.stringify(data));
+  } catch {
+    try {
+      const stripped = data.map((r) => ({
+        ...r,
+        items: (r.items || []).map((it) => ({ ...it, productImage: undefined })),
+      }));
+      localStorage.setItem(MASTER_GP_STORAGE_KEY, JSON.stringify(stripped));
+    } catch (err) {
+      console.warn("localStorage quota exceeded for Master Gate Pass; saved to IndexedDB.", err);
+    }
+  }
+  void idbSetGatePassKey(MASTER_GP_STORAGE_KEY, data);
   window.dispatchEvent(new Event("master_gate_pass_requisitions_updated"));
 }
 
@@ -260,6 +327,17 @@ export interface ReturnableReceiveItem {
   remarks: string;
 }
 
+export interface ReturnableAttachment {
+  id: string;
+  fileName: string;
+  title: string;
+  note?: string;
+  fileSize: string;
+  uploadedBy: string;
+  uploadTime: string;
+  dataUrl?: string;
+}
+
 export interface ReturnableGatePassReceive {
   id: string;
   returnReceiveNo: string;
@@ -271,16 +349,22 @@ export interface ReturnableGatePassReceive {
   note: string;
   attachmentName?: string;
   attachmentDataUrl?: string;
+  attachments?: ReturnableAttachment[];
   items: ReturnableReceiveItem[];
   totalReturnQty: number;
   totalReceiveQty: number;
   remainingQty: number;
+  appStatus: "Draft" | "Pending" | "Approved" | "Returned" | "Rejected";
   createdBy: string;
   createdAt: string;
+  checkedBy?: string;
+  checkedByDesignation?: string;
+  checkedAt?: string;
+  approvalRemarks?: string;
   updatedAt?: string;
 }
 
-const RETURNABLE_GP_STORAGE_KEY = "cripton_returnable_gp_receives_v1";
+export const RETURNABLE_GP_STORAGE_KEY = "cripton_returnable_gp_receives_v1";
 
 export function getStoredReturnableReceives(): ReturnableGatePassReceive[] {
   if (typeof window === "undefined") return [];
@@ -296,7 +380,12 @@ export function getStoredReturnableReceives(): ReturnableGatePassReceive[] {
 
 export function setStoredReturnableReceives(data: ReturnableGatePassReceive[]): void {
   if (typeof window === "undefined") return;
-  localStorage.setItem(RETURNABLE_GP_STORAGE_KEY, JSON.stringify(data));
+  try {
+    localStorage.setItem(RETURNABLE_GP_STORAGE_KEY, JSON.stringify(data));
+  } catch {
+    // fallback handled by IndexedDB
+  }
+  void idbSetGatePassKey(RETURNABLE_GP_STORAGE_KEY, data);
   window.dispatchEvent(new Event("returnable_gp_receives_updated"));
 }
 
@@ -304,11 +393,11 @@ export function generateNextReturnableReceiveNo(existing: ReturnableGatePassRece
   const year = new Date().getFullYear();
   let maxNum = 0;
   existing.forEach((r) => {
-    const match = r.returnReceiveNo.match(/RGP-\d{4}-(\d+)/);
+    const match = r.returnReceiveNo.match(/(?:RRV|RGP)-\d{4}-(\d+)/);
     if (match) {
       const n = parseInt(match[1], 10);
       if (!isNaN(n) && n > maxNum) maxNum = n;
     }
   });
-  return `RGP-${year}-${String(maxNum + 1).padStart(4, "0")}`;
+  return `RRV-${year}-${String(maxNum + 1).padStart(4, "0")}`;
 }

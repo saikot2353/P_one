@@ -30,6 +30,8 @@ import {
 import {
   MasterGatePassRequisition,
   GATE_PASS_DEPARTMENTS,
+  MASTER_GP_STORAGE_KEY,
+  idbGetGatePassKey,
   getStoredMasterGatePassRequisitions,
   setStoredMasterGatePassRequisitions,
 } from "@/lib/gate-pass-data";
@@ -55,6 +57,11 @@ export function MasterGatePassApprovalPage() {
   useEffect(() => {
     const sync = () => setRecords(getStoredMasterGatePassRequisitions());
     sync();
+    void idbGetGatePassKey<MasterGatePassRequisition[]>(MASTER_GP_STORAGE_KEY).then((idbData) => {
+      if (idbData && idbData.length > 0) {
+        setRecords(idbData);
+      }
+    });
     window.addEventListener("master_gate_pass_requisitions_updated", sync);
     window.addEventListener("storage", sync);
     return () => {
@@ -155,9 +162,10 @@ export function MasterGatePassApprovalPage() {
     }
 
     const latest = getStoredMasterGatePassRequisitions();
+    const source = latest.some((r) => r.id === processTarget.id) ? latest : records;
     const nowIso = new Date().toISOString();
 
-    const updated = latest.map((rec) =>
+    const updated = source.map((rec) =>
       rec.id === processTarget.id
         ? {
             ...rec,
