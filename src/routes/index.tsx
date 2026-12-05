@@ -21,7 +21,8 @@ import {
   DASHBOARD_COMPONENTS_CATALOG,
 } from "@/components/dashboard-maker/dashboard-maker-types";
 import { DashboardWidgetRenderer } from "@/components/dashboard-maker/DashboardWidgetRenderer";
-import { Sparkles, LayoutDashboard } from "lucide-react";
+import { AREA_OPTIONS } from "@/components/dashboard-maker/DashboardDropdowns";
+import { Sparkles, LayoutDashboard, Building2, MapPin, Calendar, RotateCcw, Filter } from "lucide-react";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -42,9 +43,35 @@ export const Route = createFileRoute("/")({
   component: DashboardPage,
 });
 
+const COMPANY_OPTIONS = [
+  "All Companies",
+  "Pakiza Knit Composite Ltd",
+  "Pakiza Software Limited",
+  "Pakiza Spinning & Weaving",
+  "Pakiza Dyeing & Printing",
+];
+
 function DashboardPage() {
   const [templates, setTemplates] = useState<DashboardTemplate[]>([]);
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>("standard_hris");
+  const todayStr = new Date().toISOString().split("T")[0];
+  const [selectedCompany, setSelectedCompany] = useState<string>("All Companies");
+  const [selectedArea, setSelectedArea] = useState<string>("All Areas");
+  const [fromDate, setFromDate] = useState<string>(todayStr);
+  const [toDate, setToDate] = useState<string>(todayStr);
+
+  const hasCustomFilter =
+    selectedCompany !== "All Companies" ||
+    selectedArea !== "All Areas" ||
+    fromDate !== todayStr ||
+    toDate !== todayStr;
+
+  const handleResetFilters = () => {
+    setSelectedCompany("All Companies");
+    setSelectedArea("All Areas");
+    setFromDate(todayStr);
+    setToDate(todayStr);
+  };
 
   useEffect(() => {
     const list = loadDashboardTemplates();
@@ -95,6 +122,100 @@ function DashboardPage() {
                 Customize in Dashboard Maker
               </Link>
             </div>
+          </div>
+
+          {/* Top Filter Section: Company, Area, Date */}
+          <div className="bg-card border border-border/60 rounded-2xl p-3 px-4 shadow-2xs flex flex-wrap items-end justify-between gap-3">
+            <div className="flex flex-wrap items-end gap-3 flex-1">
+              <div className="flex items-center gap-2 self-center mr-1">
+                <div className="size-7 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                  <Filter className="size-3.5" />
+                </div>
+                <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                  Filters
+                </span>
+              </div>
+
+              {/* Company Filter */}
+              <div className="min-w-[200px] flex-1 max-w-[260px]">
+                <label className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1">
+                  <Building2 className="size-3" />
+                  Company
+                </label>
+                <select
+                  value={selectedCompany}
+                  onChange={(e) => setSelectedCompany(e.target.value)}
+                  className="w-full h-8.5 px-2.5 rounded-lg border border-border/70 bg-background text-xs font-medium text-foreground cursor-pointer outline-none focus:border-primary"
+                >
+                  {COMPANY_OPTIONS.map((company) => (
+                    <option key={company} value={company}>
+                      {company}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Area Filter */}
+              <div className="min-w-[180px] flex-1 max-w-[240px]">
+                <label className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1">
+                  <MapPin className="size-3" />
+                  Area
+                </label>
+                <select
+                  value={selectedArea}
+                  onChange={(e) => setSelectedArea(e.target.value)}
+                  className="w-full h-8.5 px-2.5 rounded-lg border border-border/70 bg-background text-xs font-medium text-foreground cursor-pointer outline-none focus:border-primary"
+                >
+                  <option value="All Areas">All Areas</option>
+                  {AREA_OPTIONS.map((area) => (
+                    <option key={area} value={area}>
+                      {area}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* From Date Filter */}
+              <div className="min-w-[150px] flex-1 max-w-[190px]">
+                <label className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1">
+                  <Calendar className="size-3" />
+                  From Date
+                </label>
+                <input
+                  type="date"
+                  value={fromDate}
+                  max={toDate || undefined}
+                  onChange={(e) => setFromDate(e.target.value)}
+                  className="w-full h-8.5 px-2.5 rounded-lg border border-border/70 bg-background text-xs font-medium text-foreground outline-none focus:border-primary"
+                />
+              </div>
+
+              {/* To Date Filter */}
+              <div className="min-w-[150px] flex-1 max-w-[190px]">
+                <label className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1">
+                  <Calendar className="size-3" />
+                  To Date
+                </label>
+                <input
+                  type="date"
+                  value={toDate}
+                  min={fromDate || undefined}
+                  onChange={(e) => setToDate(e.target.value)}
+                  className="w-full h-8.5 px-2.5 rounded-lg border border-border/70 bg-background text-xs font-medium text-foreground outline-none focus:border-primary"
+                />
+              </div>
+            </div>
+
+            {hasCustomFilter && (
+              <button
+                type="button"
+                onClick={handleResetFilters}
+                className="h-8.5 px-3 rounded-lg border border-border/70 bg-background hover:bg-muted text-xs font-semibold text-muted-foreground hover:text-foreground flex items-center gap-1.5 transition-colors cursor-pointer"
+              >
+                <RotateCcw className="size-3.5" />
+                Reset
+              </button>
+            )}
           </div>
 
           {/* RENDER CUSTOM TEMPLATE IF SELECTED (OTHER THAN STANDARD) */}

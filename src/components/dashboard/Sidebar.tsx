@@ -357,6 +357,13 @@ export const nav: NavItem[] = [
     subitems: [
       { label: "User List", to: "/user-management" },
       { label: "Permission Management", to: "/permission-management" },
+      {
+        label: "Dynamic Dashboard Setup",
+        subitems: [
+          { label: "User wise Permission", to: "/dynamic-dashboard-user-permission" },
+          { label: "Role wise Permission", to: "/dynamic-dashboard-role-permission" },
+        ],
+      },
     ],
   },
 
@@ -395,6 +402,7 @@ export const nav: NavItem[] = [
       { label: "OT Requisition", to: "/manage-overtime", search: { tab: "requisition" } },
       { label: "Approve OT Requisition", to: "/approve-overtime" },
       { label: "Budget wise OT Req", to: "/budget-wise-ot-req" },
+      { label: "Department wise OT Request", to: "/department-wise-ot-request-list" },
       { label: "OT Requisition List", to: "/manage-overtime", search: { tab: "requisition-list" } },
       { label: "Submit OT Req", to: "/manage-overtime", search: { tab: "submit" } },
       { label: "Submitted OT List", to: "/manage-overtime", search: { tab: "submitted-list" } },

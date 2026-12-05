@@ -52,6 +52,7 @@ export const payrollCompensationNav: NavItem[] = [
         search: { tab: "individual-review" },
       },
       { label: "Budget wise OT Req", to: "/budget-wise-ot-req" },
+      { label: "Department wise OT Request", to: "/department-wise-ot-request-list" },
       { label: "Lunce Requisition", to: "/lunch-requisition" },
       { label: "Festival Allowance", to: "/festival-allowance" },
     ],
