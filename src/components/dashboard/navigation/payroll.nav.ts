@@ -52,6 +52,7 @@ export const payrollCompensationNav: NavItem[] = [
         search: { tab: "individual-review" },
       },
       { label: "Budget wise OT Req", to: "/budget-wise-ot-req" },
+      { label: "Department wise OT Request", to: "/department-wise-ot-request-list" },
       { label: "Lunce Requisition", to: "/lunch-requisition" },
       { label: "Festival Allowance", to: "/festival-allowance" },
     ],
@@ -95,6 +96,19 @@ export const payrollCompensationNav: NavItem[] = [
       },
       { label: "Deductions", to: "/payroll-deductions" },
       { label: "Tax Update", to: "/employee-tax-pay" },
+      {
+        label: "Advance Salary",
+        subitems: [
+          { label: "Advance Salary Process", to: "/payroll-advance-salary-process" },
+          { label: "Advance Salary Submit", to: "/payroll-advance-salary-submit" },
+          { label: "Advance Salary Check", to: "/payroll-advance-salary-check" },
+          { label: "Advance Salary Check Audit", to: "/payroll-advance-salary-check-audit" },
+          { label: "Advance Salary Check Vat & Tax", to: "/payroll-advance-salary-check-vattax" },
+          { label: "Advance Salary Check Plant Head", to: "/payroll-advance-salary-check-planthead" },
+          { label: "Advance Salary Check Accounts", to: "/payroll-advance-salary-check-accounts" },
+        ],
+      },
+      { label: "Yearly bonus", to: "/yearly-bonus-process" },
       {
         label: "Salary Process",
         subitems: [

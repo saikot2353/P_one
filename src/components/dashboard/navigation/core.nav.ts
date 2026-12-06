@@ -15,7 +15,6 @@ import type { NavItem } from "./types";
 
 export const coreDashboardNav: NavItem[] = [
   { label: "Dashboard", to: "/", icon: LayoutDashboard },
-  { label: "Dashboard Maker", to: "/dashboard-maker", icon: Sparkles },
   { label: "Messenger", to: "/messenger", icon: MessageSquare },
   { label: "Phonebook", to: "/phonebook", icon: BookUser },
 ];
@@ -32,6 +31,7 @@ export const coreCollaborationNav: NavItem[] = [
     subitems: [
       { label: "Conference Room Booking", to: "/conference-room-booking" },
       { label: "Booking List", to: "/conference-room-booking-list" },
+      { label: "Today's Booking", to: "/conference-room-todays-booking" },
       { label: "Approval", to: "/conference-room-approval" },
     ],
   },

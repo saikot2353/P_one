@@ -76,7 +76,6 @@ export interface NavItem {
 
 export const nav: NavItem[] = [
   { label: "Dashboard", to: "/", icon: LayoutDashboard },
-  { label: "Dashboard Maker", to: "/dashboard-maker", icon: Sparkles },
   { label: "Widget Maker", to: "/widget-maker", icon: Layers },
   { label: "Messenger", to: "/messenger", icon: MessageSquare },
   { label: "Phonebook", to: "/phonebook", icon: BookUser },
@@ -120,7 +119,6 @@ export const nav: NavItem[] = [
       { label: "Tax & Compliance Setup", to: "/configure-tax" },
       { label: "Payroll Configuration", to: "/payroll-configure" },
       { label: "Salary Sheet Configuration", to: "/salary-sheet-configuration" },
-      { label: "Dashboard Maker", to: "/dashboard-maker" },
       { label: "Widget Maker", to: "/widget-maker" },
       { label: "Education & Training", to: "/configure-education" },
       { label: "Leave & Policies", to: "/configure-policies" },
@@ -251,6 +249,7 @@ export const nav: NavItem[] = [
     subitems: [
       { label: "Conference Room Booking", to: "/conference-room-booking" },
       { label: "Booking List", to: "/conference-room-booking-list" },
+      { label: "Today's Booking", to: "/conference-room-todays-booking" },
       { label: "Approval", to: "/conference-room-approval" },
     ],
   },
@@ -366,6 +365,15 @@ export const nav: NavItem[] = [
     subitems: [
       { label: "User List", to: "/user-management" },
       { label: "Permission Management", to: "/permission-management" },
+      {
+        label: "Dynamic Dashboard Setup",
+        subitems: [
+          { label: "User wise Permission", to: "/dynamic-dashboard-user-permission" },
+          { label: "Role wise Permission", to: "/dynamic-dashboard-role-permission" },
+        ],
+      },
+      { label: "Field & Colum Permission setup", to: "/field-column-permission-setup" },
+      { label: "Dashboard Maker", to: "/dashboard-maker" },
     ],
   },
 
@@ -376,7 +384,7 @@ export const nav: NavItem[] = [
       { label: "Zakat and Financial Aid", to: "/zakat-and-financial-aid" },
       { label: "Pending Recurring Zakat", to: "/pending-recurring-zakat" },
       { label: "Asset Master Data", to: "/zakat-asset-master" },
-      { label: "Zakat Executive Report", to: "/zakat-executive-report" },
+      { label: "Zakat Report", to: "/zakat-report" },
       { label: "Financial Aid Report", to: "/financial-aid-report" },
     ],
   },
@@ -404,6 +412,7 @@ export const nav: NavItem[] = [
       { label: "OT Requisition", to: "/manage-overtime", search: { tab: "requisition" } },
       { label: "Approve OT Requisition", to: "/approve-overtime" },
       { label: "Budget wise OT Req", to: "/budget-wise-ot-req" },
+      { label: "Department wise OT Request", to: "/department-wise-ot-request-list" },
       { label: "OT Requisition List", to: "/manage-overtime", search: { tab: "requisition-list" } },
       { label: "Submit OT Req", to: "/manage-overtime", search: { tab: "submit" } },
       { label: "Submitted OT List", to: "/manage-overtime", search: { tab: "submitted-list" } },
@@ -453,6 +462,19 @@ export const nav: NavItem[] = [
       },
       { label: "Deductions", to: "/payroll-deductions" },
       { label: "Tax Update", to: "/employee-tax-pay" },
+      {
+        label: "Advance Salary",
+        subitems: [
+          { label: "Advance Salary Process", to: "/payroll-advance-salary-process" },
+          { label: "Advance Salary Submit", to: "/payroll-advance-salary-submit" },
+          { label: "Advance Salary Check", to: "/payroll-advance-salary-check" },
+          { label: "Advance Salary Check Audit", to: "/payroll-advance-salary-check-audit" },
+          { label: "Advance Salary Check Vat & Tax", to: "/payroll-advance-salary-check-vattax" },
+          { label: "Advance Salary Check Plant Head", to: "/payroll-advance-salary-check-planthead" },
+          { label: "Advance Salary Check Accounts", to: "/payroll-advance-salary-check-accounts" },
+        ],
+      },
+      { label: "Yearly bonus", to: "/yearly-bonus-process" },
       {
         label: "Salary Process",
         subitems: [

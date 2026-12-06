@@ -3051,7 +3051,7 @@ function ZakatManagementPage() {
             </button>
 
             <Link
-              to="/zakat-executive-report"
+              to="/zakat-report"
               className="h-9 px-4 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer bg-white text-slate-600 hover:bg-slate-100 border border-slate-200"
               title="Open Zakat Report Report sub-menu"
             >

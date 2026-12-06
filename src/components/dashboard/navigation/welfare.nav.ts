@@ -8,7 +8,7 @@ export const welfareNav: NavItem[] = [
     subitems: [
       { label: "Zakat and Financial Aid", to: "/zakat-and-financial-aid" },
       { label: "Asset Master Data", to: "/zakat-asset-master" },
-      { label: "Zakat Executive Report", to: "/zakat-executive-report" },
+      { label: "Zakat Report", to: "/zakat-report" },
       { label: "Financial Aid Report", to: "/financial-aid-report" },
     ],
   },
