@@ -16,6 +16,8 @@ import {
   FileSpreadsheet,
   X,
   Eye,
+  Pencil,
+  Trash2,
   CheckCircle2,
   Clock,
   ArrowRight,
@@ -60,6 +62,17 @@ export default function LoanIssueAgainstReceiveListPage() {
   const [companyFilter, setCompanyFilter] = useState<string>("All");
   const [selectedIssue, setSelectedIssue] = useState<LoanIssueAgainstReceive | null>(null);
   const [isReportOpen, setIsReportOpen] = useState(false);
+  const [detailsModalContext, setDetailsModalContext] = useState<{
+    loanRequisitionNumber: string;
+    loanRequisitionId?: string;
+    tab: "pending" | "completed";
+    fallbackRow?: {
+      id: string;
+      issueNo: string;
+      issueDate: string;
+      receiptNo?: string;
+    };
+  } | null>(null);
 
   useEffect(() => {
     setIssues(getStoredLoanIssueAgainstReceive());
@@ -201,6 +214,28 @@ export default function LoanIssueAgainstReceiveListPage() {
       });
     } else {
       navigate({ to: "/inv-loan-issue-against-receive" });
+    }
+  };
+
+  const modalIssues = useMemo(() => {
+    if (!detailsModalContext) return [];
+    const matching = issues.filter((i) => {
+      const sameReq = i.loanRequisitionNumber === detailsModalContext.loanRequisitionNumber;
+      if (!sameReq) return false;
+      return detailsModalContext.tab === "completed"
+        ? i.status === "Completed"
+        : i.status !== "Completed";
+    });
+    return matching;
+  }, [issues, detailsModalContext]);
+
+  const handleDeleteIssue = (issueId: string, issueNo: string) => {
+    const updated = issues.filter((i) => i.id !== issueId);
+    saveStoredLoanIssueAgainstReceive(updated);
+    setIssues(updated);
+    toast.success(`Issue "${issueNo}" deleted successfully.`);
+    if (updated.filter((i) => i.loanRequisitionNumber === detailsModalContext?.loanRequisitionNumber).length === 0) {
+      setDetailsModalContext(null);
     }
   };
 
@@ -405,8 +440,8 @@ export default function LoanIssueAgainstReceiveListPage() {
                 <thead className="bg-muted/70 text-muted-foreground uppercase text-[10px] tracking-wider border-b border-border whitespace-nowrap">
                   <tr>
                     <th className="py-3 px-3 text-center w-12">#</th>
-                    <th className="py-3 px-3">Issue No & Date</th>
                     <th className="py-3 px-3">Loan Requisition No</th>
+                    <th className="py-3 px-3 text-center w-20">Details</th>
                     <th className="py-3 px-3">Receipt Ref(s)</th>
                     <th className="py-3 px-3">Issuing Company / Store</th>
                     <th className="py-3 px-3">Receiving Company / Store</th>
@@ -430,24 +465,35 @@ export default function LoanIssueAgainstReceiveListPage() {
                         <td className="py-3 px-3 text-center text-muted-foreground font-mono">
                           {idx + 1}
                         </td>
-                        <td className="py-3 px-3">
-                          <div className="font-bold text-foreground font-mono">{rec.issueNo}</div>
-                          <div className="text-[11px] text-muted-foreground">{rec.issueDate}</div>
-                        </td>
                         <td className="py-3 px-3 font-semibold text-amber-600 font-mono">
                           {rec.loanRequisitionNumber}
                         </td>
-                        <td className="py-3 px-3">
-                          <div className="flex flex-wrap gap-1">
-                            {rec.selectedReceiptNumbers.map((rn) => (
-                              <span
-                                key={rn}
-                                className="px-1.5 py-0.5 text-[10px] rounded bg-muted font-mono font-bold text-slate-700 dark:text-slate-300 border border-border"
-                              >
-                                {rn}
-                              </span>
-                            ))}
-                          </div>
+                        <td className="py-3 px-3 text-center">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setDetailsModalContext({
+                                loanRequisitionNumber: rec.loanRequisitionNumber,
+                                loanRequisitionId: rec.loanRequisitionId,
+                                tab: "pending",
+                                fallbackRow: rec.rawReceipt
+                                  ? {
+                                      id: rec.id,
+                                      issueNo: rec.issueNo,
+                                      issueDate: rec.issueDate,
+                                      receiptNo: rec.selectedReceiptNumbers[0],
+                                    }
+                                  : undefined,
+                              })
+                            }
+                            className="size-7 inline-flex items-center justify-center rounded-lg border border-border bg-background hover:bg-amber-500 hover:text-white hover:border-amber-500 text-xs font-black transition cursor-pointer"
+                            title="View Issue Details"
+                          >
+                            D
+                          </button>
+                        </td>
+                        <td className="py-3 px-3 font-mono font-semibold text-foreground">
+                          {rec.selectedReceiptNumbers.join(", ")}
                         </td>
                         <td className="py-3 px-3">
                           <div className="font-bold text-foreground">{rec.issuingCompany}</div>
@@ -464,7 +510,7 @@ export default function LoanIssueAgainstReceiveListPage() {
                           </div>
                         </td>
                         <td className="py-3 px-3 text-center">
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold border bg-amber-500/10 text-amber-600 border-amber-500/30">
+                          <span className="text-xs font-bold text-amber-600">
                             {rec.status}
                           </span>
                         </td>
@@ -510,24 +556,27 @@ export default function LoanIssueAgainstReceiveListPage() {
                         <td className="py-3 px-3 text-center text-muted-foreground font-mono">
                           {idx + 1}
                         </td>
-                        <td className="py-3 px-3">
-                          <div className="font-bold text-foreground font-mono">{issue.issueNo}</div>
-                          <div className="text-[11px] text-muted-foreground">{issue.issueDate}</div>
-                        </td>
                         <td className="py-3 px-3 font-semibold text-amber-600 font-mono">
                           {issue.loanRequisitionNumber}
                         </td>
-                        <td className="py-3 px-3">
-                          <div className="flex flex-wrap gap-1">
-                            {issue.selectedReceiptNumbers.map((rn) => (
-                              <span
-                                key={rn}
-                                className="px-1.5 py-0.5 text-[10px] rounded bg-muted font-mono font-bold text-slate-700 dark:text-slate-300 border border-border"
-                              >
-                                {rn}
-                              </span>
-                            ))}
-                          </div>
+                        <td className="py-3 px-3 text-center">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setDetailsModalContext({
+                                loanRequisitionNumber: issue.loanRequisitionNumber,
+                                loanRequisitionId: issue.loanRequisitionId,
+                                tab: "completed",
+                              })
+                            }
+                            className="size-7 inline-flex items-center justify-center rounded-lg border border-border bg-background hover:bg-emerald-600 hover:text-white hover:border-emerald-600 text-xs font-black transition cursor-pointer"
+                            title="View Issue Details"
+                          >
+                            D
+                          </button>
+                        </td>
+                        <td className="py-3 px-3 font-mono font-semibold text-foreground">
+                          {issue.selectedReceiptNumbers.join(", ")}
                         </td>
                         <td className="py-3 px-3">
                           <div className="font-bold text-foreground">{issue.issuingCompany}</div>
@@ -544,7 +593,7 @@ export default function LoanIssueAgainstReceiveListPage() {
                           </div>
                         </td>
                         <td className="py-3 px-3 text-center">
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold border bg-emerald-500/10 text-emerald-600 border-emerald-500/30">
+                          <span className="text-xs font-bold text-emerald-600">
                             {issue.status}
                           </span>
                         </td>
@@ -575,6 +624,164 @@ export default function LoanIssueAgainstReceiveListPage() {
               </table>
             </div>
           </div>
+
+          {/* Details Modal (opened via D button) */}
+          {detailsModalContext && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+              <div className="bg-card border border-border rounded-2xl w-full max-w-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+                <div className="px-5 py-3.5 border-b border-border bg-muted/40 flex items-center justify-between">
+                  <div>
+                    <h3 className="text-sm font-black text-foreground">
+                      Issue Details — {detailsModalContext.loanRequisitionNumber}
+                    </h3>
+                    <p className="text-[11px] text-muted-foreground">
+                      View, edit, or delete loan issue transactions for this requisition
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setDetailsModalContext(null)}
+                    className="p-1.5 rounded-lg hover:bg-muted text-muted-foreground hover:text-foreground transition cursor-pointer"
+                  >
+                    <X className="size-4" />
+                  </button>
+                </div>
+
+                <div className="p-5">
+                  <div className="border border-border rounded-xl overflow-hidden">
+                    <table className="w-full text-left text-xs border-collapse">
+                      <thead className="bg-muted/60 text-muted-foreground uppercase text-[10px] tracking-wider border-b border-border">
+                        <tr>
+                          <th className="py-2.5 px-3">Issue No</th>
+                          <th className="py-2.5 px-3">Date</th>
+                          <th className="py-2.5 px-3 text-right">Action</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border">
+                        {modalIssues.length > 0 ? (
+                          modalIssues.map((iss) => (
+                            <tr key={iss.id} className="hover:bg-muted/20">
+                              <td className="py-2.5 px-3 font-mono font-bold text-foreground">
+                                {iss.issueNo}
+                              </td>
+                              <td className="py-2.5 px-3 font-mono text-muted-foreground">
+                                {iss.issueDate}
+                              </td>
+                              <td className="py-2.5 px-3 text-right">
+                                <div className="inline-flex items-center justify-end gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setDetailsModalContext(null);
+                                      navigate({
+                                        to: "/inv-loan-issue-against-receive",
+                                        search: { issueId: iss.id, mode: "view" },
+                                      });
+                                    }}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-border bg-background hover:bg-muted text-xs font-semibold transition cursor-pointer"
+                                    title="View"
+                                  >
+                                    <Eye className="size-3.5 text-blue-600" />
+                                    <span>View</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setDetailsModalContext(null);
+                                      navigate({
+                                        to: "/inv-loan-issue-against-receive",
+                                        search: { issueId: iss.id, mode: "edit" },
+                                      });
+                                    }}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-border bg-background hover:bg-muted text-xs font-semibold transition cursor-pointer"
+                                    title="Edit"
+                                  >
+                                    <Pencil className="size-3.5 text-amber-600" />
+                                    <span>Edit</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteIssue(iss.id, iss.issueNo)}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-600 hover:text-white text-rose-600 text-xs font-semibold transition cursor-pointer"
+                                    title="Delete"
+                                  >
+                                    <Trash2 className="size-3.5" />
+                                    <span>Delete</span>
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          ))
+                        ) : detailsModalContext.fallbackRow ? (
+                          <tr className="hover:bg-muted/20">
+                            <td className="py-2.5 px-3 font-mono font-bold text-foreground">
+                              {detailsModalContext.fallbackRow.issueNo}
+                            </td>
+                            <td className="py-2.5 px-3 font-mono text-muted-foreground">
+                              {detailsModalContext.fallbackRow.issueDate}
+                            </td>
+                            <td className="py-2.5 px-3 text-right">
+                              <div className="inline-flex items-center justify-end gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const reqId = detailsModalContext.loanRequisitionId;
+                                    const receiptNo = detailsModalContext.fallbackRow?.receiptNo;
+                                    setDetailsModalContext(null);
+                                    navigate({
+                                      to: "/inv-loan-issue-against-receive",
+                                      search: { reqId, receiptNo, mode: "view" },
+                                    });
+                                  }}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-border bg-background hover:bg-muted text-xs font-semibold transition cursor-pointer"
+                                  title="View"
+                                >
+                                  <Eye className="size-3.5 text-blue-600" />
+                                  <span>View</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const reqId = detailsModalContext.loanRequisitionId;
+                                    const receiptNo = detailsModalContext.fallbackRow?.receiptNo;
+                                    setDetailsModalContext(null);
+                                    navigate({
+                                      to: "/inv-loan-issue-against-receive",
+                                      search: { reqId, receiptNo },
+                                    });
+                                  }}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-border bg-background hover:bg-muted text-xs font-semibold transition cursor-pointer"
+                                  title="Edit"
+                                >
+                                  <Pencil className="size-3.5 text-amber-600" />
+                                  <span>Edit</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-border bg-muted text-muted-foreground text-xs font-semibold opacity-50 cursor-not-allowed"
+                                  title="Pending receipt cannot be deleted before issue creation"
+                                >
+                                  <Trash2 className="size-3.5" />
+                                  <span>Delete</span>
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        ) : (
+                          <tr>
+                            <td colSpan={3} className="py-6 text-center text-muted-foreground">
+                              No issue records found for this requisition.
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* Standard Preview Report Modal */}
           {previewReportData && (

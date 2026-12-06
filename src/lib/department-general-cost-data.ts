@@ -6,6 +6,10 @@
 export interface DepartmentGeneralCostRecord {
   id: string;
   sl: number;
+  company?: string;
+  store?: string;
+  itemCategory?: string;
+  itemGroup?: string;
   department: string;
   itemName: string;
   unit: string;
@@ -683,20 +687,109 @@ export const DEFAULT_GENERAL_COST_RECORDS: DepartmentGeneralCostRecord[] = [
 
 export const GENERAL_COST_STORAGE_KEY = "cripton_general_cost_records_v1";
 
+export const ALL_GENERAL_COST_COMPANIES: string[] = [
+  "Pakiza Knit Composite Ltd.",
+  "Pakiza Apparels Ltd.",
+  "Pakiza Spinning Mills Ltd.",
+];
+
+export const ALL_GENERAL_COST_STORES: string[] = [
+  "Central Main Store",
+  "Dyeing Chemical Store",
+  "Civil & Maintenance Store",
+  "Accessories Store",
+  "General Store",
+];
+
+export const ALL_GENERAL_COST_CATEGORIES: string[] = [
+  "Civil & Construction",
+  "General Stationery",
+  "Packaging & Poly",
+  "Chemical & Dyeing",
+  "Electrical & Hardware",
+];
+
+export const ALL_GENERAL_COST_GROUPS: string[] = [
+  "Building Materials",
+  "Office Supplies",
+  "Poly & Cartons",
+  "Dyes & Auxiliaries",
+  "Maintenance Spares",
+];
+
+function enrichGeneralCostRecord(
+  r: DepartmentGeneralCostRecord
+): DepartmentGeneralCostRecord {
+  const d = r.department.toLowerCase();
+  const it = r.itemName.toLowerCase();
+
+  const company =
+    r.company ||
+    (d.includes("dyeing") || d.includes("knitting") || d.includes("yarn")
+      ? "Pakiza Knit Composite Ltd."
+      : d.includes("finishing") || d.includes("cutting") || d.includes("sewing") || d.includes("accessories")
+        ? "Pakiza Apparels Ltd."
+        : "Pakiza Spinning Mills Ltd.");
+
+  const store =
+    r.store ||
+    (d.includes("civil")
+      ? "Civil & Maintenance Store"
+      : d.includes("dyeing") || d.includes("chemical")
+        ? "Dyeing Chemical Store"
+        : d.includes("finishing") || d.includes("accessories")
+          ? "Accessories Store"
+          : d.includes("general")
+            ? "General Store"
+            : "Central Main Store");
+
+  const itemCategory =
+    r.itemCategory ||
+    (d.includes("civil") || it.includes("sand") || it.includes("stone") || it.includes("upvc")
+      ? "Civil & Construction"
+      : it.includes("poly") || it.includes("tape") || it.includes("silica") || it.includes("tag")
+        ? "Packaging & Poly"
+        : it.includes("acid") || it.includes("soda") || it.includes("dye") || it.includes("binder")
+          ? "Chemical & Dyeing"
+          : it.includes("wire") || it.includes("led") || it.includes("lubricant") || it.includes("knife")
+            ? "Electrical & Hardware"
+            : "General Stationery");
+
+  const itemGroup =
+    r.itemGroup ||
+    (itemCategory === "Civil & Construction"
+      ? "Building Materials"
+      : itemCategory === "Packaging & Poly"
+        ? "Poly & Cartons"
+        : itemCategory === "Chemical & Dyeing"
+          ? "Dyes & Auxiliaries"
+          : itemCategory === "Electrical & Hardware"
+            ? "Maintenance Spares"
+            : "Office Supplies");
+
+  return {
+    ...r,
+    company,
+    store,
+    itemCategory,
+    itemGroup,
+  };
+}
+
 export function getStoredGeneralCostRecords(): DepartmentGeneralCostRecord[] {
   if (typeof window === "undefined") {
-    return DEFAULT_GENERAL_COST_RECORDS;
+    return DEFAULT_GENERAL_COST_RECORDS.map(enrichGeneralCostRecord);
   }
   try {
     const raw = localStorage.getItem(GENERAL_COST_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed;
+        return parsed.map(enrichGeneralCostRecord);
       }
     }
   } catch (e) {
     console.error("Failed to read general cost records from localStorage:", e);
   }
-  return DEFAULT_GENERAL_COST_RECORDS;
+  return DEFAULT_GENERAL_COST_RECORDS.map(enrichGeneralCostRecord);
 }

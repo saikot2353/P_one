@@ -17,12 +17,16 @@ import {
   Clock,
   ArrowRight,
   Eye,
+  Pencil,
+  Trash2,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
   LoanReceiveAgainstIssue,
   LoanIssueAgainstReceive,
   getStoredLoanReceiveAgainstIssue,
+  saveStoredLoanReceiveAgainstIssue,
   getStoredLoanIssueAgainstReceive,
   MASTER_COMPANIES,
 } from "@/lib/inventory-stock-loan-data";
@@ -54,6 +58,16 @@ export default function LoanReceiveAgainstIssueListPage() {
   const [loanIssues, setLoanIssues] = useState<LoanIssueAgainstReceive[]>([]);
   const [selectedRecord, setSelectedRecord] = useState<LoanReceiveAgainstIssue | null>(null);
   const [isReportOpen, setIsReportOpen] = useState(false);
+  const [receiveDetailsModal, setReceiveDetailsModal] = useState<{
+    loanIssueNo: string;
+    loanIssueId: string;
+    tab: "Pending" | "Partially Received" | "Complete";
+    fallbackRow?: {
+      id: string;
+      receiveNo: string;
+      receiveDate: string;
+    };
+  } | null>(null);
 
   useEffect(() => {
     setReceives(getStoredLoanReceiveAgainstIssue());
@@ -114,6 +128,35 @@ export default function LoanReceiveAgainstIssueListPage() {
       return matchSearch && matchCompany;
     });
   }, [activeTab, pendingRecords, receives, searchTerm, companyFilter]);
+
+  const modalReceives = useMemo(() => {
+    if (!receiveDetailsModal) return [];
+    return receives.filter((r) => {
+      const sameIssue =
+        r.loanIssueNo === receiveDetailsModal.loanIssueNo ||
+        r.loanIssueId === receiveDetailsModal.loanIssueId;
+      if (!sameIssue) return false;
+      if (receiveDetailsModal.tab === "Complete") return r.status === "Complete";
+      if (receiveDetailsModal.tab === "Partially Received")
+        return r.status === "Partially Received";
+      return r.status === "Pending";
+    });
+  }, [receives, receiveDetailsModal]);
+
+  const handleDeleteReceive = (receiveId: string, receiveNo: string) => {
+    const updated = receives.filter((r) => r.id !== receiveId);
+    saveStoredLoanReceiveAgainstIssue(updated);
+    setReceives(updated);
+    toast.success(`Receive "${receiveNo}" deleted successfully.`);
+    const remaining = updated.filter(
+      (r) =>
+        r.loanIssueNo === receiveDetailsModal?.loanIssueNo ||
+        r.loanIssueId === receiveDetailsModal?.loanIssueId
+    );
+    if (remaining.length === 0) {
+      setReceiveDetailsModal(null);
+    }
+  };
 
   const handleOpenReport = (rec: LoanReceiveAgainstIssue) => {
     setSelectedRecord(rec);
@@ -267,8 +310,8 @@ export default function LoanReceiveAgainstIssueListPage() {
                 <thead className="bg-muted/70 text-muted-foreground uppercase text-[10px] tracking-wider border-b border-border whitespace-nowrap">
                   <tr>
                     <th className="py-3 px-3 text-center w-12">#</th>
-                    <th className="py-3 px-3">Receive Reference</th>
                     <th className="py-3 px-3">Loan Issue No</th>
+                    <th className="py-3 px-3 text-center w-28">Receive Details</th>
                     <th className="py-3 px-3">Issuing Company / Store</th>
                     <th className="py-3 px-3">Receiving Company / Store</th>
                     <th className="py-3 px-3 text-right">Items / Issued Qty</th>
@@ -293,12 +336,32 @@ export default function LoanReceiveAgainstIssueListPage() {
                           <td className="py-3 px-3 text-center text-muted-foreground font-mono">
                             {idx + 1}
                           </td>
-                          <td className="py-3 px-3">
-                            <div className="font-bold text-foreground font-mono">{rec.receiveNo}</div>
-                            <div className="text-[11px] text-muted-foreground">{rec.receiveDate}</div>
-                          </td>
                           <td className="py-3 px-3 font-semibold text-amber-600 font-mono">
                             {rec.loanIssueNo}
+                          </td>
+                          <td className="py-3 px-3 text-center">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setReceiveDetailsModal({
+                                  loanIssueNo: rec.loanIssueNo,
+                                  loanIssueId: rec.loanIssueId,
+                                  tab: activeTab,
+                                  fallbackRow:
+                                    rec.status === "Pending"
+                                      ? {
+                                          id: rec.id,
+                                          receiveNo: rec.receiveNo,
+                                          receiveDate: rec.receiveDate,
+                                        }
+                                      : undefined,
+                                })
+                              }
+                              className="size-7 inline-flex items-center justify-center rounded-lg border border-border bg-background hover:bg-amber-500 hover:text-white hover:border-amber-500 text-xs font-black transition cursor-pointer"
+                              title="View Receive Details"
+                            >
+                              D
+                            </button>
                           </td>
                           <td className="py-3 px-3">
                             <div className="font-bold text-foreground">{rec.issuingCompany}</div>
@@ -372,6 +435,162 @@ export default function LoanReceiveAgainstIssueListPage() {
               </table>
             </div>
           </div>
+
+          {/* Receive Details Modal (opened via D button) */}
+          {receiveDetailsModal && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+              <div className="bg-card border border-border rounded-2xl w-full max-w-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+                <div className="px-5 py-3.5 border-b border-border bg-muted/40 flex items-center justify-between">
+                  <div>
+                    <h3 className="text-sm font-black text-foreground">
+                      Receive Details — {receiveDetailsModal.loanIssueNo}
+                    </h3>
+                    <p className="text-[11px] text-muted-foreground">
+                      View, edit, or delete receive transactions for this loan issue
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setReceiveDetailsModal(null)}
+                    className="p-1.5 rounded-lg hover:bg-muted text-muted-foreground hover:text-foreground transition cursor-pointer"
+                  >
+                    <X className="size-4" />
+                  </button>
+                </div>
+
+                <div className="p-5">
+                  <div className="border border-border rounded-xl overflow-hidden">
+                    <table className="w-full text-left text-xs border-collapse">
+                      <thead className="bg-muted/60 text-muted-foreground uppercase text-[10px] tracking-wider border-b border-border">
+                        <tr>
+                          <th className="py-2.5 px-3">Issue No</th>
+                          <th className="py-2.5 px-3">Date</th>
+                          <th className="py-2.5 px-3 text-right">Action</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border">
+                        {modalReceives.length > 0 ? (
+                          modalReceives.map((rec) => (
+                            <tr key={rec.id} className="hover:bg-muted/20">
+                              <td className="py-2.5 px-3 font-mono font-bold text-foreground">
+                                {rec.receiveNo}
+                              </td>
+                              <td className="py-2.5 px-3 font-mono text-muted-foreground">
+                                {rec.receiveDate}
+                              </td>
+                              <td className="py-2.5 px-3 text-right">
+                                <div className="inline-flex items-center justify-end gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setReceiveDetailsModal(null);
+                                      navigate({
+                                        to: "/inv-loan-receive-against-issue",
+                                        search: { receiveId: rec.id, mode: "view" },
+                                      });
+                                    }}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-border bg-background hover:bg-muted text-xs font-semibold transition cursor-pointer"
+                                    title="View"
+                                  >
+                                    <Eye className="size-3.5 text-blue-600" />
+                                    <span>View</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setReceiveDetailsModal(null);
+                                      navigate({
+                                        to: "/inv-loan-receive-against-issue",
+                                        search: { receiveId: rec.id, mode: "edit" },
+                                      });
+                                    }}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-border bg-background hover:bg-muted text-xs font-semibold transition cursor-pointer"
+                                    title="Edit"
+                                  >
+                                    <Pencil className="size-3.5 text-amber-600" />
+                                    <span>Edit</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteReceive(rec.id, rec.receiveNo)}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-600 hover:text-white text-rose-600 text-xs font-semibold transition cursor-pointer"
+                                    title="Delete"
+                                  >
+                                    <Trash2 className="size-3.5" />
+                                    <span>Delete</span>
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          ))
+                        ) : receiveDetailsModal.fallbackRow ? (
+                          <tr className="hover:bg-muted/20">
+                            <td className="py-2.5 px-3 font-mono font-bold text-foreground">
+                              {receiveDetailsModal.fallbackRow.receiveNo}
+                            </td>
+                            <td className="py-2.5 px-3 font-mono text-muted-foreground">
+                              {receiveDetailsModal.fallbackRow.receiveDate}
+                            </td>
+                            <td className="py-2.5 px-3 text-right">
+                              <div className="inline-flex items-center justify-end gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const loanIssueId = receiveDetailsModal.loanIssueId;
+                                    setReceiveDetailsModal(null);
+                                    navigate({
+                                      to: "/inv-loan-receive-against-issue",
+                                      search: { loanIssueId, mode: "view" },
+                                    });
+                                  }}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-border bg-background hover:bg-muted text-xs font-semibold transition cursor-pointer"
+                                  title="View"
+                                >
+                                  <Eye className="size-3.5 text-blue-600" />
+                                  <span>View</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const loanIssueId = receiveDetailsModal.loanIssueId;
+                                    setReceiveDetailsModal(null);
+                                    navigate({
+                                      to: "/inv-loan-receive-against-issue",
+                                      search: { loanIssueId, mode: "receive" },
+                                    });
+                                  }}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-border bg-background hover:bg-muted text-xs font-semibold transition cursor-pointer"
+                                  title="Edit"
+                                >
+                                  <Pencil className="size-3.5 text-amber-600" />
+                                  <span>Edit</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-border bg-muted text-muted-foreground text-xs font-semibold opacity-50 cursor-not-allowed"
+                                  title="Pending receive cannot be deleted before creation"
+                                >
+                                  <Trash2 className="size-3.5" />
+                                  <span>Delete</span>
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        ) : (
+                          <tr>
+                            <td colSpan={3} className="py-6 text-center text-muted-foreground">
+                              No receive records found for this loan issue.
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* Standard Preview Report Modal */}
           {previewReportData && (

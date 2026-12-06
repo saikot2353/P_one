@@ -5,6 +5,8 @@
 
 export interface DepartmentItemUsageRecord {
   id: string;
+  company?: string;
+  store?: string;
   department: string;
   itemName: string;
   unit: string;
@@ -1101,6 +1103,61 @@ export const ALL_USAGE_ITEMS: string[] = [
   "Adhesive Tape Poly Bag (L)24\"x18\" (W)"
 ];
 
+export const ALL_USAGE_COMPANIES: string[] = [
+  "Pakiza Knit Composite Ltd.",
+  "Pakiza Apparels Ltd.",
+  "Pakiza Spinning Mills Ltd.",
+];
+
+export const ALL_USAGE_STORES: string[] = [
+  "Central Main Store",
+  "Dyeing Chemical Store",
+  "Yarn Store",
+  "Accessories Store",
+  "Finish Fabric Store",
+  "General Store",
+];
+
+const DEPT_STORE_MAP: Record<string, string> = {
+  "Accessories Store": "Accessories Store",
+  "Admin & Compliance": "General Store",
+  "Chemicals store": "Dyeing Chemical Store",
+  "Cutting": "Central Main Store",
+  "Dyeing Finishing": "Dyeing Chemical Store",
+  "Dyeing Production": "Dyeing Chemical Store",
+  "EMB": "Accessories Store",
+  "Finish Fabrice Store": "Finish Fabric Store",
+  "Knitting": "Yarn Store",
+  "Printing": "General Store",
+  "Quality All": "General Store",
+  "RMG Finishing": "Accessories Store",
+  "Sample": "Accessories Store",
+  "Sewing": "Accessories Store",
+  "Yarn Store": "Yarn Store",
+};
+
+const DEPT_COMPANY_MAP: Record<string, string> = {
+  "Knitting": "Pakiza Knit Composite Ltd.",
+  "Dyeing Production": "Pakiza Knit Composite Ltd.",
+  "Dyeing Finishing": "Pakiza Knit Composite Ltd.",
+  "Yarn Store": "Pakiza Knit Composite Ltd.",
+  "Chemicals store": "Pakiza Knit Composite Ltd.",
+  "Finish Fabrice Store": "Pakiza Knit Composite Ltd.",
+  "Cutting": "Pakiza Apparels Ltd.",
+  "Sewing": "Pakiza Apparels Ltd.",
+  "RMG Finishing": "Pakiza Apparels Ltd.",
+  "EMB": "Pakiza Apparels Ltd.",
+  "Printing": "Pakiza Apparels Ltd.",
+  "Sample": "Pakiza Apparels Ltd.",
+  "Accessories Store": "Pakiza Apparels Ltd.",
+  "Admin & Compliance": "Pakiza Spinning Mills Ltd.",
+  "Quality All": "Pakiza Spinning Mills Ltd.",
+};
+
 export function getStoredDepartmentItemUsageRecords(): DepartmentItemUsageRecord[] {
-  return DEFAULT_DEPARTMENT_ITEM_USAGE_RECORDS;
+  return DEFAULT_DEPARTMENT_ITEM_USAGE_RECORDS.map((r) => ({
+    ...r,
+    company: r.company || DEPT_COMPANY_MAP[r.department] || "Pakiza Knit Composite Ltd.",
+    store: r.store || DEPT_STORE_MAP[r.department] || "Central Main Store",
+  }));
 }

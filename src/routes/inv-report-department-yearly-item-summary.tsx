@@ -20,9 +20,12 @@ import { toast } from "sonner";
 import {
   DepartmentItemUsageRecord,
   getStoredDepartmentItemUsageRecords,
+  ALL_USAGE_COMPANIES,
+  ALL_USAGE_STORES,
   ALL_USAGE_DEPARTMENTS,
   ALL_USAGE_ITEMS,
 } from "@/lib/department-yearly-item-summary-data";
+import { MultiSelectDropdownFilter } from "@/components/inventory/MultiSelectDropdownFilter";
 import { exportToCSV, exportToExcel } from "@/lib/report-export-utils";
 
 export const Route = createFileRoute("/inv-report-department-yearly-item-summary")({
@@ -43,10 +46,17 @@ export function YearlyDepartmentItemSummaryReportPage() {
   const [records, setRecords] = useState<DepartmentItemUsageRecord[]>([]);
 
   // Filter States
+  const [selectedCompanies, setSelectedCompanies] = useState<string[]>([]);
+  const [selectedStores, setSelectedStores] = useState<string[]>([]);
   const [selectedDepartments, setSelectedDepartments] = useState<string[]>([]);
   const [selectedItems, setSelectedItems] = useState<string[]>([]);
   const [selectedYear, setSelectedYear] = useState<string>("2026");
   const [searchQuery, setSearchQuery] = useState<string>("");
+
+  // Multi-select dropdown popover state for Companies
+  const [isCompanyDropdownOpen, setIsCompanyDropdownOpen] = useState(false);
+  const [companySearchText, setCompanySearchText] = useState("");
+  const companyDropdownRef = useRef<HTMLDivElement>(null);
 
   // Multi-select dropdown popover state for Departments
   const [isDeptDropdownOpen, setIsDeptDropdownOpen] = useState(false);
@@ -66,6 +76,12 @@ export function YearlyDepartmentItemSummaryReportPage() {
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
       if (
+        companyDropdownRef.current &&
+        !companyDropdownRef.current.contains(event.target as Node)
+      ) {
+        setIsCompanyDropdownOpen(false);
+      }
+      if (
         deptDropdownRef.current &&
         !deptDropdownRef.current.contains(event.target as Node)
       ) {
@@ -82,10 +98,42 @@ export function YearlyDepartmentItemSummaryReportPage() {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  // Distinct department names
+  const filteredCompanyOptions = useMemo(() => {
+    if (!companySearchText.trim()) return ALL_USAGE_COMPANIES;
+    return ALL_USAGE_COMPANIES.filter((c) =>
+      c.toLowerCase().includes(companySearchText.toLowerCase())
+    );
+  }, [companySearchText]);
+
+  const handleToggleCompany = (company: string) => {
+    setSelectedCompanies((prev) =>
+      prev.includes(company)
+        ? prev.filter((c) => c !== company)
+        : [...prev, company]
+    );
+    setSelectedDepartments([]);
+  };
+
+  const handleSelectAllCompanies = () => {
+    setSelectedCompanies([...ALL_USAGE_COMPANIES]);
+    setSelectedDepartments([]);
+  };
+
+  const handleClearAllCompanies = () => {
+    setSelectedCompanies([]);
+    setSelectedDepartments([]);
+  };
+
+  // Distinct department names (filtered by selectedCompanies when applicable)
   const allDepartments = useMemo(() => {
-    return ALL_USAGE_DEPARTMENTS;
-  }, []);
+    if (selectedCompanies.length === 0) return ALL_USAGE_DEPARTMENTS;
+    const set = new Set(
+      records
+        .filter((r) => r.company && selectedCompanies.includes(r.company))
+        .map((r) => r.department)
+    );
+    return ALL_USAGE_DEPARTMENTS.filter((d) => set.has(d));
+  }, [records, selectedCompanies]);
 
   // Distinct item names
   const allItems = useMemo(() => {
@@ -139,6 +187,8 @@ export function YearlyDepartmentItemSummaryReportPage() {
 
   // Reset all filters
   const handleResetFilters = () => {
+    setSelectedCompanies([]);
+    setSelectedStores([]);
     setSelectedDepartments([]);
     setSelectedItems([]);
     setSelectedYear("2026");
@@ -153,6 +203,22 @@ export function YearlyDepartmentItemSummaryReportPage() {
   const filteredRawRecords = useMemo(() => {
     return records
       .filter((r) => {
+        // Company multi-select
+        if (
+          selectedCompanies.length > 0 &&
+          (!r.company || !selectedCompanies.includes(r.company))
+        ) {
+          return false;
+        }
+
+        // Store multi-select
+        if (
+          selectedStores.length > 0 &&
+          (!r.store || !selectedStores.includes(r.store))
+        ) {
+          return false;
+        }
+
         // Department multi-select
         if (
           selectedDepartments.length > 0 &&
@@ -207,7 +273,7 @@ export function YearlyDepartmentItemSummaryReportPage() {
           grandTotal,
         };
       });
-  }, [records, selectedDepartments, selectedItems, selectedYear, searchQuery, yearFactor]);
+  }, [records, selectedCompanies, selectedStores, selectedDepartments, selectedItems, selectedYear, searchQuery, yearFactor]);
 
   // Overall Grand Total of all filtered records
   const overallGrandTotal = useMemo(() => {
@@ -576,7 +642,34 @@ export function YearlyDepartmentItemSummaryReportPage() {
       onExportExcel={handleExportExcel}
       onExportPdf={handlePrint}
       filterFields={
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 text-xs">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-7 gap-4 text-xs">
+          {/* 0. Company Filter (Multi-Select, Before Store & Department) */}
+          <MultiSelectDropdownFilter
+            label="Company"
+            icon={<Building2 className="w-3.5 h-3.5 text-blue-600" />}
+            options={ALL_USAGE_COMPANIES}
+            selectedValues={selectedCompanies}
+            onChange={(vals) => {
+              setSelectedCompanies(vals);
+              setSelectedDepartments([]);
+            }}
+            placeholder="All Companies"
+            searchPlaceholder="Search company..."
+            className="lg:col-span-1"
+          />
+
+          {/* 0.5 Store Filter (Multi-Select, After Company, Before Department) */}
+          <MultiSelectDropdownFilter
+            label="Store"
+            icon={<Package className="w-3.5 h-3.5 text-blue-600" />}
+            options={ALL_USAGE_STORES}
+            selectedValues={selectedStores}
+            onChange={setSelectedStores}
+            placeholder="All Stores"
+            searchPlaceholder="Search store..."
+            className="lg:col-span-1"
+          />
+
           {/* 1. Department Filter */}
           <div className="sm:col-span-2 relative" ref={deptDropdownRef}>
             <label className="font-bold text-[11px] uppercase tracking-wider text-slate-700 block mb-1.5 flex items-center justify-between">
@@ -1074,66 +1167,6 @@ export function YearlyDepartmentItemSummaryReportPage() {
             </tfoot>
           )}
         </table>
-
-        {/* Consolidated Summary Section */}
-        {groupedDepartments.length > 0 && (
-          <div className="p-4 sm:p-5 rounded-xl border border-slate-200/80 bg-slate-50/50">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">
-              Consolidated Item Usage Summary ({selectedYear})
-            </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
-              <div className="p-3.5 rounded-xl bg-white border border-slate-200">
-                <span className="text-xs font-medium text-slate-500 block mb-1">
-                  Departments Listed
-                </span>
-                <span className="text-lg font-bold text-slate-900">
-                  {groupedDepartments.length}
-                </span>
-                <span className="text-[11px] text-slate-400 block mt-0.5">
-                  out of {allDepartments.length} active cost centers
-                </span>
-              </div>
-
-              <div className="p-3.5 rounded-xl bg-white border border-slate-200">
-                <span className="text-xs font-medium text-slate-500 block mb-1">
-                  Item Categories &amp; Specs
-                </span>
-                <span className="text-lg font-bold text-slate-900">
-                  {new Set(filteredRawRecords.map((r) => r.itemName)).size} Items
-                </span>
-                <span className="text-[11px] text-slate-400 block mt-0.5">
-                  {filteredRawRecords.length} rate variants active
-                </span>
-              </div>
-
-              <div className="p-3.5 rounded-xl bg-white border border-slate-200">
-                <span className="text-xs font-medium text-slate-500 block mb-1">
-                  Top Consuming Department
-                </span>
-                <span className="text-lg font-bold text-slate-900 truncate block">
-                  {topDepartment ? topDepartment.department : "—"}
-                </span>
-                <span className="text-[11px] font-mono font-semibold text-blue-600 block mt-0.5">
-                  {topDepartment
-                    ? `${formatQty(topDepartment.subtotal.grandTotal)} (${formatPct(topDepartment.subtotal.aveUsePct)})`
-                    : "0.00"}
-                </span>
-              </div>
-
-              <div className="p-3.5 rounded-xl bg-blue-50/50 border border-blue-200">
-                <span className="text-xs font-medium text-blue-700 block mb-1">
-                  Overall Grand Total Qty
-                </span>
-                <span className="text-lg font-black text-blue-700">
-                  {formatQty(monthlyGrandTotals.grandTotal)}
-                </span>
-                <span className="text-[11px] font-semibold text-slate-500 block mt-0.5">
-                  10-Month Consolidated Total
-                </span>
-              </div>
-            </div>
-          </div>
-        )}
       </div>
     </InventoryReportLayout>
   );

@@ -21,13 +21,16 @@ import {
   DepartmentYearlyCostRecord,
   getStoredYearlyCostRecords,
   ALL_YEARLY_GENERAL_COST_ITEMS,
+  ALL_YEARLY_COST_COMPANIES,
+  ALL_YEARLY_COST_STORES,
 } from "@/lib/department-yearly-general-cost-data";
+import { MultiSelectDropdownFilter } from "@/components/inventory/MultiSelectDropdownFilter";
 import { exportToCSV, exportToExcel } from "@/lib/report-export-utils";
 
 export const Route = createFileRoute("/inv-report-department-yearly-general-cost")({
   head: () => ({
     meta: [
-      { title: "Department Wise Yearly General Cost Report – 2026 — CRIPTON" },
+      { title: "Department Wise Yearly Cost Report – 2026 — CRIPTON" },
       {
         name: "description",
         content:
@@ -42,6 +45,8 @@ export function DepartmentYearlyGeneralCostReportPage() {
   const [records, setRecords] = useState<DepartmentYearlyCostRecord[]>([]);
 
   // Filter States
+  const [selectedCompanies, setSelectedCompanies] = useState<string[]>([]);
+  const [selectedStores, setSelectedStores] = useState<string[]>([]);
   const [selectedDepartments, setSelectedDepartments] = useState<string[]>([]);
   const [selectedItems, setSelectedItems] = useState<string[]>([]);
   const [selectedYear, setSelectedYear] = useState<string>("2026");
@@ -142,6 +147,8 @@ export function DepartmentYearlyGeneralCostReportPage() {
 
   // Reset all filters
   const handleResetFilters = () => {
+    setSelectedCompanies([]);
+    setSelectedStores([]);
     setSelectedDepartments([]);
     setSelectedItems([]);
     setSelectedYear("2026");
@@ -157,6 +164,22 @@ export function DepartmentYearlyGeneralCostReportPage() {
 
     return records
       .filter((r) => {
+        // Company multi-select
+        if (
+          selectedCompanies.length > 0 &&
+          (!r.company || !selectedCompanies.includes(r.company))
+        ) {
+          return false;
+        }
+
+        // Store multi-select
+        if (
+          selectedStores.length > 0 &&
+          (!r.store || !selectedStores.includes(r.store))
+        ) {
+          return false;
+        }
+
         // Department multi-select
         if (
           selectedDepartments.length > 0 &&
@@ -208,7 +231,7 @@ export function DepartmentYearlyGeneralCostReportPage() {
         }
         return r;
       });
-  }, [records, selectedDepartments, selectedItems, selectedYear, searchQuery]);
+  }, [records, selectedCompanies, selectedStores, selectedDepartments, selectedItems, selectedYear, searchQuery]);
 
   // Overall Grand Total of currently filtered records
   const overallGrandTotal = useMemo(() => {
@@ -468,7 +491,31 @@ export function DepartmentYearlyGeneralCostReportPage() {
       onExportExcel={handleExportExcel}
       onExportPdf={handlePrint}
       filterFields={
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 text-xs">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-7 gap-4 text-xs">
+          {/* 0. Company Multi-Select (Before Department) */}
+          <MultiSelectDropdownFilter
+            label="Company"
+            icon={<Building2 className="w-3.5 h-3.5 text-blue-600" />}
+            options={ALL_YEARLY_COST_COMPANIES}
+            selectedValues={selectedCompanies}
+            onChange={setSelectedCompanies}
+            placeholder="All Companies"
+            searchPlaceholder="Search company..."
+            className="lg:col-span-1"
+          />
+
+          {/* 0.5 Store Multi-Select (Before Department) */}
+          <MultiSelectDropdownFilter
+            label="Store"
+            icon={<Package className="w-3.5 h-3.5 text-blue-600" />}
+            options={ALL_YEARLY_COST_STORES}
+            selectedValues={selectedStores}
+            onChange={setSelectedStores}
+            placeholder="All Stores"
+            searchPlaceholder="Search store..."
+            className="lg:col-span-1"
+          />
+
           {/* 1. Multiple Department Selection */}
           <div className="sm:col-span-2 relative" ref={deptDropdownRef}>
             <label className="font-bold text-[11px] uppercase tracking-wider text-slate-700 block mb-1.5 flex items-center justify-between">
@@ -928,64 +975,6 @@ export function DepartmentYearlyGeneralCostReportPage() {
             </tfoot>
           )}
         </table>
-
-        {/* Consolidated Summary Section */}
-        {processedRecords.length > 0 && (
-          <div className="p-4 sm:p-5 rounded-xl border border-slate-200/80 bg-slate-50/50">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">
-              Consolidated Yearly Cost Summary ({selectedYear})
-            </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
-              <div className="p-3.5 rounded-xl bg-white border border-slate-200">
-                <span className="text-xs font-medium text-slate-500 block mb-1">
-                  Total Active Departments
-                </span>
-                <span className="text-lg font-bold text-slate-900">
-                  {processedRecords.length}
-                </span>
-                <span className="text-[11px] text-slate-400 block mt-0.5">
-                  out of {records.length} enterprise cost centers
-                </span>
-              </div>
-
-              <div className="p-3.5 rounded-xl bg-white border border-slate-200">
-                <span className="text-xs font-medium text-slate-500 block mb-1">
-                  Monitored Time Span
-                </span>
-                <span className="text-lg font-bold text-slate-900">
-                  10 Months
-                </span>
-                <span className="text-[11px] text-slate-400 block mt-0.5">
-                  Jan{yearSuffix} – Oct{yearSuffix}
-                </span>
-              </div>
-
-              <div className="p-3.5 rounded-xl bg-white border border-slate-200">
-                <span className="text-xs font-medium text-slate-500 block mb-1">
-                  Top Cost Department
-                </span>
-                <span className="text-lg font-bold text-slate-900 truncate block">
-                  {highestDept ? highestDept.department : "—"}
-                </span>
-                <span className="text-[11px] font-mono font-semibold text-blue-600 block mt-0.5">
-                  {highestDept ? formatCellNumber(highestDept.grandTotal) : "0.00"} ({highestDept ? formatPercentage(highestDept.grandTotal) : "0%"})
-                </span>
-              </div>
-
-              <div className="p-3.5 rounded-xl bg-blue-50/50 border border-blue-200">
-                <span className="text-xs font-medium text-blue-700 block mb-1">
-                  Grand Total Cost
-                </span>
-                <span className="text-lg font-black text-blue-700">
-                  {formatCellNumber(monthlyTotals.grandTotal)}
-                </span>
-                <span className="text-[11px] font-semibold text-slate-500 block mt-0.5">
-                  AVG: {formatCellNumber(monthlyTotals.avgCost)} / mo
-                </span>
-              </div>
-            </div>
-          </div>
-        )}
       </div>
     </InventoryReportLayout>
   );

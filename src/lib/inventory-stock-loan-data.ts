@@ -1336,5 +1336,252 @@ export function resetStockLoanSettlementDemoData(): void {
   });
 }
 
+// ---------------------------------------------------------------------------
+// FINANCIAL LOAN SETTLEMENT REGISTER (Against Loan Issue Against Receive)
+// ---------------------------------------------------------------------------
+
+export type FinancialLoanSettlementStatus =
+  | "Pending"
+  | "Partial"
+  | "Completed"
+  | "Draft";
+
+export interface FinancialLoanSettlementItem {
+  id: string;
+  itemCode: string;
+  itemName: string;
+  specification?: string;
+  brand?: string;
+  origin?: string;
+  uom: string;
+  totalIssueQty: number;
+  previouslySettledQty: number;
+  remainingQty: number;
+  settlementQty: number;
+  originalIssueRate: number;
+  settlementValue: number;
+}
+
+export interface FinancialLoanSettlementBillIntegration {
+  billReady: boolean;
+  billReferenceId: string | null;
+  billStatus: "Not Generated" | "Pending Generation" | "Generated";
+  settlementNo: string;
+  loanIssueNo: string;
+  totalBillAmount: number;
+  lineItems: Array<{
+    itemCode: string;
+    itemName: string;
+    uom: string;
+    settlementQty: number;
+    originalIssueRate: number;
+    settlementValue: number;
+  }>;
+}
+
+export interface FinancialLoanSettlementRecord {
+  id: string;
+  settlementNo: string;
+  settlementDate: string;
+  loanIssueId: string;
+  loanIssueNo: string;
+  loanIssueDate: string;
+  loanRequisitionNumber: string;
+  issuingCompany: string;
+  issuingStore: string;
+  receivingCompany: string;
+  receivingStore: string;
+  department: string;
+  remarks?: string;
+  status: "Draft" | "Submitted";
+  settlementStatusSnapshot: FinancialLoanSettlementStatus;
+  totalSettlementQty: number;
+  totalSettlementValue: number;
+  items: FinancialLoanSettlementItem[];
+  billIntegration: FinancialLoanSettlementBillIntegration;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface LoanIssueSettlementRowItem {
+  id: string;
+  itemCode: string;
+  itemName: string;
+  specification?: string;
+  brand?: string;
+  origin?: string;
+  uom: string;
+  totalIssueQty: number;
+  previouslySettledQty: number;
+  remainingPendingQty: number;
+  originalIssueRate: number;
+}
+
+export interface LoanIssueSettlementRow {
+  loanIssueId: string;
+  loanIssueNo: string;
+  issueDate: string;
+  loanRequisitionNumber: string;
+  issuingCompany: string;
+  issuingStore: string;
+  receivingCompany: string;
+  receivingStore: string;
+  department: string;
+  totalIssueQty: number;
+  previouslySettledQty: number;
+  remainingPendingQty: number;
+  originalIssueRateLabel: string;
+  totalSettlementValue: number;
+  settlementStatus: FinancialLoanSettlementStatus;
+  items: LoanIssueSettlementRowItem[];
+  transactions: FinancialLoanSettlementRecord[];
+}
+
+const FINANCIAL_SETTLEMENT_STORAGE_KEY = "cripton_financial_loan_settlements_v1";
+
+export function getStoredFinancialLoanSettlements(): FinancialLoanSettlementRecord[] {
+  return getStoredData<FinancialLoanSettlementRecord[]>(
+    FINANCIAL_SETTLEMENT_STORAGE_KEY,
+    []
+  );
+}
+
+export function saveStoredFinancialLoanSettlements(
+  data: FinancialLoanSettlementRecord[]
+): void {
+  setStoredData(FINANCIAL_SETTLEMENT_STORAGE_KEY, data);
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event("financial_loan_settlements_updated"));
+  }
+}
+
+export function generateNextFinancialSettlementNo(
+  existing: FinancialLoanSettlementRecord[]
+): string {
+  const year = new Date().getFullYear();
+  let maxNum = 0;
+  existing.forEach((r) => {
+    const match = r.settlementNo.match(/LS-\d{4}-(\d+)/);
+    if (match) {
+      const n = parseInt(match[1], 10);
+      if (!isNaN(n) && n > maxNum) maxNum = n;
+    }
+  });
+  return `LS-${year}-${String(maxNum + 1).padStart(4, "0")}`;
+}
+
+/**
+ * Computes per-Loan-Issue settlement summaries from LoanIssueAgainstReceive
+ * and all stored FinancialLoanSettlementRecord transactions.
+ */
+export function getLoanIssueSettlementRows(
+  excludeSettlementId?: string
+): LoanIssueSettlementRow[] {
+  const loanIssues = getStoredLoanIssueAgainstReceive();
+  const requisitions = getStoredLoanRequisitions();
+  const allSettlements = getStoredFinancialLoanSettlements();
+
+  return loanIssues.map((li) => {
+    const matchedReq = requisitions.find(
+      (req) =>
+        req.loanNumber === li.loanRequisitionNumber ||
+        req.id === li.loanRequisitionId
+    );
+    const department = matchedReq?.department || "Inventory & Operations";
+
+    const issueTransactions = allSettlements.filter(
+      (s) => s.loanIssueId === li.id || s.loanIssueNo === li.issueNo
+    );
+
+    const submittedTransactions = issueTransactions.filter(
+      (s) => s.status === "Submitted" && s.id !== excludeSettlementId
+    );
+    const hasDraft = issueTransactions.some(
+      (s) => s.status === "Draft" && s.id !== excludeSettlementId
+    );
+
+    const settledByItem: Record<string, number> = {};
+    let totalSettlementValue = 0;
+
+    submittedTransactions.forEach((tx) => {
+      totalSettlementValue += Number(tx.totalSettlementValue) || 0;
+      tx.items.forEach((it) => {
+        settledByItem[it.itemCode] =
+          (settledByItem[it.itemCode] || 0) + (Number(it.settlementQty) || 0);
+      });
+    });
+
+    const items: LoanIssueSettlementRowItem[] = (li.items || []).map((it) => {
+      const issuedQty = Number(it.issueQty) || 0;
+      const prevSettled = Math.min(issuedQty, settledByItem[it.itemCode] || 0);
+      const remaining = Math.max(0, issuedQty - prevSettled);
+      const originalIssueRate = Number(it.unitPrice) || 0;
+
+      return {
+        id: it.id,
+        itemCode: it.itemCode,
+        itemName: it.itemName,
+        specification: it.specification,
+        brand: it.brand,
+        origin: it.origin,
+        uom: it.uom,
+        totalIssueQty: issuedQty,
+        previouslySettledQty: prevSettled,
+        remainingPendingQty: remaining,
+        originalIssueRate,
+      };
+    });
+
+    const totalIssueQty = items.reduce((s, i) => s + i.totalIssueQty, 0);
+    const previouslySettledQty = items.reduce(
+      (s, i) => s + i.previouslySettledQty,
+      0
+    );
+    const remainingPendingQty = items.reduce(
+      (s, i) => s + i.remainingPendingQty,
+      0
+    );
+
+    let settlementStatus: FinancialLoanSettlementStatus = "Pending";
+    if (totalIssueQty > 0 && remainingPendingQty <= 0 && previouslySettledQty > 0) {
+      settlementStatus = "Completed";
+    } else if (previouslySettledQty > 0) {
+      settlementStatus = "Partial";
+    } else if (hasDraft) {
+      settlementStatus = "Draft";
+    }
+
+    const uniqueRates = Array.from(
+      new Set(items.map((i) => i.originalIssueRate))
+    );
+    const originalIssueRateLabel =
+      uniqueRates.length === 1
+        ? `৳${uniqueRates[0].toLocaleString()}`
+        : uniqueRates.length > 1
+          ? `৳${Math.min(...uniqueRates).toLocaleString()} – ৳${Math.max(...uniqueRates).toLocaleString()}`
+          : "৳0";
+
+    return {
+      loanIssueId: li.id,
+      loanIssueNo: li.issueNo,
+      issueDate: li.issueDate,
+      loanRequisitionNumber: li.loanRequisitionNumber,
+      issuingCompany: li.issuingCompany,
+      issuingStore: li.issuingStore,
+      receivingCompany: li.receivingCompany,
+      receivingStore: li.receivingStore,
+      department,
+      totalIssueQty,
+      previouslySettledQty,
+      remainingPendingQty,
+      originalIssueRateLabel,
+      totalSettlementValue,
+      settlementStatus,
+      items,
+      transactions: issueTransactions,
+    };
+  });
+}
+
 
 

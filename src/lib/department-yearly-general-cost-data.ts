@@ -5,6 +5,8 @@
 
 export interface DepartmentYearlyCostRecord {
   id: string;
+  company?: string;
+  store?: string;
   department: string;
   months: {
     jan: number;
@@ -775,6 +777,46 @@ export const ALL_YEARLY_GENERAL_COST_ITEMS: string[] = Array.from(
   new Set(Object.values(DEPARTMENT_ITEMS_MAPPING).flat())
 ).sort();
 
+export const ALL_YEARLY_COST_COMPANIES: string[] = [
+  "Pakiza Knit Composite Ltd.",
+  "Pakiza Apparels Ltd.",
+  "Pakiza Spinning Mills Ltd.",
+];
+
+export const ALL_YEARLY_COST_STORES: string[] = [
+  "Central Main Store",
+  "Dyeing Chemical Store",
+  "Yarn Store",
+  "Accessories Store",
+  "Finish Fabric Store",
+  "General Store",
+];
+
+function getDefaultCompanyForDept(dept: string): string {
+  const d = dept.toLowerCase();
+  if (d.includes("dyeing") || d.includes("knitting") || d.includes("yarn") || d.includes("chemical") || d.includes("fabric")) {
+    return "Pakiza Knit Composite Ltd.";
+  }
+  if (d.includes("cutting") || d.includes("sewing") || d.includes("rmg") || d.includes("emb") || d.includes("accessories") || d.includes("sample") || d.includes("printing")) {
+    return "Pakiza Apparels Ltd.";
+  }
+  return "Pakiza Spinning Mills Ltd.";
+}
+
+function getDefaultStoreForDept(dept: string): string {
+  const d = dept.toLowerCase();
+  if (d.includes("chemical") || d.includes("dyeing")) return "Dyeing Chemical Store";
+  if (d.includes("yarn") || d.includes("knitting")) return "Yarn Store";
+  if (d.includes("accessories") || d.includes("cutting") || d.includes("sewing") || d.includes("emb")) return "Accessories Store";
+  if (d.includes("fabric")) return "Finish Fabric Store";
+  if (d.includes("general")) return "General Store";
+  return "Central Main Store";
+}
+
 export function getStoredYearlyCostRecords(): DepartmentYearlyCostRecord[] {
-  return DEFAULT_YEARLY_GENERAL_COST_RECORDS;
+  return DEFAULT_YEARLY_GENERAL_COST_RECORDS.map((r) => ({
+    ...r,
+    company: r.company || getDefaultCompanyForDept(r.department),
+    store: r.store || getDefaultStoreForDept(r.department),
+  }));
 }

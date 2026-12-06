@@ -20,13 +20,18 @@ import { toast } from "sonner";
 import {
   DepartmentGeneralCostRecord,
   getStoredGeneralCostRecords,
+  ALL_GENERAL_COST_COMPANIES,
+  ALL_GENERAL_COST_STORES,
+  ALL_GENERAL_COST_CATEGORIES,
+  ALL_GENERAL_COST_GROUPS,
 } from "@/lib/department-general-cost-data";
+import { MultiSelectDropdownFilter } from "@/components/inventory/MultiSelectDropdownFilter";
 import { exportToCSV, exportToExcel } from "@/lib/report-export-utils";
 
 export const Route = createFileRoute("/inv-report-department-general-cost")({
   head: () => ({
     meta: [
-      { title: "Department Wise General Cost Report — CRIPTON" },
+      { title: "Department Wise Cost Report — CRIPTON" },
       {
         name: "description",
         content:
@@ -41,6 +46,10 @@ export function DepartmentGeneralCostReportPage() {
   const [records, setRecords] = useState<DepartmentGeneralCostRecord[]>([]);
 
   // Filters State
+  const [selectedCompanies, setSelectedCompanies] = useState<string[]>([]);
+  const [selectedStores, setSelectedStores] = useState<string[]>([]);
+  const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
+  const [selectedGroups, setSelectedGroups] = useState<string[]>([]);
   const [selectedDepartments, setSelectedDepartments] = useState<string[]>([]);
   const [selectedItems, setSelectedItems] = useState<string[]>([]);
   const [selectedYear, setSelectedYear] = useState<string>("2026");
@@ -143,6 +152,10 @@ export function DepartmentGeneralCostReportPage() {
 
   // Reset all filters
   const handleResetFilters = () => {
+    setSelectedCompanies([]);
+    setSelectedStores([]);
+    setSelectedCategories([]);
+    setSelectedGroups([]);
     setSelectedDepartments([]);
     setSelectedItems([]);
     setSelectedYear("2026");
@@ -158,6 +171,38 @@ export function DepartmentGeneralCostReportPage() {
   const filteredRecords = useMemo(() => {
     return records
       .filter((r) => {
+        // Company Filter (Multiple selection)
+        if (
+          selectedCompanies.length > 0 &&
+          (!r.company || !selectedCompanies.includes(r.company))
+        ) {
+          return false;
+        }
+
+        // Store Filter (Multiple selection)
+        if (
+          selectedStores.length > 0 &&
+          (!r.store || !selectedStores.includes(r.store))
+        ) {
+          return false;
+        }
+
+        // Item Category Filter (Multiple selection)
+        if (
+          selectedCategories.length > 0 &&
+          (!r.itemCategory || !selectedCategories.includes(r.itemCategory))
+        ) {
+          return false;
+        }
+
+        // Item Group Filter (Multiple selection)
+        if (
+          selectedGroups.length > 0 &&
+          (!r.itemGroup || !selectedGroups.includes(r.itemGroup))
+        ) {
+          return false;
+        }
+
         // Department Filter (Multiple selection)
         if (
           selectedDepartments.length > 0 &&
@@ -213,6 +258,10 @@ export function DepartmentGeneralCostReportPage() {
       });
   }, [
     records,
+    selectedCompanies,
+    selectedStores,
+    selectedCategories,
+    selectedGroups,
     selectedDepartments,
     selectedItems,
     selectedYear,
@@ -334,7 +383,51 @@ export function DepartmentGeneralCostReportPage() {
       onExportExcel={handleExportExcel}
       onExportPdf={handlePrint}
       filterFields={
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 text-xs">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4 text-xs">
+          {/* 0. Company Multi-Select */}
+          <MultiSelectDropdownFilter
+            label="Company"
+            icon={<Building2 className="w-3.5 h-3.5 text-blue-600" />}
+            options={ALL_GENERAL_COST_COMPANIES}
+            selectedValues={selectedCompanies}
+            onChange={setSelectedCompanies}
+            placeholder="All Companies"
+            searchPlaceholder="Search company..."
+          />
+
+          {/* 0.1 Store Multi-Select */}
+          <MultiSelectDropdownFilter
+            label="Store"
+            icon={<Package className="w-3.5 h-3.5 text-blue-600" />}
+            options={ALL_GENERAL_COST_STORES}
+            selectedValues={selectedStores}
+            onChange={setSelectedStores}
+            placeholder="All Stores"
+            searchPlaceholder="Search store..."
+          />
+
+          {/* 0.2 Item Category Multi-Select */}
+          <MultiSelectDropdownFilter
+            label="Item Category"
+            icon={<Filter className="w-3.5 h-3.5 text-blue-600" />}
+            options={ALL_GENERAL_COST_CATEGORIES}
+            selectedValues={selectedCategories}
+            onChange={setSelectedCategories}
+            placeholder="All Categories"
+            searchPlaceholder="Search category..."
+          />
+
+          {/* 0.3 Item Group Multi-Select */}
+          <MultiSelectDropdownFilter
+            label="Item Group"
+            icon={<Package className="w-3.5 h-3.5 text-blue-600" />}
+            options={ALL_GENERAL_COST_GROUPS}
+            selectedValues={selectedGroups}
+            onChange={setSelectedGroups}
+            placeholder="All Groups"
+            searchPlaceholder="Search group..."
+          />
+
           {/* 1. Multiple Department Selection */}
           <div className="sm:col-span-2 relative" ref={deptDropdownRef}>
             <label className="font-bold text-[11px] uppercase tracking-wider text-slate-700 block mb-1.5 flex items-center justify-between">
@@ -742,56 +835,6 @@ export function DepartmentGeneralCostReportPage() {
             </tfoot>
           )}
         </table>
-
-        {/* Bottom Consolidated Summary Card */}
-        <div className="p-4 sm:p-5 rounded-xl border border-slate-200/80 bg-slate-50/50 flex flex-col md:flex-row items-center justify-between gap-4">
-          <div className="space-y-0.5 text-center md:text-left">
-            <span className="text-xs uppercase font-extrabold text-slate-500 tracking-wider block">
-              Report Summary &bull; Department Wise General Cost Report
-            </span>
-            <span className="text-xs text-slate-500">
-              Showing {filteredRecords.length} item records across{" "}
-              {selectedDepartments.length === 0
-                ? `all ${allDepartments.length} departments`
-                : `${selectedDepartments.length} selected department(s)`}
-            </span>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-center md:justify-end gap-6 text-xs">
-            <div className="text-center md:text-right">
-              <span className="text-[11px] text-slate-500 uppercase font-bold block">
-                Total Number of Items
-              </span>
-              <span className="text-base font-mono font-bold text-slate-900">
-                {summaryTotals.totalItems} Items
-              </span>
-            </div>
-
-            <div className="text-center md:text-right border-l border-slate-200 pl-6">
-              <span className="text-[11px] text-slate-500 uppercase font-bold block">
-                Total Issue Quantity
-              </span>
-              <span className="text-base font-mono font-bold text-slate-900">
-                {summaryTotals.totalQty.toLocaleString("en-US", {
-                  minimumFractionDigits: 2,
-                  maximumFractionDigits: 2,
-                })}
-              </span>
-            </div>
-
-            <div className="text-center md:text-right border-l border-slate-200 pl-6">
-              <span className="text-[11px] text-blue-600 uppercase font-black block">
-                Grand Total Value
-              </span>
-              <span className="text-lg sm:text-xl font-mono font-black text-blue-700">
-                {summaryTotals.totalCost.toLocaleString("en-US", {
-                  minimumFractionDigits: 2,
-                  maximumFractionDigits: 2,
-                })}
-              </span>
-            </div>
-          </div>
-        </div>
       </div>
     </InventoryReportLayout>
   );
