@@ -9,6 +9,8 @@ import {
   X,
   Check,
   Minus,
+  Filter,
+  LayoutGrid,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Sidebar } from "@/components/dashboard/Sidebar";
@@ -37,6 +39,8 @@ interface CardMatrixRow {
   cardName: string;
   module: DashboardComponentDefinition["module"];
   moduleLabel: string;
+  dashboardSection?: string;
+  allowedFilters?: string[];
   read: boolean;
   write: boolean;
   full: boolean;
@@ -44,6 +48,26 @@ interface CardMatrixRow {
   prevDate: boolean;
   children: CardChildPermission[];
 }
+
+const DASHBOARD_SECTION_OPTIONS = [
+  "Daily Quick Stats",
+  "Today's Presence & Overtime",
+  "Historical Overview",
+  "Operations & Recruitment",
+  "Executive Summary",
+];
+
+const DASHBOARD_FILTER_OPTIONS = [
+  "Company",
+  "Area",
+  "Department",
+  "Section",
+  "From Date",
+  "To Date",
+  "Buyer",
+  "Warehouse",
+  "Employee Category",
+];
 
 interface RoleOption {
   id: string;
@@ -220,6 +244,22 @@ export function DynamicDashboardPermissionMatrix({
 
   // Matrix expanded rows state
   const [expandedMatrixRows, setExpandedMatrixRows] = useState<Record<string, boolean>>({});
+  const [openCardFilterId, setOpenCardFilterId] = useState<string | null>(null);
+
+  const userFiltersStorageKey = "cripton_dynamic_dashboard_user_filters_v1";
+  const [userFiltersBySubject, setUserFiltersBySubject] = useState<Record<string, string[]>>(() => {
+    try {
+      const saved = localStorage.getItem(userFiltersStorageKey);
+      if (saved) return JSON.parse(saved);
+    } catch {
+      // ignore storage errors
+    }
+    const init: Record<string, string[]> = {};
+    SEED_USERS.forEach((u) => {
+      init[u.id] = ["Company", "Area", "From Date", "To Date"];
+    });
+    return init;
+  });
 
   // Saved permissions map keyed by subject id (role id or user empId)
   const defaultMatrixMap = useMemo(() => {
@@ -403,6 +443,8 @@ export function DynamicDashboardPermissionMatrix({
           cardName: card.name,
           module: card.module,
           moduleLabel: card.moduleLabel,
+          dashboardSection: DASHBOARD_SECTION_OPTIONS[0],
+          allowedFilters: ["Company", "Area", "From Date", "To Date"],
           read: true,
           write: false,
           full: false,
@@ -495,9 +537,53 @@ export function DynamicDashboardPermissionMatrix({
     toast.info("Permissions reset to defaults");
   };
 
+  const activeUserFilters =
+    userFiltersBySubject[selectedSubject] ?? ["Company", "Area", "From Date", "To Date"];
+
+  const toggleUserGlobalFilter = (filterName: string) => {
+    setUserFiltersBySubject((prev) => {
+      const current = prev[selectedSubject] ?? ["Company", "Area", "From Date", "To Date"];
+      const exists = current.includes(filterName);
+      const next = exists
+        ? current.filter((f) => f !== filterName)
+        : [...current, filterName];
+      return { ...prev, [selectedSubject]: next };
+    });
+  };
+
+  const handleSetAllUserFilters = (selectAll: boolean) => {
+    setUserFiltersBySubject((prev) => ({
+      ...prev,
+      [selectedSubject]: selectAll ? [...DASHBOARD_FILTER_OPTIONS] : [],
+    }));
+  };
+
+  const handleCardSectionChange = (cardId: string, sectionName: string) => {
+    updateSubjectRows((rows) =>
+      rows.map((r) => (r.cardId === cardId ? { ...r, dashboardSection: sectionName } : r))
+    );
+  };
+
+  const handleToggleCardFilter = (cardId: string, filterName: string) => {
+    updateSubjectRows((rows) =>
+      rows.map((r) => {
+        if (r.cardId !== cardId) return r;
+        const current = r.allowedFilters ?? ["Company", "Area", "From Date", "To Date"];
+        const exists = current.includes(filterName);
+        const next = exists
+          ? current.filter((f) => f !== filterName)
+          : [...current, filterName];
+        return { ...r, allowedFilters: next };
+      })
+    );
+  };
+
   const handleSavePermissions = () => {
     try {
       localStorage.setItem(storageKey, JSON.stringify(matrixBySubject));
+      if (mode === "user") {
+        localStorage.setItem(userFiltersStorageKey, JSON.stringify(userFiltersBySubject));
+      }
     } catch {
       // ignore storage errors
     }
@@ -813,6 +899,61 @@ export function DynamicDashboardPermissionMatrix({
               </div>
             </div>
 
+            {/* Employee Visible Dashboard Filters Bar (User Mode) */}
+            {mode === "user" && (
+              <div className="px-6 py-3 border-b border-border/70 bg-muted/20 flex flex-wrap items-center justify-between gap-3 shrink-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground mr-1">
+                    <Filter className="size-3.5 text-primary" />
+                    Visible Dashboard Filters:
+                  </span>
+                  {DASHBOARD_FILTER_OPTIONS.map((fName) => {
+                    const active = activeUserFilters.includes(fName);
+                    return (
+                      <button
+                        key={fName}
+                        type="button"
+                        onClick={() => toggleUserGlobalFilter(fName)}
+                        className={`h-7 px-2.5 rounded-lg text-[11px] font-semibold border flex items-center gap-1.5 transition cursor-pointer ${
+                          active
+                            ? "bg-primary/10 text-primary border-primary/30"
+                            : "bg-background text-muted-foreground border-border hover:bg-muted"
+                        }`}
+                      >
+                        <span
+                          className={`size-3.5 rounded-[3px] border flex items-center justify-center ${
+                            active
+                              ? "bg-primary border-primary text-white"
+                              : "border-slate-300 dark:border-slate-600"
+                          }`}
+                        >
+                          {active && <Check className="size-2.5 stroke-[3]" />}
+                        </span>
+                        <span>{fName}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="flex items-center gap-2 text-[11px] font-semibold">
+                  <button
+                    type="button"
+                    onClick={() => handleSetAllUserFilters(true)}
+                    className="text-primary hover:underline cursor-pointer"
+                  >
+                    Select All
+                  </button>
+                  <span className="text-border">|</span>
+                  <button
+                    type="button"
+                    onClick={() => handleSetAllUserFilters(false)}
+                    className="text-muted-foreground hover:text-foreground hover:underline cursor-pointer"
+                  >
+                    Clear
+                  </button>
+                </div>
+              </div>
+            )}
+
             {/* Matrix Section */}
             <div className="flex-1 flex flex-col min-h-0 px-6 pt-4 pb-3 overflow-hidden">
               {/* Matrix Header */}
@@ -843,6 +984,22 @@ export function DynamicDashboardPermissionMatrix({
                           <span>MENU</span>
                         </div>
                       </th>
+                      {mode === "user" && (
+                        <>
+                          <th className="px-4 py-3 min-w-[210px]">
+                            <div className="flex items-center gap-1.5">
+                              <LayoutGrid className="size-3.5 text-primary" />
+                              <span>DASHBOARD SECTION</span>
+                            </div>
+                          </th>
+                          <th className="px-4 py-3 min-w-[190px]">
+                            <div className="flex items-center gap-1.5">
+                              <Filter className="size-3.5 text-primary" />
+                              <span>CARD FILTERS</span>
+                            </div>
+                          </th>
+                        </>
+                      )}
                       <th className="px-4 py-3 w-[135px]">
                         <div className="flex items-center gap-2">
                           <TriStateCheckbox
@@ -900,7 +1057,7 @@ export function DynamicDashboardPermissionMatrix({
                     {activeRows.length === 0 ? (
                       <tr>
                         <td
-                          colSpan={7}
+                          colSpan={mode === "user" ? 9 : 7}
                           className="py-14 text-center text-xs text-muted-foreground"
                         >
                           No dashboard cards configured. Select a Module and Dashboard Card(s) above, then click ADD.
@@ -940,6 +1097,78 @@ export function DynamicDashboardPermissionMatrix({
                                   </span>
                                 </div>
                               </td>
+                              {mode === "user" && (
+                                <>
+                                  <td className="px-4 py-2.5">
+                                    <select
+                                      value={row.dashboardSection || DASHBOARD_SECTION_OPTIONS[0]}
+                                      onChange={(e) =>
+                                        handleCardSectionChange(row.cardId, e.target.value)
+                                      }
+                                      className="w-full h-8 px-2.5 rounded-lg border border-border bg-background text-xs font-medium text-foreground outline-none focus:border-primary cursor-pointer"
+                                    >
+                                      {DASHBOARD_SECTION_OPTIONS.map((sec) => (
+                                        <option key={sec} value={sec}>
+                                          {sec}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  </td>
+                                  <td className="px-4 py-2.5 relative">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setOpenCardFilterId((prev) =>
+                                          prev === row.cardId ? null : row.cardId
+                                        )
+                                      }
+                                      className="w-full h-8 px-2.5 rounded-lg border border-border bg-background hover:bg-muted/50 text-xs font-medium text-foreground flex items-center justify-between gap-2 cursor-pointer"
+                                    >
+                                      <span className="truncate">
+                                        {(row.allowedFilters ?? ["Company", "Area", "From Date", "To Date"]).length > 0
+                                          ? `${(row.allowedFilters ?? ["Company", "Area", "From Date", "To Date"]).length} filter(s)`
+                                          : "No filters"}
+                                      </span>
+                                      <ChevronDown className="size-3.5 text-muted-foreground shrink-0" />
+                                    </button>
+                                    {openCardFilterId === row.cardId && (
+                                      <div className="absolute left-4 top-[calc(100%-4px)] w-52 bg-popover border border-border rounded-xl shadow-xl p-2 z-50 space-y-1">
+                                        {DASHBOARD_FILTER_OPTIONS.map((fName) => {
+                                          const checked = (
+                                            row.allowedFilters ?? [
+                                              "Company",
+                                              "Area",
+                                              "From Date",
+                                              "To Date",
+                                            ]
+                                          ).includes(fName);
+                                          return (
+                                            <button
+                                              key={fName}
+                                              type="button"
+                                              onClick={() =>
+                                                handleToggleCardFilter(row.cardId, fName)
+                                              }
+                                              className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-muted/60 text-left text-xs cursor-pointer"
+                                            >
+                                              <span
+                                                className={`size-3.5 rounded-[3px] border flex items-center justify-center shrink-0 ${
+                                                  checked
+                                                    ? "bg-primary border-primary text-white"
+                                                    : "border-slate-300 dark:border-slate-600"
+                                                }`}
+                                              >
+                                                {checked && <Check className="size-2.5 stroke-[3]" />}
+                                              </span>
+                                              <span>{fName}</span>
+                                            </button>
+                                          );
+                                        })}
+                                      </div>
+                                    )}
+                                  </td>
+                                </>
+                              )}
                               <td className="px-4 py-3">
                                 <TriStateCheckbox
                                   checked={row.read}
@@ -1004,6 +1233,12 @@ export function DynamicDashboardPermissionMatrix({
                                   <td className="pl-12 pr-4 py-2.5 text-muted-foreground font-medium">
                                     {child.label}
                                   </td>
+                                  {mode === "user" && (
+                                    <>
+                                      <td className="px-4 py-2.5 text-muted-foreground/40">—</td>
+                                      <td className="px-4 py-2.5 text-muted-foreground/40">—</td>
+                                    </>
+                                  )}
                                   <td className="px-4 py-2.5">
                                     <TriStateCheckbox
                                       checked={child.read}

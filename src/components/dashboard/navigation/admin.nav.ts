@@ -15,6 +15,8 @@ export const adminNav: NavItem[] = [
           { label: "Role wise Permission", to: "/dynamic-dashboard-role-permission" },
         ],
       },
+      { label: "Field & Colum Permission setup", to: "/field-column-permission-setup" },
+      { label: "Dashboard Maker", to: "/dashboard-maker" },
     ],
   },
 ];

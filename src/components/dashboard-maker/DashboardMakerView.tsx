@@ -42,6 +42,8 @@ import {
   Check,
   Filter,
   Crown,
+  Zap,
+  Calendar,
 } from "lucide-react";
 import {
   ScopeDropdown,
@@ -104,6 +106,47 @@ const WAREHOUSES_LIST = [
   "Finished Goods Store",
 ];
 
+const WIDGET_USER_OPTIONS = [
+  "All Users (Global)",
+  "2019016666 - Shanewas Hossen",
+  "2024050708 - Suman Mazumder",
+  "2023045044 - Sultan Ahmed",
+  "2014001017 - Md. Jamshed Alam",
+  "2021028128 - Md. Tuhin Hosen",
+  "2018012755 - Md. Shameem",
+];
+
+const HRIS_WIDGETS_LIST: Array<{
+  id: string;
+  name: string;
+  componentId: string;
+  category: string;
+}> = [
+  { id: "hris_w_1", name: "Total Employee", componentId: "hr_workforce_info", category: "Metric Cards" },
+  { id: "hris_w_2", name: "Total Present", componentId: "hr_quick_stats", category: "Metric Cards" },
+  { id: "hris_w_3", name: "Total Absent", componentId: "hr_quick_stats", category: "Metric Cards" },
+  { id: "hris_w_4", name: "New Joining", componentId: "hr_workforce_info", category: "Metric Cards" },
+  { id: "hris_w_5", name: "Resigned", componentId: "hr_workforce_info", category: "Metric Cards" },
+  { id: "hris_w_6", name: "ML Leave", componentId: "hr_workforce_info", category: "Metric Cards" },
+  { id: "hris_w_7", name: "Lefty", componentId: "hr_workforce_info", category: "Metric Cards" },
+  { id: "hris_w_8", name: "Total Worker Present", componentId: "hr_quick_stats", category: "Metric Cards" },
+  { id: "hris_w_9", name: "Total Staff Present", componentId: "hr_quick_stats", category: "Metric Cards" },
+  { id: "hris_w_10", name: "Total Late", componentId: "hr_quick_stats", category: "Metric Cards" },
+  { id: "hris_w_11", name: "Total worker late", componentId: "hr_quick_stats", category: "Metric Cards" },
+  { id: "hris_w_12", name: "total staff late", componentId: "hr_quick_stats", category: "Metric Cards" },
+  { id: "hris_w_13", name: "total leave", componentId: "hr_quick_stats", category: "Metric Cards" },
+  { id: "hris_w_14", name: "Turn over ratio", componentId: "hr_total_manpower_chart", category: "Chart & Analytics" },
+  { id: "hris_w_15", name: "Manpower Budget", componentId: "hr_total_manpower_chart", category: "Chart & Analytics" },
+  { id: "hris_w_16", name: "OT Budget", componentId: "hr_ot_budget_comparison", category: "Chart & Analytics" },
+  { id: "hris_w_17", name: "OT Consumption", componentId: "hr_ot_requisition_vs_consumption", category: "Chart & Analytics" },
+  { id: "hris_w_18", name: "VMS Costing", componentId: "hr_ot_budget_comparison", category: "Chart & Analytics" },
+  { id: "hris_w_19", name: "Fuel Costing", componentId: "hr_ot_budget_comparison", category: "Chart & Analytics" },
+  { id: "hris_w_20", name: "Maintenance costing", componentId: "hr_ot_budget_comparison", category: "Chart & Analytics" },
+  { id: "hris_w_21", name: "Increment Status", componentId: "hr_workforce_info", category: "Progress & Gauges" },
+  { id: "hris_w_22", name: "Salary History", componentId: "hr_ot_request_vs_actual", category: "Chart & Analytics" },
+  { id: "hris_w_23", name: "Attendance Chart", componentId: "hr_attendance_pie", category: "Chart & Analytics" },
+];
+
 type DragItemData =
   | { type: "new_component"; componentId: string }
   | { type: "existing_widget"; widgetId: string; fromIndex: number };
@@ -111,8 +154,20 @@ type DragItemData =
 export const DashboardMakerView: React.FC = () => {
   const [templates, setTemplates] = useState<DashboardTemplate[]>([]);
   const [activeTemplateId, setActiveId] = useState<string>("");
-  const [currentView, setCurrentView] = useState<"list" | "builder">("list");
-  const [editingTemplate, setEditingTemplate] = useState<DashboardTemplate | null>(null);
+  const [currentView, setCurrentView] = useState<"list" | "builder">("builder");
+  const [editingTemplate, setEditingTemplate] = useState<DashboardTemplate | null>(() => ({
+    id: "tpl_custom_" + Date.now(),
+    title: "Custom User Dashboard",
+    description: "Select widgets from the Widgets list on the left to build this dashboard.",
+    category: "Custom",
+    modules: ["hris"],
+    isDefault: false,
+    isActiveMain: false,
+    layoutColumns: 12,
+    createdAt: new Date().toISOString().split("T")[0],
+    updatedAt: new Date().toISOString().split("T")[0],
+    widgets: [],
+  }));
 
   // Live Canvas View Controls
   const [canvasDevice, setCanvasDevice] = useState<"desktop" | "tablet" | "mobile">("desktop");
@@ -122,9 +177,21 @@ export const DashboardMakerView: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<string>("All");
 
-  // Filters for Component Library in Side Drawer
+  // Filters for Widgets List in Side Drawer
   const [componentSearch, setComponentSearch] = useState("");
-  const [componentModuleFilter, setComponentModuleFilter] = useState<string>("all");
+  const [componentModuleFilter, setComponentModuleFilter] = useState<string>("hris");
+  const [selectedWidgetUser, setSelectedWidgetUser] = useState<string>(WIDGET_USER_OPTIONS[0]);
+
+  // Quick Settings (Right Sidebar)
+  const [quickColLayout, setQuickColLayout] = useState<1 | 2 | 3 | 4>(3);
+  const [quickCardSize, setQuickCardSize] = useState<"Small" | "Medium" | "Large">("Medium");
+  const [quickAutoRefresh, setQuickAutoRefresh] = useState<boolean>(true);
+  const [quickRefreshInterval, setQuickRefreshInterval] = useState<string>("5 Minutes");
+  const [quickDateRange, setQuickDateRange] = useState<string>("This Month");
+  const [quickVisibleDept, setQuickVisibleDept] = useState<string>("All Departments");
+  const [quickVisibleSection, setQuickVisibleSection] = useState<string>("All Sections");
+  const [quickVisibleUnit, setQuickVisibleUnit] = useState<string>("All Units");
+  const [quickVisibleLine, setQuickVisibleLine] = useState<string>("All Lines");
 
   // Drag and Drop States
   const [draggedItem, setDraggedItem] = useState<DragItemData | null>(null);
@@ -218,12 +285,7 @@ export const DashboardMakerView: React.FC = () => {
       layoutColumns: 12,
       createdAt: new Date().toISOString().split("T")[0],
       updatedAt: new Date().toISOString().split("T")[0],
-      widgets: [
-        { id: "w_inst_1", componentId: "hr_quick_stats", colSpan: 12 },
-        { id: "w_inst_2", componentId: "mm_order_pipeline", colSpan: 12 },
-        { id: "w_inst_3", componentId: "hr_attendance_pie", colSpan: 6 },
-        { id: "w_inst_4", componentId: "mm_buyer_distribution", colSpan: 6 },
-      ],
+      widgets: [],
     };
     setEditingTemplate(newTpl);
     setCurrentView("builder");
@@ -325,15 +387,46 @@ export const DashboardMakerView: React.FC = () => {
     showToast("Default templates restored!");
   };
 
+  const handleQuickColumnLayoutChange = (cols: 1 | 2 | 3 | 4) => {
+    setQuickColLayout(cols);
+    const spanMap: Record<1 | 2 | 3 | 4, WidgetColSpan> = {
+      1: 12,
+      2: 6,
+      3: 4,
+      4: 3,
+    };
+    const nextSpan = spanMap[cols];
+    setEditingTemplate((prev) =>
+      prev
+        ? {
+            ...prev,
+            layoutColumns: cols,
+            widgets: prev.widgets.map((w) => ({ ...w, colSpan: nextSpan })),
+          }
+        : null
+    );
+  };
+
   // Add Component from Library (Click or Drop)
-  const addComponentAtPosition = (componentId: string, insertIndex?: number) => {
+  const addComponentAtPosition = (
+    componentId: string,
+    insertIndex?: number,
+    customTitleOverride?: string
+  ) => {
     if (!editingTemplate) return;
     const def = getFullComponentCatalog().find((c) => c.id === componentId);
+    const resolvedTitle = customTitleOverride || def?.name || componentId;
+    const spanMap: Record<1 | 2 | 3 | 4, WidgetColSpan> = {
+      1: 12,
+      2: 6,
+      3: 4,
+      4: 3,
+    };
     const newWidget: DashboardWidgetConfig = {
       id: "w_" + Date.now() + "_" + Math.random().toString(36).substring(2, 6),
       componentId,
-      colSpan: def?.defaultColSpan || 6,
-      customTitle: def?.name,
+      colSpan: spanMap[quickColLayout],
+      customTitle: resolvedTitle,
     };
 
     const currentWidgets = [...editingTemplate.widgets];
@@ -347,7 +440,7 @@ export const DashboardMakerView: React.FC = () => {
       ...editingTemplate,
       widgets: currentWidgets,
     });
-    showToast(`Added "${def?.name || componentId}" to live canvas`);
+    showToast(`Added "${resolvedTitle}" to live canvas`);
   };
 
   // Duplicate an existing widget in canvas
@@ -928,41 +1021,64 @@ export const DashboardMakerView: React.FC = () => {
           {/* SPLIT SCREEN WORKSPACE: SIDEBAR DOCK (LEFT) + LIVE DASHBOARD CANVAS (RIGHT) */}
           <div className="flex gap-4 items-start relative min-h-[750px]">
             {/* ----------------------------------------------------------- */}
-            {/* 1. SIDE COMPONENT DOCK (Draggable tiles with clear cues)    */}
+            {/* 1. SIDE WIDGETS LIST DOCK (LEFT)                            */}
             {/* ----------------------------------------------------------- */}
             {isSideDrawerOpen && (
-              <div className="w-80 sm:w-92 shrink-0 bg-card rounded-2xl border border-border/60 p-3.5 space-y-3 sticky top-4 max-h-[820px] overflow-hidden flex flex-col shadow-xs">
+              <div className="w-76 sm:w-84 shrink-0 bg-card rounded-2xl border border-border/60 p-3.5 space-y-3 sticky top-4 max-h-[820px] overflow-hidden flex flex-col shadow-xs">
                 <div className="flex items-center justify-between pb-2 border-b border-border/40">
                   <div>
                     <h3 className="text-xs font-bold text-foreground flex items-center gap-1.5">
                       <Layers className="size-3.5 text-blue-600" />
-                      Component Library ({filteredCatalog.length})
+                      Widgets list (
+                      {componentModuleFilter === "hris"
+                        ? HRIS_WIDGETS_LIST.filter((w) =>
+                            w.name.toLowerCase().includes(componentSearch.toLowerCase())
+                          ).length
+                        : filteredCatalog.length}
+                      )
                     </h3>
                     <p className="text-[10.5px] text-muted-foreground">
-                      Click any card or <strong>+</strong> to add to canvas
+                      Click any widget or <strong>+</strong> to add to canvas
                     </p>
                   </div>
                 </div>
 
-                {/* Module Selector Filter Tabs */}
-                <div className="flex items-center gap-1 overflow-x-auto pb-1 text-xs no-scrollbar">
-                  {[
-                    { id: "all", label: "All" },
-                    { id: "hris", label: "HRIS" },
-                    { id: "accounts", label: "Accounts" },
-                  ].map((mod) => (
-                    <button
-                      key={mod.id}
-                      type="button"
-                      onClick={() => setComponentModuleFilter(mod.id)}
-                      className={`px-2 py-0.5 rounded-md text-[10.5px] font-bold transition-all cursor-pointer whitespace-nowrap ${componentModuleFilter === mod.id
-                        ? "bg-blue-600 text-white shadow-2xs"
-                        : "text-muted-foreground hover:text-foreground hover:bg-muted"
-                        }`}
+                {/* User Dropdown & Module Dropdown */}
+                <div className="space-y-2">
+                  <div>
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block mb-1">
+                      User
+                    </label>
+                    <select
+                      value={selectedWidgetUser}
+                      onChange={(e) => setSelectedWidgetUser(e.target.value)}
+                      className="w-full h-8 px-2.5 rounded-lg border border-border/70 bg-background text-xs font-medium text-foreground outline-none focus:border-primary cursor-pointer"
                     >
-                      {mod.label}
-                    </button>
-                  ))}
+                      {WIDGET_USER_OPTIONS.map((u) => (
+                        <option key={u} value={u}>
+                          {u}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block mb-1">
+                      Module
+                    </label>
+                    <select
+                      value={componentModuleFilter}
+                      onChange={(e) => setComponentModuleFilter(e.target.value)}
+                      className="w-full h-8 px-2.5 rounded-lg border border-border/70 bg-background text-xs font-medium text-foreground outline-none focus:border-primary cursor-pointer"
+                    >
+                      <option value="hris">HRIS</option>
+                      <option value="accounts">Accounts</option>
+                      <option value="merchandising">Merchandising</option>
+                      <option value="inventory">Inventory</option>
+                      <option value="procurement">Procurement</option>
+                      <option value="all">All Modules</option>
+                    </select>
+                  </div>
                 </div>
 
                 {/* Search Box */}
@@ -970,78 +1086,131 @@ export const DashboardMakerView: React.FC = () => {
                   <Search className="size-3 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
                   <input
                     type="text"
-                    placeholder="Search components (e.g. attendance, orders)..."
+                    placeholder="Search widgets..."
                     value={componentSearch}
                     onChange={(e) => setComponentSearch(e.target.value)}
-                    className="w-full h-7 pl-7 pr-2.5 rounded-lg border border-border/60 bg-muted/20 text-xs outline-none focus:border-primary"
+                    className="w-full h-7.5 pl-7 pr-2.5 rounded-lg border border-border/60 bg-muted/20 text-xs outline-none focus:border-primary"
                   />
                 </div>
 
-                {/* Component Cards List */}
+                {/* Widgets Cards List */}
                 <div className="flex-1 overflow-y-auto space-y-2 pr-1">
-                  {filteredCatalog.map((comp) => {
-                    const isAdded = editingTemplate.widgets.some((w) => w.componentId === comp.id);
-
-                    return (
-                      <div
-                        key={comp.id}
-                        onClick={() => addComponentAtPosition(comp.id)}
-                        className={`group p-2.5 rounded-xl border transition-all text-xs flex items-center justify-between gap-2 cursor-pointer hover:shadow-sm select-none ${isAdded
-                          ? "border-emerald-500/40 bg-emerald-500/5 hover:border-emerald-500/70"
-                          : "border-border/60 bg-background hover:border-blue-400 hover:bg-blue-50/25 dark:hover:bg-blue-950/25"
-                          }`}
-                        title="Click to add this card to the dashboard"
-                      >
-                        <div className="flex items-center gap-2 min-w-0">
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-1 flex-wrap">
-                              <span className="text-[9px] font-bold uppercase tracking-wider px-1 py-0.2 rounded bg-muted text-muted-foreground">
-                                {comp.moduleLabel.split(" ")[0]}
-                              </span>
-                              <span className="text-[9px] text-muted-foreground truncate">
-                                • {comp.category.split(" ")[0]}
-                              </span>
-                              {comp.supportedScopes && (
-                                <span className="text-[8.5px] font-bold px-1 py-0.2 rounded bg-blue-500/10 text-blue-600 border border-blue-500/20">
-                                  Multi-Scope
+                  {componentModuleFilter === "hris"
+                    ? HRIS_WIDGETS_LIST.filter((w) =>
+                        w.name.toLowerCase().includes(componentSearch.toLowerCase())
+                      ).map((w) => {
+                        const isAdded = editingTemplate.widgets.some(
+                          (item) => (item.customTitle || "") === w.name
+                        );
+                        return (
+                          <div
+                            key={w.id}
+                            onClick={() => addComponentAtPosition(w.componentId, undefined, w.name)}
+                            className={`group p-2.5 rounded-xl border transition-all text-xs flex items-center justify-between gap-2 cursor-pointer hover:shadow-sm select-none ${
+                              isAdded
+                                ? "border-emerald-500/40 bg-emerald-500/5 hover:border-emerald-500/70"
+                                : "border-border/60 bg-background hover:border-blue-400 hover:bg-blue-50/25 dark:hover:bg-blue-950/25"
+                            }`}
+                            title="Click to add this widget to the dashboard"
+                          >
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1 flex-wrap">
+                                <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.2 rounded bg-muted text-muted-foreground">
+                                  HRIS
                                 </span>
-                              )}
-                              {comp.hasBuyerFilter && (
-                                <span className="text-[8.5px] font-bold px-1 py-0.2 rounded bg-teal-500/10 text-teal-600 border border-teal-500/20">
-                                  Buyer
+                                <span className="text-[9px] text-muted-foreground truncate">
+                                  • {w.category.split(" ")[0]}
                                 </span>
-                              )}
-                              {comp.hasWarehouseFilter && (
-                                <span className="text-[8.5px] font-bold px-1 py-0.2 rounded bg-amber-500/10 text-amber-600 border border-amber-500/20">
-                                  Store
-                                </span>
-                              )}
+                              </div>
+                              <div className="font-bold text-foreground text-xs truncate leading-tight mt-0.5">
+                                {w.name}
+                              </div>
                             </div>
-                            <div className="font-bold text-foreground text-xs truncate leading-tight mt-0.5">
-                              {comp.name}
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                addComponentAtPosition(w.componentId, undefined, w.name);
+                              }}
+                              className={`size-6 rounded-md flex items-center justify-center transition-all cursor-pointer shrink-0 ${
+                                isAdded
+                                  ? "bg-emerald-500/10 text-emerald-600 hover:bg-emerald-500 hover:text-white"
+                                  : "bg-primary/10 text-primary hover:bg-primary hover:text-white"
+                              }`}
+                              title="Click to add to canvas"
+                            >
+                              <Plus className="size-3.5" />
+                            </button>
+                          </div>
+                        );
+                      })
+                    : filteredCatalog.map((comp) => {
+                        const isAdded = editingTemplate.widgets.some(
+                          (w) => w.componentId === comp.id
+                        );
+
+                        return (
+                          <div
+                            key={comp.id}
+                            onClick={() => addComponentAtPosition(comp.id)}
+                            className={`group p-2.5 rounded-xl border transition-all text-xs flex items-center justify-between gap-2 cursor-pointer hover:shadow-sm select-none ${
+                              isAdded
+                                ? "border-emerald-500/40 bg-emerald-500/5 hover:border-emerald-500/70"
+                                : "border-border/60 bg-background hover:border-blue-400 hover:bg-blue-50/25 dark:hover:bg-blue-950/25"
+                            }`}
+                            title="Click to add this card to the dashboard"
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-1 flex-wrap">
+                                  <span className="text-[9px] font-bold uppercase tracking-wider px-1 py-0.2 rounded bg-muted text-muted-foreground">
+                                    {comp.moduleLabel.split(" ")[0]}
+                                  </span>
+                                  <span className="text-[9px] text-muted-foreground truncate">
+                                    • {comp.category.split(" ")[0]}
+                                  </span>
+                                  {comp.supportedScopes && (
+                                    <span className="text-[8.5px] font-bold px-1 py-0.2 rounded bg-blue-500/10 text-blue-600 border border-blue-500/20">
+                                      Multi-Scope
+                                    </span>
+                                  )}
+                                  {comp.hasBuyerFilter && (
+                                    <span className="text-[8.5px] font-bold px-1 py-0.2 rounded bg-teal-500/10 text-teal-600 border border-teal-500/20">
+                                      Buyer
+                                    </span>
+                                  )}
+                                  {comp.hasWarehouseFilter && (
+                                    <span className="text-[8.5px] font-bold px-1 py-0.2 rounded bg-amber-500/10 text-amber-600 border border-amber-500/20">
+                                      Store
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="font-bold text-foreground text-xs truncate leading-tight mt-0.5">
+                                  {comp.name}
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  addComponentAtPosition(comp.id);
+                                }}
+                                className={`size-6 rounded-md flex items-center justify-center transition-all cursor-pointer ${
+                                  isAdded
+                                    ? "bg-emerald-500/10 text-emerald-600 hover:bg-emerald-500 hover:text-white"
+                                    : "bg-primary/10 text-primary hover:bg-primary hover:text-white"
+                                }`}
+                                title="Click to add to canvas"
+                              >
+                                <Plus className="size-3.5" />
+                              </button>
                             </div>
                           </div>
-                        </div>
-
-                        <div className="flex items-center gap-1 shrink-0">
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              addComponentAtPosition(comp.id);
-                            }}
-                            className={`size-6 rounded-md flex items-center justify-center transition-all cursor-pointer ${isAdded
-                              ? "bg-emerald-500/10 text-emerald-600 hover:bg-emerald-500 hover:text-white"
-                              : "bg-primary/10 text-primary hover:bg-primary hover:text-white"
-                              }`}
-                            title="Click to add to canvas"
-                          >
-                            <Plus className="size-3.5" />
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
+                        );
+                      })}
                 </div>
               </div>
             )}
@@ -1091,18 +1260,34 @@ export const DashboardMakerView: React.FC = () => {
                     <div className="size-14 rounded-2xl bg-blue-600 text-white flex items-center justify-center mx-auto shadow-md">
                       <ArrowDownToLine className="size-7 animate-bounce" />
                     </div>
-                    <div className="font-bold text-foreground text-sm">Your Canvas is Ready</div>
+                    <div className="font-bold text-foreground text-sm">Card Section is Empty</div>
                     <p className="text-xs text-muted-foreground max-w-md mx-auto">
-                      <strong>Drag any component from the Component Library on the left</strong> and drop it right into this box, or click the <strong>+</strong> button on any card!
+                      Select any widget from the <strong>Widgets list</strong> on the left to show it in the card section.
                     </p>
                   </div>
                 ) : (
-                  <div className="grid grid-cols-12 gap-3.5 lg:gap-4.5">
+                  <div
+                    className={`grid gap-3.5 lg:gap-4.5 ${
+                      canvasDevice === "mobile"
+                        ? "grid-cols-1"
+                        : canvasDevice === "tablet"
+                          ? quickColLayout === 1
+                            ? "grid-cols-1"
+                            : "grid-cols-1 md:grid-cols-2"
+                          : quickColLayout === 1
+                            ? "grid-cols-1"
+                            : quickColLayout === 2
+                              ? "grid-cols-1 md:grid-cols-2"
+                              : quickColLayout === 3
+                                ? "grid-cols-1 md:grid-cols-2 xl:grid-cols-3"
+                                : "grid-cols-1 sm:grid-cols-2 xl:grid-cols-4"
+                    }`}
+                  >
                     {editingTemplate.widgets.map((widget, idx) => {
                       const def = getFullComponentCatalog().find((c) => c.id === widget.componentId);
                       const minSpan = def?.minColSpan || 3;
                       const effectiveColSpan = Math.max(widget.colSpan, minSpan) as WidgetColSpan;
-                      const colSpanClass = getColSpanClass(effectiveColSpan, canvasDevice);
+                      const colSpanClass = "col-span-1";
                       const isBeingDragged =
                         draggedItem?.type === "existing_widget" && draggedItem.widgetId === widget.id;
 
@@ -1326,7 +1511,15 @@ export const DashboardMakerView: React.FC = () => {
                               </div>
 
                               {/* Live Rendered Content */}
-                              <div className="p-3 sm:p-4 flex-1">
+                              <div
+                                className={`flex-1 ${
+                                  quickCardSize === "Small"
+                                    ? "p-2"
+                                    : quickCardSize === "Large"
+                                      ? "p-5 min-h-[240px]"
+                                      : "p-3 sm:p-4"
+                                }`}
+                              >
                                 <DashboardWidgetRenderer
                                   widget={{ ...widget, colSpan: effectiveColSpan }}
                                   isCompact={canvasDevice === "mobile"}
@@ -1343,7 +1536,7 @@ export const DashboardMakerView: React.FC = () => {
                     <div
                       onDragOver={(e) => onDragOverSlot(e, editingTemplate.widgets.length)}
                       onDrop={(e) => onDropSlot(e, editingTemplate.widgets.length)}
-                      className={`col-span-12 p-6 text-center border-2 border-dashed rounded-2xl transition-all cursor-pointer flex flex-col items-center justify-center gap-2 ${hoveredDropIndex === editingTemplate.widgets.length
+                      className={`col-span-full p-6 text-center border-2 border-dashed rounded-2xl transition-all cursor-pointer flex flex-col items-center justify-center gap-2 ${hoveredDropIndex === editingTemplate.widgets.length
                         ? "border-blue-600 bg-blue-600 text-white shadow-xl scale-[1.01]"
                         : "border-border/70 hover:border-blue-500 hover:bg-blue-50/15 dark:hover:bg-blue-950/20 text-muted-foreground"
                         }`}
@@ -1357,11 +1550,197 @@ export const DashboardMakerView: React.FC = () => {
                           : "Drop component here to append to the end of the dashboard"}
                       </div>
                       <span className="text-[10.5px] text-muted-foreground">
-                        You can also drag directly from the component library on the left
+                        You can also drag directly from the Widgets list on the left
                       </span>
                     </div>
                   </div>
                 )}
+              </div>
+            </div>
+
+            {/* ----------------------------------------------------------- */}
+            {/* 3. QUICK SETTINGS PANEL (RIGHT SIDE OF CARDS)               */}
+            {/* ----------------------------------------------------------- */}
+            <div className="w-72 shrink-0 bg-card rounded-2xl border border-border/60 p-4 space-y-4 sticky top-4 shadow-xs">
+              <div className="flex items-center gap-2 pb-2 border-b border-border/40">
+                <div className="size-6 rounded-full bg-blue-500/10 text-blue-600 flex items-center justify-center">
+                  <Zap className="size-3.5" />
+                </div>
+                <h3 className="text-xs font-bold text-foreground">Quick Settings</h3>
+              </div>
+
+              {/* Column Layout */}
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-bold text-foreground block">
+                  Column Layout
+                </label>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {([1, 2, 3, 4] as const).map((cols) => (
+                    <button
+                      key={cols}
+                      type="button"
+                      onClick={() => handleQuickColumnLayoutChange(cols)}
+                      className={`h-8 rounded-lg border text-xs font-bold transition cursor-pointer ${
+                        quickColLayout === cols
+                          ? "border-blue-500 bg-blue-500/10 text-blue-600"
+                          : "border-border bg-background text-foreground hover:bg-muted"
+                      }`}
+                    >
+                      {cols}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Card Size */}
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-bold text-foreground block">
+                  Card Size
+                </label>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {(["Small", "Medium", "Large"] as const).map((sz) => (
+                    <button
+                      key={sz}
+                      type="button"
+                      onClick={() => setQuickCardSize(sz)}
+                      className={`h-8 rounded-lg border text-xs font-semibold transition cursor-pointer ${
+                        quickCardSize === sz
+                          ? "border-blue-500 bg-blue-500/10 text-blue-600"
+                          : "border-border bg-background text-foreground hover:bg-muted"
+                      }`}
+                    >
+                      {sz}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Auto Refresh */}
+              <div className="flex items-center justify-between pt-1">
+                <span className="text-[11px] font-bold text-foreground">Auto Refresh</span>
+                <button
+                  type="button"
+                  onClick={() => setQuickAutoRefresh((prev) => !prev)}
+                  className={`w-10 h-5.5 rounded-full transition-colors p-0.5 cursor-pointer flex items-center ${
+                    quickAutoRefresh ? "bg-blue-600 justify-end" : "bg-slate-300 justify-start"
+                  }`}
+                >
+                  <span className="size-4.5 rounded-full bg-white shadow-xs" />
+                </button>
+              </div>
+
+              {/* Refresh Interval */}
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-bold text-foreground block">
+                  Refresh Interval
+                </label>
+                <select
+                  value={quickRefreshInterval}
+                  onChange={(e) => setQuickRefreshInterval(e.target.value)}
+                  className="w-full h-9 px-3 rounded-xl border border-border bg-background text-xs font-medium text-foreground outline-none focus:border-blue-500 cursor-pointer"
+                >
+                  <option value="1 Minute">1 Minute</option>
+                  <option value="5 Minutes">5 Minutes</option>
+                  <option value="15 Minutes">15 Minutes</option>
+                  <option value="30 Minutes">30 Minutes</option>
+                  <option value="1 Hour">1 Hour</option>
+                </select>
+              </div>
+
+              {/* Default Date Range */}
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-bold text-foreground block">
+                  Default Date Range
+                </label>
+                <div className="relative">
+                  <Calendar className="size-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <select
+                    value={quickDateRange}
+                    onChange={(e) => setQuickDateRange(e.target.value)}
+                    className="w-full h-9 pl-8 pr-3 rounded-xl border border-border bg-background text-xs font-medium text-foreground outline-none focus:border-blue-500 cursor-pointer"
+                  >
+                    <option value="Today">Today</option>
+                    <option value="This Week">This Week</option>
+                    <option value="This Month">This Month</option>
+                    <option value="Last 30 Days">Last 30 Days</option>
+                    <option value="This Year">This Year</option>
+                  </select>
+                </div>
+              </div>
+
+              {/* Visible Departments */}
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-bold text-foreground block">
+                  Visible Departments
+                </label>
+                <select
+                  value={quickVisibleDept}
+                  onChange={(e) => setQuickVisibleDept(e.target.value)}
+                  className="w-full h-9 px-3 rounded-xl border border-border bg-background text-xs font-medium text-foreground outline-none focus:border-blue-500 cursor-pointer"
+                >
+                  <option value="All Departments">All Departments</option>
+                  {DEPARTMENT_OPTIONS.map((d) => (
+                    <option key={d} value={d}>
+                      {d}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Visible Section */}
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-bold text-foreground block">
+                  Visible Section
+                </label>
+                <select
+                  value={quickVisibleSection}
+                  onChange={(e) => setQuickVisibleSection(e.target.value)}
+                  className="w-full h-9 px-3 rounded-xl border border-border bg-background text-xs font-medium text-foreground outline-none focus:border-blue-500 cursor-pointer"
+                >
+                  <option value="All Sections">All Sections</option>
+                  <option value="Admin">Admin</option>
+                  <option value="Cutting">Cutting</option>
+                  <option value="Sewing">Sewing</option>
+                  <option value="Finishing">Finishing</option>
+                  <option value="Quality">Quality</option>
+                </select>
+              </div>
+
+              {/* Visible Unit */}
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-bold text-foreground block">
+                  Visible Unit
+                </label>
+                <select
+                  value={quickVisibleUnit}
+                  onChange={(e) => setQuickVisibleUnit(e.target.value)}
+                  className="w-full h-9 px-3 rounded-xl border border-border bg-background text-xs font-medium text-foreground outline-none focus:border-blue-500 cursor-pointer"
+                >
+                  <option value="All Units">All Units</option>
+                  <option value="Unit 1 (Garments)">Unit 1 (Garments)</option>
+                  <option value="Unit 2 (Knit & Dyeing)">Unit 2 (Knit &amp; Dyeing)</option>
+                  <option value="Unit 3 (Spinning)">Unit 3 (Spinning)</option>
+                  <option value="Corporate HQ">Corporate HQ</option>
+                </select>
+              </div>
+
+              {/* Visible Line */}
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-bold text-foreground block">
+                  Visible Line
+                </label>
+                <select
+                  value={quickVisibleLine}
+                  onChange={(e) => setQuickVisibleLine(e.target.value)}
+                  className="w-full h-9 px-3 rounded-xl border border-border bg-background text-xs font-medium text-foreground outline-none focus:border-blue-500 cursor-pointer"
+                >
+                  <option value="All Lines">All Lines</option>
+                  <option value="Line 01">Line 01</option>
+                  <option value="Line 02">Line 02</option>
+                  <option value="Line 03">Line 03</option>
+                  <option value="Line 04">Line 04</option>
+                  <option value="Line 05">Line 05</option>
+                </select>
               </div>
             </div>
           </div>

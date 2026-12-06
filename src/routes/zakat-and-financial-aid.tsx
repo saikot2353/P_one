@@ -53,6 +53,8 @@ import {
   HelpCircle,
   Shield,
   Pencil,
+  RotateCcw,
+  RefreshCw,
 } from "lucide-react";
 import { CADENCE_CONFIG, calculateInstallmentCount } from "./zakat-list";
 
@@ -1499,6 +1501,9 @@ function ZakatAndFinancialAidPage() {
   const [activeTab, setActiveTab] = useState<"ALL" | "ZAKAT_REGULAR" | "ZAKAT_RECURRING" | "FA_REGULAR" | "FA_RECURRING">("ALL");
 
   // Filters State
+  const [selectedMonth, setSelectedMonth] = useState<string>("ALL");
+  const [currentPage, setCurrentPage] = useState<number>(1);
+  const pageSize = 10;
   const [searchQuery, setSearchQuery] = useState("");
   const [filterFundType, setFilterFundType] = useState<"ALL" | FundType>("ALL");
   const [filterChannel, setFilterChannel] = useState<"ALL" | ZakatDisbursementChannel>("ALL");
@@ -1890,6 +1895,11 @@ function ZakatAndFinancialAidPage() {
         return false;
       }
 
+      if (selectedMonth !== "ALL") {
+        const recordMonth = r.assignedDate?.slice(5, 7);
+        if (recordMonth !== selectedMonth) return false;
+      }
+
       // Tab Filtering
       if (activeTab === "ZAKAT_REGULAR") {
         if (r.fundType !== "Zakat" || r.isRecurring) return false;
@@ -1931,6 +1941,7 @@ function ZakatAndFinancialAidPage() {
   }, [
     records,
     selectedBudgetYear,
+    selectedMonth,
     activeTab,
     filterFundType,
     filterChannel,
@@ -1942,6 +1953,41 @@ function ZakatAndFinancialAidPage() {
     dateTo,
     searchQuery,
   ]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredRecords.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedRecords = useMemo(() => {
+    const start = (safePage - 1) * pageSize;
+    return filteredRecords.slice(start, start + pageSize);
+  }, [filteredRecords, safePage]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [
+    selectedBudgetYear,
+    selectedMonth,
+    activeTab,
+    filterChannel,
+    filterMode,
+    filterStatus,
+    filterPurpose,
+    searchQuery,
+  ]);
+
+  const handleResetFilters = () => {
+    setSelectedMonth("ALL");
+    setActiveTab("ALL");
+    setSearchQuery("");
+    setFilterFundType("ALL");
+    setFilterChannel("ALL");
+    setFilterMode("ALL");
+    setFilterEntryType("ALL");
+    setFilterStatus("ALL");
+    setFilterPurpose("ALL");
+    setDateFrom("");
+    setDateTo("");
+    setCurrentPage(1);
+  };
 
   // Handler: Open One-Time Modal
   const openOneTimeModal = (type: FundType) => {
@@ -2317,36 +2363,30 @@ function ZakatAndFinancialAidPage() {
         <Topbar />
 
         {/* 3. Main Dashboard Body */}
-        <main className="flex-1 overflow-y-auto px-4 sm:px-6 md:px-8 py-6 space-y-6">
-          {/* Header & Breadcrumb & Action Dropdown */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200/80 dark:border-slate-800">
-            <div>
-              <div className="flex items-center gap-2 text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">
-                <span>Welfare & Support</span>
-                <ChevronRight className="size-3.5" />
-                <span className="text-slate-900 dark:text-slate-100 font-bold">
-                  Zakat and Financial Aid
-                </span>
-              </div>
-              <h1 className="text-2xl font-black text-slate-900 dark:text-white tracking-tight flex items-center gap-2.5">
-                <HeartHandshake className="size-6 text-emerald-600" />
-                <span>Zakat and Financial Aid Management</span>
-              </h1>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                Unified corporate governance for Islamic Zakat allocations and general company Financial Aid disbursements.
-              </p>
+        <main className="flex-1 overflow-y-auto px-4 sm:px-6 py-4 space-y-4 bg-[#f4f6fa] dark:bg-slate-950">
+          {/* Header Breadcrumb + Year / Month / Assign Case Button */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+              <Link to="/" className="hover:text-slate-800 dark:hover:text-slate-200 transition-colors">
+                Home
+              </Link>
+              <ChevronRight className="size-3 text-slate-400" />
+              <span>Welfare &amp; Support</span>
+              <ChevronRight className="size-3 text-slate-400" />
+              <span className="text-slate-900 dark:text-slate-100 font-semibold">
+                Zakat And Financial Aid
+              </span>
             </div>
 
-            {/* Top Right Action Dropdown & Year Filter */}
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-2.5">
               {/* Year Selector */}
-              <div className="flex items-center gap-1.5 bg-white dark:bg-slate-900 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs">
+              <div className="flex items-center gap-1.5 bg-white dark:bg-slate-900 h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs">
                 <Calendar className="size-3.5 text-slate-400" />
-                <span className="text-xs font-bold text-slate-500">Year:</span>
+                <span className="text-[11px] font-semibold text-slate-500">Year:</span>
                 <select
                   value={selectedBudgetYear}
                   onChange={(e) => setSelectedBudgetYear(parseInt(e.target.value, 10))}
-                  className="text-xs font-black text-slate-800 dark:text-slate-200 bg-transparent outline-none cursor-pointer"
+                  className="text-xs font-bold text-slate-800 dark:text-slate-200 bg-transparent outline-none cursor-pointer"
                 >
                   <option value={2026}>2026</option>
                   <option value={2025}>2025</option>
@@ -2354,15 +2394,40 @@ function ZakatAndFinancialAidPage() {
                 </select>
               </div>
 
-              {/* + ADD / NEW CASE DROPDOWN */}
+              {/* Month Selector */}
+              <div className="flex items-center gap-1.5 bg-white dark:bg-slate-900 h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs">
+                <Calendar className="size-3.5 text-slate-400" />
+                <span className="text-[11px] font-semibold text-slate-500">Month:</span>
+                <select
+                  value={selectedMonth}
+                  onChange={(e) => setSelectedMonth(e.target.value)}
+                  className="text-xs font-bold text-slate-800 dark:text-slate-200 bg-transparent outline-none cursor-pointer"
+                >
+                  <option value="ALL">All Months</option>
+                  <option value="01">January</option>
+                  <option value="02">February</option>
+                  <option value="03">March</option>
+                  <option value="04">April</option>
+                  <option value="05">May</option>
+                  <option value="06">June</option>
+                  <option value="07">July</option>
+                  <option value="08">August</option>
+                  <option value="09">September</option>
+                  <option value="10">October</option>
+                  <option value="11">November</option>
+                  <option value="12">December</option>
+                </select>
+              </div>
+
+              {/* + ASSIGN / ADD NEW CASE DROPDOWN */}
               <div className="relative" ref={addDropdownRef}>
                 <button
                   type="button"
                   onClick={() => setIsAddDropdownOpen((prev) => !prev)}
-                  className="h-10 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-sm flex items-center gap-2 transition-all cursor-pointer"
+                  className="h-9 px-4 bg-blue-600 hover:bg-blue-700 text-white font-bold text-[11px] uppercase tracking-wider rounded-xl shadow-xs flex items-center gap-1.5 transition-all cursor-pointer"
                 >
-                  <Plus className="size-4" />
-                  <span>Assign / Add New Case</span>
+                  <Plus className="size-3.5" />
+                  <span>ASSIGN / ADD NEW CASE</span>
                   <ChevronDown className={`size-3.5 transition-transform duration-200 ${isAddDropdownOpen ? "rotate-180" : ""}`} />
                 </button>
 
@@ -2373,17 +2438,16 @@ function ZakatAndFinancialAidPage() {
                     </div>
 
                     <div className="py-1 space-y-1">
-                      {/* 1. Regular Zakat */}
                       <button
                         type="button"
                         onClick={() => openOneTimeModal("Zakat")}
                         className="w-full text-left p-2.5 rounded-xl hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition-colors flex items-start gap-3 group cursor-pointer"
                       >
-                        <div className="size-8 rounded-lg bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0 mt-0.5 group-hover:scale-105 transition-transform">
+                        <div className="size-8 rounded-lg bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0 mt-0.5">
                           <ShieldCheck className="size-4" />
                         </div>
                         <div>
-                          <div className="text-xs font-bold text-slate-900 dark:text-white group-hover:text-emerald-700 dark:group-hover:text-emerald-300">
+                          <div className="text-xs font-bold text-slate-900 dark:text-white group-hover:text-emerald-700">
                             Regular Zakat
                           </div>
                           <div className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-1 mt-0.5">
@@ -2392,17 +2456,16 @@ function ZakatAndFinancialAidPage() {
                         </div>
                       </button>
 
-                      {/* 2. Regular Financial Aid */}
                       <button
                         type="button"
                         onClick={() => openOneTimeModal("Financial Aid")}
                         className="w-full text-left p-2.5 rounded-xl hover:bg-blue-50 dark:hover:bg-blue-950/40 transition-colors flex items-start gap-3 group cursor-pointer"
                       >
-                        <div className="size-8 rounded-lg bg-blue-100 dark:bg-blue-900/60 text-blue-700 dark:text-blue-300 flex items-center justify-center shrink-0 mt-0.5 group-hover:scale-105 transition-transform">
+                        <div className="size-8 rounded-lg bg-blue-100 dark:bg-blue-900/60 text-blue-700 dark:text-blue-300 flex items-center justify-center shrink-0 mt-0.5">
                           <Banknote className="size-4" />
                         </div>
                         <div>
-                          <div className="text-xs font-bold text-slate-900 dark:text-white group-hover:text-blue-700 dark:group-hover:text-blue-300">
+                          <div className="text-xs font-bold text-slate-900 dark:text-white group-hover:text-blue-700">
                             Regular Financial Aid
                           </div>
                           <div className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-1 mt-0.5">
@@ -2413,36 +2476,34 @@ function ZakatAndFinancialAidPage() {
                     </div>
 
                     <div className="pt-1.5 space-y-1">
-                      {/* 3. Recurring Zakat */}
                       <button
                         type="button"
                         onClick={() => openRecurringModal("Zakat")}
                         className="w-full text-left p-2.5 rounded-xl hover:bg-teal-50 dark:hover:bg-teal-950/40 transition-colors flex items-start gap-3 group cursor-pointer"
                       >
-                        <div className="size-8 rounded-lg bg-teal-100 dark:bg-teal-900/60 text-teal-700 dark:text-teal-300 flex items-center justify-center shrink-0 mt-0.5 group-hover:scale-105 transition-transform">
+                        <div className="size-8 rounded-lg bg-teal-100 dark:bg-teal-900/60 text-teal-700 dark:text-teal-300 flex items-center justify-center shrink-0 mt-0.5">
                           <Repeat className="size-4" />
                         </div>
                         <div>
-                          <div className="text-xs font-bold text-slate-900 dark:text-white group-hover:text-teal-700 dark:group-hover:text-teal-300">
+                          <div className="text-xs font-bold text-slate-900 dark:text-white group-hover:text-teal-700">
                             Recurring Zakat
                           </div>
                           <div className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-1 mt-0.5">
-                            Monthly zakat stipends & schedule commitments
+                            Monthly zakat stipends &amp; schedule commitments
                           </div>
                         </div>
                       </button>
 
-                      {/* 4. Recurring Financial Aid */}
                       <button
                         type="button"
                         onClick={() => openRecurringModal("Financial Aid")}
                         className="w-full text-left p-2.5 rounded-xl hover:bg-indigo-50 dark:hover:bg-indigo-950/40 transition-colors flex items-start gap-3 group cursor-pointer"
                       >
-                        <div className="size-8 rounded-lg bg-indigo-100 dark:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 flex items-center justify-center shrink-0 mt-0.5 group-hover:scale-105 transition-transform">
+                        <div className="size-8 rounded-lg bg-indigo-100 dark:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 flex items-center justify-center shrink-0 mt-0.5">
                           <CalendarClock className="size-4" />
                         </div>
                         <div>
-                          <div className="text-xs font-bold text-slate-900 dark:text-white group-hover:text-indigo-700 dark:group-hover:text-indigo-300">
+                          <div className="text-xs font-bold text-slate-900 dark:text-white group-hover:text-indigo-700">
                             Recurring Financial Aid
                           </div>
                           <div className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-1 mt-0.5">
@@ -2457,461 +2518,378 @@ function ZakatAndFinancialAidPage() {
             </div>
           </div>
 
-          {/* 4. Executive KPI Overview */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {/* Total Combined */}
-            <div className="p-4 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-xs flex items-center gap-3.5">
-              <div className="size-11 rounded-xl bg-purple-50 text-purple-700 dark:bg-purple-950/50 dark:text-purple-300 flex items-center justify-center shrink-0">
-                <Landmark className="size-5.5" />
-              </div>
-              <div className="min-w-0">
-                <div className="text-[10px] font-bold text-slate-500 uppercase tracking-wide">
-                  Combined Total Disbursed
-                </div>
-                <div className="text-lg font-black text-slate-900 dark:text-white font-mono">
-                  ৳ {stats.totalCombinedAmount.toLocaleString()}
-                </div>
-                <div className="text-[10px] text-slate-400 font-medium">
-                  {stats.totalCombinedCount} Total Approved Cases
-                </div>
-              </div>
-            </div>
-
-            {/* Zakat Disbursed */}
-            <div className="p-4 bg-white dark:bg-slate-900 rounded-2xl border border-emerald-200/80 dark:border-emerald-900/40 shadow-xs flex items-center gap-3.5">
-              <div className="size-11 rounded-xl bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300 flex items-center justify-center shrink-0">
-                <ShieldCheck className="size-5.5" />
-              </div>
-              <div className="min-w-0">
-                <div className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400 uppercase tracking-wide">
-                  Corporate Zakat Fund
-                </div>
-                <div className="text-lg font-black text-emerald-800 dark:text-emerald-300 font-mono">
-                  ৳ {stats.totalZakatAmount.toLocaleString()}
-                </div>
-                <div className="text-[10px] text-slate-400 font-medium">
-                  {stats.zakatCount} Zakat Cases &bull; Asnaf Verified
-                </div>
-              </div>
-            </div>
-
-            {/* Financial Aid Disbursed */}
-            <div className="p-4 bg-white dark:bg-slate-900 rounded-2xl border border-blue-200/80 dark:border-blue-900/40 shadow-xs flex items-center gap-3.5">
-              <div className="size-11 rounded-xl bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300 flex items-center justify-center shrink-0">
-                <Banknote className="size-5.5" />
-              </div>
-              <div className="min-w-0">
-                <div className="text-[10px] font-bold text-blue-700 dark:text-blue-400 uppercase tracking-wide">
-                  Company Financial Aid
-                </div>
-                <div className="text-lg font-black text-blue-800 dark:text-blue-300 font-mono">
-                  ৳ {stats.totalFinancialAidAmount.toLocaleString()}
-                </div>
-                <div className="text-[10px] text-slate-400 font-medium">
-                  {stats.financialAidCount} Staff Hardship Grants
-                </div>
-              </div>
-            </div>
-
-            {/* Recurring Commitments */}
-            <div className="p-4 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-xs flex items-center gap-3.5">
-              <div className="size-11 rounded-xl bg-teal-50 text-teal-700 dark:bg-teal-950/50 dark:text-teal-300 flex items-center justify-center shrink-0">
-                <Repeat className="size-5.5" />
-              </div>
-              <div className="min-w-0">
-                <div className="text-[10px] font-bold text-slate-500 uppercase tracking-wide">
-                  Active Recurring Commitments
-                </div>
-                <div className="text-lg font-black text-teal-800 dark:text-teal-300 font-mono">
-                  ৳ {stats.activeMonthlyRunRate.toLocaleString()}/mo
-                </div>
-                <div className="text-[10px] text-slate-400 font-medium">
-                  {stats.activeRecurringCount} Active Monthly Schedules
-                </div>
-              </div>
-            </div>
+          {/* Tabs Row */}
+          <div className="flex flex-wrap items-center gap-2">
+            {[
+              { id: "ALL", label: "All Disbursements", icon: Layers },
+              { id: "ZAKAT_REGULAR", label: "Zakat Regular", icon: ShieldCheck },
+              { id: "ZAKAT_RECURRING", label: "Zakat Recurring", icon: Repeat },
+              { id: "FA_REGULAR", label: "Financial Aid Regular", icon: Banknote },
+              { id: "FA_RECURRING", label: "Financial Aid Recurring", icon: CalendarClock },
+            ].map((t) => {
+              const Icon = t.icon;
+              const isActive = activeTab === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setActiveTab(t.id as any)}
+                  className={`h-9 px-3.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
+                    isActive
+                      ? "bg-blue-600 text-white shadow-xs"
+                      : "bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800"
+                  }`}
+                >
+                  <Icon className="size-3.5" />
+                  <span>{t.label}</span>
+                </button>
+              );
+            })}
           </div>
 
-          {/* 5. Comprehensive Filter Console */}
-          <div className="p-4 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-xs space-y-3">
-            {/* Primary Category & Recurring Sub-Tabs */}
-            <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
-              <div className="flex flex-wrap items-center gap-1.5 p-1 bg-slate-100 dark:bg-slate-800/80 rounded-2xl border border-slate-200/80 dark:border-slate-700/60">
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("ALL")}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-                    activeTab === "ALL"
-                      ? "bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs"
-                      : "text-slate-500 hover:text-slate-900 dark:hover:text-white"
-                  }`}
-                >
-                  <span>All Disbursements</span>
-                  <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono ${
-                    activeTab === "ALL" ? "bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-slate-200" : "bg-slate-200/70 text-slate-600"
-                  }`}>
-                    {tabCounts.all}
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("ZAKAT_REGULAR")}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-                    activeTab === "ZAKAT_REGULAR"
-                      ? "bg-emerald-600 text-white shadow-xs"
-                      : "text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50/70 dark:hover:bg-emerald-950/30"
-                  }`}
-                >
-                  <ShieldCheck className="size-3.5" />
-                  <span>Zakat Regular</span>
-                  <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono ${
-                    activeTab === "ZAKAT_REGULAR" ? "bg-emerald-700 text-emerald-100" : "bg-emerald-100 text-emerald-800"
-                  }`}>
-                    {tabCounts.zakatRegular}
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("ZAKAT_RECURRING")}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-                    activeTab === "ZAKAT_RECURRING"
-                      ? "bg-teal-600 text-white shadow-xs"
-                      : "text-teal-700 dark:text-teal-400 hover:bg-teal-50/70 dark:hover:bg-teal-950/30"
-                  }`}
-                >
-                  <Repeat className="size-3.5" />
-                  <span>Zakat Recurring</span>
-                  <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono ${
-                    activeTab === "ZAKAT_RECURRING" ? "bg-teal-700 text-teal-100" : "bg-teal-100 text-teal-800"
-                  }`}>
-                    {tabCounts.zakatRecurring}
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("FA_REGULAR")}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-                    activeTab === "FA_REGULAR"
-                      ? "bg-blue-600 text-white shadow-xs"
-                      : "text-blue-700 dark:text-blue-400 hover:bg-blue-50/70 dark:hover:bg-blue-950/30"
-                  }`}
-                >
-                  <Banknote className="size-3.5" />
-                  <span>Financial Aid Regular</span>
-                  <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono ${
-                    activeTab === "FA_REGULAR" ? "bg-blue-700 text-blue-100" : "bg-blue-100 text-blue-800"
-                  }`}>
-                    {tabCounts.faRegular}
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("FA_RECURRING")}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-                    activeTab === "FA_RECURRING"
-                      ? "bg-indigo-600 text-white shadow-xs"
-                      : "text-indigo-700 dark:text-indigo-400 hover:bg-indigo-50/70 dark:hover:bg-indigo-950/30"
-                  }`}
-                >
-                  <CalendarClock className="size-3.5" />
-                  <span>Financial Aid Recurring</span>
-                  <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono ${
-                    activeTab === "FA_RECURRING" ? "bg-indigo-700 text-indigo-100" : "bg-indigo-100 text-indigo-800"
-                  }`}>
-                    {tabCounts.faRecurring}
-                  </span>
-                </button>
-              </div>
-
-              {/* Matching Count */}
-              <div className="text-xs font-semibold text-slate-500 flex items-center gap-2">
-                <span>Showing <strong className="text-slate-900 dark:text-slate-100">{filteredRecords.length}</strong> matching disbursements</span>
-              </div>
-            </div>
-
-            {/* Search and Secondary Dropdowns */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5">
-              {/* Search */}
-              <div className="lg:col-span-2 relative">
-                <Search className="size-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          {/* Filter Bar Card */}
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 px-4 py-3 shadow-2xs flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex flex-wrap items-center gap-2.5 flex-1">
+              <div className="relative min-w-[210px] flex-1 max-w-[260px]">
+                <Search className="size-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
-                  placeholder="Search beneficiary, staff ID, item, notes..."
+                  placeholder="Search beneficiary, fund type ID..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full h-9 pl-9 pr-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs outline-none focus:border-emerald-600 shadow-xs"
+                  className="w-full h-9 pl-8 pr-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs outline-none focus:border-blue-600"
                 />
               </div>
 
-              {/* Channel */}
-              <div>
-                <select
-                  value={filterChannel}
-                  onChange={(e) => setFilterChannel(e.target.value as any)}
-                  className="w-full h-9 px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 outline-none"
-                >
-                  <option value="ALL">All Channels</option>
-                  <option value="Direct Employee">Direct Employee</option>
-                  <option value="Via Employee Agent">Via Staff Agent</option>
-                </select>
-              </div>
+              <select
+                value={filterChannel}
+                onChange={(e) => setFilterChannel(e.target.value as any)}
+                className="h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-slate-700 dark:text-slate-200 outline-none min-w-[140px]"
+              >
+                <option value="ALL">All Channels</option>
+                <option value="Direct Employee">Direct Employee</option>
+                <option value="Via Employee Agent">Via Staff Agent</option>
+              </select>
 
-              {/* Mode */}
-              <div>
-                <select
-                  value={filterMode}
-                  onChange={(e) => setFilterMode(e.target.value as any)}
-                  className="w-full h-9 px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 outline-none"
-                >
-                  <option value="ALL">All Modes</option>
-                  <option value="Cash Grant">Cash Grant</option>
-                  <option value="Asset Purchased">In-Kind Asset</option>
-                </select>
-              </div>
+              <select
+                value={filterMode}
+                onChange={(e) => setFilterMode(e.target.value as any)}
+                className="h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-slate-700 dark:text-slate-200 outline-none min-w-[130px]"
+              >
+                <option value="ALL">All Modes</option>
+                <option value="Cash Grant">Direct Cash</option>
+                <option value="Asset Purchased">In-Kind Asset</option>
+              </select>
 
-              {/* Status */}
-              <div>
-                <select
-                  value={filterStatus}
-                  onChange={(e) => setFilterStatus(e.target.value as any)}
-                  className="w-full h-9 px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 outline-none"
-                >
-                  <option value="ALL">All Status</option>
-                  <option value="Assigned">Assigned</option>
-                  <option value="Acknowledged">Acknowledged</option>
-                  <option value="Distributed">Distributed</option>
-                  <option value="Verified">Verified</option>
-                </select>
-              </div>
+              <select
+                value={filterStatus}
+                onChange={(e) => setFilterStatus(e.target.value as any)}
+                className="h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-slate-700 dark:text-slate-200 outline-none min-w-[130px]"
+              >
+                <option value="ALL">All Status</option>
+                <option value="Assigned">Pending</option>
+                <option value="Acknowledged">Acknowledged</option>
+                <option value="Distributed">Distributed</option>
+                <option value="Verified">Verified</option>
+              </select>
 
-              {/* Purpose */}
-              <div>
-                <select
-                  value={filterPurpose}
-                  onChange={(e) => setFilterPurpose(e.target.value as any)}
-                  className="w-full h-9 px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 outline-none"
-                >
-                  <option value="ALL">All Purposes</option>
-                  <option value="Medical Treatment">Medical Treatment</option>
-                  <option value="Mosque/Madrasa">Mosque / Madrasa</option>
-                  <option value="Vehicle">Vehicle</option>
-                  <option value="Farm Animal">Farm Animal</option>
-                  <option value="Business Setup">Business Setup</option>
-                  <option value="Others">Others</option>
-                </select>
-              </div>
+              <select
+                value={filterPurpose}
+                onChange={(e) => setFilterPurpose(e.target.value as any)}
+                className="h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-slate-700 dark:text-slate-200 outline-none min-w-[140px]"
+              >
+                <option value="ALL">All Purposes</option>
+                <option value="Medical Treatment">Medical Treatment</option>
+                <option value="Mosque/Madrasa">Mosque / Madrasa</option>
+                <option value="Vehicle">Vehicle</option>
+                <option value="Farm Animal">Farm Animal</option>
+                <option value="Business Setup">Business Setup</option>
+                <option value="Others">Others</option>
+              </select>
             </div>
+
+            <button
+              type="button"
+              onClick={handleResetFilters}
+              title="Reset Filters"
+              className="size-9 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center justify-center text-slate-500 hover:text-slate-800 transition-colors cursor-pointer shrink-0"
+            >
+              <RotateCcw className="size-3.5" />
+            </button>
           </div>
 
-          {/* 6. Unified Data Table */}
-          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
+          {/* Unified Data Table */}
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xs overflow-hidden">
             <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs">
+              <table className="w-full text-left border-collapse text-xs whitespace-nowrap">
                 <thead>
-                  <tr className="bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 text-[11px] font-bold uppercase text-slate-600 dark:text-slate-300 tracking-wider">
-                    <th className="py-3 px-4 whitespace-nowrap w-[130px]">Fund Type & ID</th>
-                    <th className="py-3 px-3 whitespace-nowrap w-[95px]">Date</th>
-                    <th className="py-3 px-4 min-w-[190px]">Beneficiary / Recipient</th>
-                    <th className="py-3 px-3 text-center whitespace-nowrap w-[110px]">Channel</th>
-                    <th className="py-3 px-4 min-w-[210px]">Mode & Asset Item</th>
-                    <th className="py-3 px-4 min-w-[160px]">Purpose</th>
-                    <th className="py-3 px-3 text-center whitespace-nowrap w-[130px]">Asnaf Category</th>
-                    <th className="py-3 px-4 text-right whitespace-nowrap w-[115px]">Amount (BDT)</th>
-                    <th className="py-3 px-3 text-center whitespace-nowrap w-[105px]">Status</th>
-                    <th className="py-3 px-4 text-center whitespace-nowrap w-[80px]">Actions</th>
+                  <tr className="bg-slate-50/80 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400 tracking-wider">
+                    <th className="py-3.5 px-4 text-center w-[50px]">SL</th>
+                    <th className="py-3.5 px-3 text-center w-[115px]">ACTIONS</th>
+                    <th className="py-3.5 px-4">FUND TYPE &amp; ID</th>
+                    <th className="py-3.5 px-3 text-center">HANDOVER DATE</th>
+                    <th className="py-3.5 px-4 min-w-[200px]">BENEFICIARY / RECIPIENT</th>
+                    <th className="py-3.5 px-3 text-center">CHANNEL</th>
+                    <th className="py-3.5 px-4">MODE &amp; ASSET ITEM</th>
+                    <th className="py-3.5 px-4 min-w-[180px]">PURPOSE</th>
+                    <th className="py-3.5 px-3 text-center">ASNAF CATEGORY</th>
+                    <th className="py-3.5 px-4 text-right">PROPOSED AMOUNT</th>
+                    <th className="py-3.5 px-4 text-right">APPROVED AMOUNT</th>
+                    <th className="py-3.5 px-4 text-center">STATUS</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
-                  {filteredRecords.length > 0 ? (
-                    filteredRecords.map((r) => {
+                  {paginatedRecords.length > 0 ? (
+                    paginatedRecords.map((r, idx) => {
                       const isZakat = r.fundType === "Zakat";
+                      const slNumber = (safePage - 1) * pageSize + idx + 1;
+                      const fundBadgeText = isZakat
+                        ? r.isRecurring
+                          ? "Recurring Zakat"
+                          : "Regular Zakat"
+                        : r.isRecurring
+                          ? "Recurring Aid"
+                          : "Regular Aid";
+                      const isApprovedOrDone =
+                        r.agencyStatus === "Distributed" || r.agencyStatus === "Verified";
+                      const statusLabel =
+                        r.agencyStatus === "Assigned" ? "Pending" : r.agencyStatus;
+
                       return (
                         <tr
                           key={r.id}
                           className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors"
                         >
-                          {/* Fund Type & ID */}
-                          <td className="py-3.5 px-4 align-top whitespace-nowrap">
-                            <div className="flex items-center gap-1.5">
-                              <span
-                                className={`text-[10px] font-bold px-2 py-0.5 rounded-md border ${
-                                  isZakat
-                                    ? "bg-emerald-50 text-emerald-800 border-emerald-300 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800"
-                                    : "bg-blue-50 text-blue-800 border-blue-300 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-800"
-                                }`}
-                              >
-                                {r.fundType}
-                              </span>
-                              {r.isRecurring ? (
-                                <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-teal-50 text-teal-800 border border-teal-200 dark:bg-teal-950/60 dark:text-teal-300 dark:border-teal-800">
-                                  {r.cadence === "Annual Lump Sum" ? "Annual" : (r.cadence || "Recurring")} #{r.installmentNumber || 1}{r.installmentTotal ? `/${r.installmentTotal}` : ""}
-                                </span>
-                              ) : (
-                                <span className="text-[9px] font-medium px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700">
-                                  Regular
-                                </span>
-                              )}
-                            </div>
-                            <div className="font-mono text-xs font-bold text-slate-900 dark:text-slate-100 mt-1">
-                              {r.id}
-                            </div>
+                          {/* SL */}
+                          <td className="py-3.5 px-4 text-center font-medium text-slate-500">
+                            {slNumber}
                           </td>
 
-                          {/* Date */}
-                          <td className="py-3.5 px-3 align-top text-slate-600 dark:text-slate-400 whitespace-nowrap font-mono text-xs">
-                            {r.assignedDate}
-                          </td>
-
-                          {/* Beneficiary */}
-                          <td className="py-3.5 px-4 align-top">
-                            <div className="font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5 flex-wrap">
-                              <span>{r.beneficiaryName}</span>
-                              {r.batchRecipientInfo && (
-                                <span className="inline-flex items-center gap-1 text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
-                                  <Users className="size-2.5 shrink-0" />
-                                  {r.batchRecipientInfo}
-                                </span>
-                              )}
-                            </div>
-                            {r.disbursementChannel === "Via Employee Agent" && r.employeeName && (
-                              <div className="text-[11px] text-blue-600 dark:text-blue-400 flex items-center gap-1 font-medium mt-0.5">
-                                <Users className="size-3 shrink-0" />
-                                <span>Via Agent: {r.employeeName} {r.employeeDept ? `(${r.employeeDept})` : ""}</span>
-                              </div>
-                            )}
-                            {r.batchDriveTitle && (
-                              <div className="text-[10px] text-slate-500 font-medium mt-0.5">
-                                Drive: {r.batchDriveTitle}
-                              </div>
-                            )}
-                            {r.beneficiaryPhone && (
-                              <div className="text-[11px] text-slate-400 font-mono mt-0.5">
-                                {r.beneficiaryPhone}
-                              </div>
-                            )}
-                          </td>
-
-                          {/* Channel */}
-                          <td className="py-3.5 px-3 align-top text-center whitespace-nowrap">
-                            <span
-                              className={`inline-block text-[10px] font-bold px-2.5 py-0.5 rounded-full ${
-                                r.disbursementChannel === "Direct Employee"
-                                  ? "bg-sky-50 text-sky-800 border border-sky-200"
-                                  : "bg-purple-50 text-purple-800 border border-purple-200"
-                              }`}
-                            >
-                              {r.disbursementChannel === "Direct Employee"
-                                ? "Direct Staff"
-                                : "Via Agent"}
-                            </span>
-                          </td>
-
-                          {/* Mode & Asset */}
-                          <td className="py-3.5 px-4 align-top">
-                            <div className="flex items-center gap-1.5 font-semibold text-slate-800 dark:text-slate-200">
-                              {r.disbursementMode === "Asset Purchased" ? (
-                                <ShoppingBag className="size-3.5 text-indigo-600 shrink-0" />
-                              ) : (
-                                <Banknote className="size-3.5 text-emerald-600 shrink-0" />
-                              )}
-                              <span>{r.disbursementMode}</span>
-                            </div>
-                            {r.assetDetails?.assetName && (
-                              <div className="text-xs text-indigo-700 dark:text-indigo-400 font-medium line-clamp-1 mt-0.5">
-                                {r.assetDetails.assetName} {r.assetDetails.assetQuantity ? `(${r.assetDetails.assetQuantity})` : ""}
-                              </div>
-                            )}
-                          </td>
-
-                          {/* Purpose */}
-                          <td className="py-3.5 px-4 align-top">
-                            <div className="font-semibold text-slate-800 dark:text-slate-200">
-                              {r.purposeCategory}
-                            </div>
-                            {r.otherPurposeDetails && (
-                              <div className="text-[11px] text-slate-400 line-clamp-1 mt-0.5">
-                                {r.otherPurposeDetails}
-                              </div>
-                            )}
-                          </td>
-
-                          {/* Asnaf Category */}
-                          <td className="py-3.5 px-3 align-top text-center whitespace-nowrap">
-                            {isZakat ? (
-                              <span className="inline-block text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
-                                {r.asnafCategory || "Al-Masakin"}
-                              </span>
-                            ) : (
-                              <span className="text-[11px] font-medium text-slate-400 italic">
-                                &mdash; (General Aid)
-                              </span>
-                            )}
-                          </td>
-
-                          {/* Amount */}
-                          <td className="py-3.5 px-4 align-top text-right whitespace-nowrap">
-                            <span className="font-mono font-bold text-slate-900 dark:text-white text-xs">
-                              ৳ {r.amount.toLocaleString()}
-                            </span>
-                          </td>
-
-                          {/* Status */}
-                          <td className="py-3.5 px-3 align-top text-center whitespace-nowrap">
-                            <button
-                              type="button"
-                              onClick={() => advanceRecordStatus(r.id)}
-                              title="Click to advance status"
-                              className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border cursor-pointer transition-colors ${
-                                r.agencyStatus === "Verified"
-                                  ? "bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-950/70 dark:text-emerald-300"
-                                  : r.agencyStatus === "Distributed"
-                                    ? "bg-blue-50 text-blue-800 border-blue-200 dark:bg-blue-950/70 dark:text-blue-300"
-                                    : r.agencyStatus === "Acknowledged"
-                                      ? "bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/70 dark:text-amber-300"
-                                      : "bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300"
-                              }`}
-                            >
-                              {r.agencyStatus}
-                            </button>
-                          </td>
-
-                          {/* Actions */}
-                          <td className="py-3.5 px-4 align-top text-center whitespace-nowrap">
+                          {/* ACTIONS */}
+                          <td className="py-3.5 px-3 text-center">
                             <div className="flex items-center justify-center gap-1.5">
                               <button
                                 type="button"
                                 onClick={() => setViewRecord(r)}
-                                className="p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer transition-colors"
+                                className="p-1 rounded text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/30 cursor-pointer transition-colors"
                                 title="View Details"
                               >
                                 <Eye className="size-3.5" />
                               </button>
                               <button
                                 type="button"
+                                onClick={() => setViewRecord(r)}
+                                className="p-1 rounded text-amber-500 hover:bg-amber-50 dark:hover:bg-amber-950/30 cursor-pointer transition-colors"
+                                title="Edit / Review"
+                              >
+                                <Pencil className="size-3.5" />
+                              </button>
+                              <button
+                                type="button"
                                 onClick={() => deleteRecord(r.id)}
-                                className="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 cursor-pointer transition-colors"
+                                className="p-1 rounded text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 cursor-pointer transition-colors"
                                 title="Delete Record"
                               >
                                 <Trash2 className="size-3.5" />
                               </button>
+                              <button
+                                type="button"
+                                onClick={() => advanceRecordStatus(r.id)}
+                                className="p-1 rounded text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-950/30 cursor-pointer transition-colors"
+                                title="Advance Status"
+                              >
+                                <RefreshCw className="size-3.5" />
+                              </button>
                             </div>
+                          </td>
+
+                          {/* FUND TYPE & ID */}
+                          <td className="py-3.5 px-4">
+                            <div>
+                              <span
+                                className={`inline-block text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${
+                                  isZakat
+                                    ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800"
+                                    : "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-800"
+                                }`}
+                              >
+                                {fundBadgeText}
+                              </span>
+                            </div>
+                            <div className="font-mono text-[11px] font-bold text-slate-700 dark:text-slate-200 mt-1">
+                              {r.id}
+                            </div>
+                          </td>
+
+                          {/* HANDOVER DATE */}
+                          <td className="py-3.5 px-3 text-center text-slate-600 dark:text-slate-400 font-mono text-[11px]">
+                            {r.assignedDate}
+                          </td>
+
+                          {/* BENEFICIARY / RECIPIENT */}
+                          <td className="py-3.5 px-4">
+                            <div className="font-semibold text-slate-900 dark:text-slate-100">
+                              {r.beneficiaryName}
+                            </div>
+                            {r.disbursementChannel === "Via Employee Agent" && (
+                              <div className="text-[10.5px] text-purple-600 dark:text-purple-400 flex items-center gap-1 font-medium mt-0.5">
+                                <Users className="size-3 shrink-0" />
+                                <span>Via Staff Agent</span>
+                              </div>
+                            )}
+                            {r.beneficiaryPhone && (
+                              <div className="text-[10.5px] text-slate-400 font-mono mt-0.5">
+                                {r.beneficiaryPhone}
+                              </div>
+                            )}
+                            {r.beneficiaryAddress && (
+                              <div className="text-[10.5px] text-slate-400 mt-0.5 max-w-[200px] truncate">
+                                {r.beneficiaryAddress}
+                              </div>
+                            )}
+                          </td>
+
+                          {/* CHANNEL */}
+                          <td className="py-3.5 px-3 text-center">
+                            <span
+                              className={`inline-block text-[10px] font-bold px-2.5 py-0.5 rounded-full ${
+                                r.disbursementChannel === "Direct Employee"
+                                  ? "bg-sky-50 text-sky-700 border border-sky-200"
+                                  : "bg-purple-50 text-purple-700 border border-purple-200"
+                              }`}
+                            >
+                              {r.disbursementChannel === "Direct Employee"
+                                ? "Direct Staff"
+                                : "Via Staff Agent"}
+                            </span>
+                          </td>
+
+                          {/* MODE & ASSET ITEM */}
+                          <td className="py-3.5 px-4">
+                            <div className="flex items-center gap-1.5 font-semibold text-slate-700 dark:text-slate-200">
+                              {r.disbursementMode === "Asset Purchased" ? (
+                                <ShoppingBag className="size-3.5 text-indigo-600 shrink-0" />
+                              ) : (
+                                <Banknote className="size-3.5 text-emerald-600 shrink-0" />
+                              )}
+                              <span>
+                                {r.disbursementMode === "Cash Grant" ? "Direct Cash" : r.disbursementMode}
+                              </span>
+                            </div>
+                            {r.assetDetails?.assetName && (
+                              <div className="text-[10.5px] text-indigo-600 dark:text-indigo-400 mt-0.5 max-w-[180px] truncate">
+                                {r.assetDetails.assetName}
+                              </div>
+                            )}
+                          </td>
+
+                          {/* PURPOSE */}
+                          <td className="py-3.5 px-4">
+                            <div className="font-semibold text-slate-800 dark:text-slate-200">
+                              {r.purposeCategory === "Mosque/Madrasa" ? "Mosque Madrasa" : r.purposeCategory}
+                            </div>
+                            {(r.purposeSpecificDescription || r.otherPurposeDetails || r.justificationDetails) && (
+                              <div className="text-[10.5px] text-slate-400 mt-0.5 max-w-[200px] truncate">
+                                {r.purposeSpecificDescription || r.otherPurposeDetails || r.justificationDetails}
+                              </div>
+                            )}
+                          </td>
+
+                          {/* ASNAF CATEGORY */}
+                          <td className="py-3.5 px-3 text-center">
+                            {isZakat ? (
+                              <span className="inline-block text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-teal-50 text-teal-700 border border-teal-200">
+                                {r.asnafCategory || "Al-Masakin"}
+                              </span>
+                            ) : (
+                              <span className="text-[11px] text-slate-400">—</span>
+                            )}
+                          </td>
+
+                          {/* PROPOSED AMOUNT */}
+                          <td className="py-3.5 px-4 text-right font-mono font-bold text-slate-900 dark:text-white">
+                            ৳ {r.amount.toLocaleString()}
+                          </td>
+
+                          {/* APPROVED AMOUNT */}
+                          <td className="py-3.5 px-4 text-right font-mono font-semibold text-slate-500">
+                            {isApprovedOrDone ? `৳ ${r.amount.toLocaleString()}` : "—"}
+                          </td>
+
+                          {/* STATUS */}
+                          <td className="py-3.5 px-4 text-center">
+                            <button
+                              type="button"
+                              onClick={() => advanceRecordStatus(r.id)}
+                              title="Click to advance status"
+                              className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border cursor-pointer transition-colors ${
+                                r.agencyStatus === "Verified"
+                                  ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                  : r.agencyStatus === "Distributed"
+                                    ? "bg-blue-50 text-blue-700 border-blue-200"
+                                    : r.agencyStatus === "Acknowledged"
+                                      ? "bg-indigo-50 text-indigo-700 border-indigo-200"
+                                      : "bg-amber-50 text-amber-700 border-amber-200"
+                              }`}
+                            >
+                              {statusLabel}
+                            </button>
                           </td>
                         </tr>
                       );
                     })
                   ) : (
                     <tr>
-                      <td colSpan={10} className="py-12 text-center text-slate-400 text-xs">
+                      <td colSpan={12} className="py-12 text-center text-slate-400 text-xs">
                         No disbursements found matching current search and filter criteria.
                       </td>
                     </tr>
                   )}
                 </tbody>
               </table>
+            </div>
+          </div>
+
+          {/* Pagination Footer */}
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <div className="flex items-center gap-1.5 text-xs">
+              <button
+                type="button"
+                disabled={safePage <= 1}
+                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                className="px-2.5 py-1.5 rounded-lg text-slate-500 hover:text-slate-900 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed flex items-center gap-1"
+              >
+                <ChevronRight className="size-3.5 rotate-180" />
+                <span>Previous</span>
+              </button>
+              {Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => (
+                <button
+                  key={page}
+                  type="button"
+                  onClick={() => setCurrentPage(page)}
+                  className={`size-7 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                    page === safePage
+                      ? "bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white shadow-2xs"
+                      : "text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+                  }`}
+                >
+                  {page}
+                </button>
+              ))}
+              <button
+                type="button"
+                disabled={safePage >= totalPages}
+                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                className="px-2.5 py-1.5 rounded-lg text-slate-500 hover:text-slate-900 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed flex items-center gap-1"
+              >
+                <span>Next</span>
+                <ChevronRight className="size-3.5" />
+              </button>
+            </div>
+
+            <div className="flex items-center gap-1.5 text-xs text-slate-500 font-medium">
+              <FileText className="size-3.5 text-slate-400" />
+              <span>{filteredRecords.length} records</span>
             </div>
           </div>
         </main>
