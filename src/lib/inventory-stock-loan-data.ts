@@ -1438,21 +1438,45 @@ export interface LoanIssueSettlementRow {
 }
 
 const FINANCIAL_SETTLEMENT_STORAGE_KEY = "cripton_financial_loan_settlements_v1";
+let memoryFinancialSettlements: FinancialLoanSettlementRecord[] | null = null;
 
 export function getStoredFinancialLoanSettlements(): FinancialLoanSettlementRecord[] {
-  return getStoredData<FinancialLoanSettlementRecord[]>(
-    FINANCIAL_SETTLEMENT_STORAGE_KEY,
-    []
-  );
+  if (typeof window === "undefined") {
+    return memoryFinancialSettlements || [];
+  }
+  try {
+    const raw = localStorage.getItem(FINANCIAL_SETTLEMENT_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        memoryFinancialSettlements = parsed;
+        return parsed;
+      }
+    }
+  } catch (err) {
+    console.error("Failed to read financial loan settlements:", err);
+  }
+  return memoryFinancialSettlements || [];
 }
 
 export function saveStoredFinancialLoanSettlements(
   data: FinancialLoanSettlementRecord[]
-): void {
-  setStoredData(FINANCIAL_SETTLEMENT_STORAGE_KEY, data);
+): boolean {
+  memoryFinancialSettlements = data;
+  let saved = true;
   if (typeof window !== "undefined") {
+    try {
+      localStorage.setItem(
+        FINANCIAL_SETTLEMENT_STORAGE_KEY,
+        JSON.stringify(data)
+      );
+    } catch (err) {
+      console.error("Failed to save financial loan settlements:", err);
+      saved = false;
+    }
     window.dispatchEvent(new Event("financial_loan_settlements_updated"));
   }
+  return saved;
 }
 
 export function generateNextFinancialSettlementNo(
@@ -1484,10 +1508,12 @@ export function getLoanIssueSettlementRows(
   return loanIssues.map((li) => {
     const matchedReq = requisitions.find(
       (req) =>
-        req.loanNumber === li.loanRequisitionNumber ||
+        req.requisitionNumber === li.loanRequisitionNumber ||
         req.id === li.loanRequisitionId
     );
-    const department = matchedReq?.department || "Inventory & Operations";
+    const department =
+      (matchedReq as { department?: string } | undefined)?.department ||
+      "Inventory & Operations";
 
     const issueTransactions = allSettlements.filter(
       (s) => s.loanIssueId === li.id || s.loanIssueNo === li.issueNo
@@ -1581,6 +1607,107 @@ export function getLoanIssueSettlementRows(
       transactions: issueTransactions,
     };
   });
+}
+
+// ---------------------------------------------------------------------------
+// SETTLEMENT-LINKED LOAN RECOVERY (Against Submitted Loan Settlements)
+// ---------------------------------------------------------------------------
+
+export type SettlementLoanRecoveryStatus = "Draft" | "Submitted";
+
+export interface SettlementLoanRecoveryItem {
+  itemCode: string;
+  itemName: string;
+  specification?: string;
+  uom: string;
+  settlementQty: number;
+  originalIssueRate: number;
+  settlementValue: number;
+}
+
+export interface SettlementLoanRecoveryRecord {
+  id: string;
+  recoveryNo: string;
+  recoveryDate: string;
+  settlementId: string;
+  settlementNo: string;
+  settlementDate: string;
+  loanIssueId: string;
+  loanIssueNo: string;
+  loanRequisitionNumber: string;
+  company: string;
+  department: string;
+  itemCode?: string;
+  items: SettlementLoanRecoveryItem[];
+  settlementAmount: number;
+  additionalAdjustmentAmount: number;
+  recoveryAmount: number;
+  paymentMethod: StockLoanRecoveryPaymentMethod;
+  paymentReference?: string;
+  bankName?: string;
+  chequeNo?: string;
+  receivedBy: string;
+  remarks?: string;
+  status: SettlementLoanRecoveryStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+const SETTLEMENT_RECOVERY_STORAGE_KEY = "cripton_settlement_loan_recoveries_v1";
+let memorySettlementRecoveries: SettlementLoanRecoveryRecord[] | null = null;
+
+export function getStoredSettlementLoanRecoveries(): SettlementLoanRecoveryRecord[] {
+  if (typeof window === "undefined") {
+    return memorySettlementRecoveries || [];
+  }
+  try {
+    const raw = localStorage.getItem(SETTLEMENT_RECOVERY_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        memorySettlementRecoveries = parsed;
+        return parsed;
+      }
+    }
+  } catch (err) {
+    console.error("Failed to read settlement loan recoveries:", err);
+  }
+  return memorySettlementRecoveries || [];
+}
+
+export function saveStoredSettlementLoanRecoveries(
+  data: SettlementLoanRecoveryRecord[]
+): boolean {
+  memorySettlementRecoveries = data;
+  let saved = true;
+  if (typeof window !== "undefined") {
+    try {
+      localStorage.setItem(
+        SETTLEMENT_RECOVERY_STORAGE_KEY,
+        JSON.stringify(data)
+      );
+    } catch (err) {
+      console.error("Failed to save settlement loan recoveries:", err);
+      saved = false;
+    }
+    window.dispatchEvent(new Event("settlement_loan_recoveries_updated"));
+  }
+  return saved;
+}
+
+export function generateNextSettlementRecoveryNo(
+  existing: SettlementLoanRecoveryRecord[]
+): string {
+  const year = new Date().getFullYear();
+  let maxNum = 0;
+  existing.forEach((r) => {
+    const match = r.recoveryNo.match(/LRC-\d{4}-(\d+)/);
+    if (match) {
+      const n = parseInt(match[1], 10);
+      if (!isNaN(n) && n > maxNum) maxNum = n;
+    }
+  });
+  return `LRC-${year}-${String(maxNum + 1).padStart(4, "0")}`;
 }
 
 

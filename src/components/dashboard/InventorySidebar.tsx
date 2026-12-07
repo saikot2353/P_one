@@ -273,8 +273,30 @@ export const nav: NavItem[] = [
         hidden: true,
       },
       {
+        label: "Loan Issue Against Receive",
+        to: "/inv-loan-issue-against-receive-list",
+      },
+      {
+        label: "Loan Receive Against Issue",
+        to: "/inv-loan-receive-against-issue-list",
+      },
+      {
+        label: "Loan Settlement Register",
+        to: "/inv-loan-settlement-list",
+      },
+      {
+        label: "Loan Recovery",
+        to: "/inv-loan-recovery-list",
+      },
+      {
+        label: "New Loan Recovery",
+        to: "/inv-loan-recovery",
+        hidden: true,
+      },
+      {
         label: "Loan Return",
         to: "/inv-loan-return-list",
+        hidden: true,
       },
       {
         label: "New Loan Return",
@@ -282,28 +304,9 @@ export const nav: NavItem[] = [
         hidden: true,
       },
       {
-        label: "Loan Recovery Register",
-        to: "/inv-loan-recovery-list",
-      },
-      {
-        label: "New Loan Recovery",
-        to: "/inv-loan-recovery",
-      },
-      {
-        label: "Loan Settlement Register",
-        to: "/inv-loan-settlement-list",
-      },
-      {
         label: "Loan Outstanding Register",
         to: "/inv-loan-outstanding-list",
-      },
-      {
-        label: "Loan Issue Against Receive",
-        to: "/inv-loan-issue-against-receive-list",
-      },
-      {
-        label: "Loan Receive Against Issue",
-        to: "/inv-loan-receive-against-issue-list",
+        hidden: true,
       },
     ],
   },

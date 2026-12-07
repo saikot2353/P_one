@@ -1,85 +1,130 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { createFileRoute, useNavigate } from '@tanstack/react-router';
+import { useEffect, useMemo, useState } from "react";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { InventorySidebar } from "@/components/dashboard/InventorySidebar";
 import { InventoryTopbar } from "@/components/dashboard/InventoryTopbar";
 import {
+  ArrowRight,
   DollarSign,
+  Eye,
+  Pencil,
   Plus,
   Search,
-  Filter,
-  Eye,
-  Printer,
-  Calendar,
-  CreditCard,
-  Building2,
-  CheckCircle2,
-  AlertCircle,
-  FileText,
-  Receipt,
-  ArrowRight
-} from 'lucide-react';
+  Trash2,
+  X,
+} from "lucide-react";
+import { toast } from "sonner";
 import {
-  getStoredStockLoanRecoveries,
-  StockLoanRecovery,
-  StockLoanRecoveryPaymentMethod
-} from '../lib/inventory-stock-loan-data';
+  FinancialLoanSettlementRecord,
+  MASTER_COMPANIES,
+  SettlementLoanRecoveryRecord,
+  getStoredFinancialLoanSettlements,
+  getStoredSettlementLoanRecoveries,
+  saveStoredSettlementLoanRecoveries,
+} from "@/lib/inventory-stock-loan-data";
 
-export const Route = createFileRoute('/inv-loan-recovery-list')({
+export const Route = createFileRoute("/inv-loan-recovery-list")({
+  head: () => ({
+    meta: [
+      { title: "Loan Recovery — Inventory ERP" },
+      {
+        name: "description",
+        content:
+          "Manage monetary recovery transactions against submitted Loan Settlements.",
+      },
+    ],
+  }),
   component: LoanRecoveryListPage,
 });
 
 export default function LoanRecoveryListPage() {
   const navigate = useNavigate();
-  const [recoveries, setRecoveries] = useState<StockLoanRecovery[]>([]);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [methodFilter, setMethodFilter] = useState('ALL');
-  const [statusFilter, setStatusFilter] = useState('ALL');
-  const [startDate, setStartDate] = useState('');
-  const [endDate, setEndDate] = useState('');
-
-  // Selected recovery for quick receipt modal
-  const [selectedRecovery, setSelectedRecovery] = useState<StockLoanRecovery | null>(null);
+  const [settlements, setSettlements] = useState<
+    FinancialLoanSettlementRecord[]
+  >([]);
+  const [recoveries, setRecoveries] = useState<SettlementLoanRecoveryRecord[]>(
+    []
+  );
+  const [searchQuery, setSearchQuery] = useState("");
+  const [companyFilter, setCompanyFilter] = useState("All");
+  const [detailsSettlementId, setDetailsSettlementId] = useState<string | null>(
+    null
+  );
 
   const loadData = () => {
-    const list = getStoredStockLoanRecoveries();
-    setRecoveries(list);
+    const allSettlements = getStoredFinancialLoanSettlements().filter(
+      (s) => s.status === "Submitted"
+    );
+    setSettlements(allSettlements);
+    setRecoveries(getStoredSettlementLoanRecoveries());
   };
 
   useEffect(() => {
     loadData();
+    window.addEventListener("financial_loan_settlements_updated", loadData);
+    window.addEventListener("settlement_loan_recoveries_updated", loadData);
+    window.addEventListener("storage", loadData);
+    window.addEventListener("focus", loadData);
+    return () => {
+      window.removeEventListener(
+        "financial_loan_settlements_updated",
+        loadData
+      );
+      window.removeEventListener("settlement_loan_recoveries_updated", loadData);
+      window.removeEventListener("storage", loadData);
+      window.removeEventListener("focus", loadData);
+    };
   }, []);
 
-  // Filtered list
-  const filteredRecoveries = useMemo(() => {
-    return recoveries.filter(rec => {
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase();
-        const matchId = rec.recoveryId.toLowerCase().includes(q);
-        const matchIssue = rec.loanIssueId.toLowerCase().includes(q);
-        const matchBorrower = rec.borrowerName.toLowerCase().includes(q);
-        const matchRef = (rec.paymentReference || '').toLowerCase().includes(q);
-        const matchBank = (rec.bankName || '').toLowerCase().includes(q);
-        if (!matchId && !matchIssue && !matchBorrower && !matchRef && !matchBank) return false;
+  const filteredSettlements = useMemo(() => {
+    return settlements.filter((s) => {
+      const q = searchQuery.trim().toLowerCase();
+      if (q) {
+        const matchHeader =
+          s.settlementNo.toLowerCase().includes(q) ||
+          s.loanIssueNo.toLowerCase().includes(q) ||
+          s.issuingCompany.toLowerCase().includes(q) ||
+          s.department.toLowerCase().includes(q);
+        const matchItem = s.items.some(
+          (it) =>
+            it.itemName.toLowerCase().includes(q) ||
+            it.itemCode.toLowerCase().includes(q)
+        );
+        if (!matchHeader && !matchItem) return false;
       }
 
-      if (methodFilter !== 'ALL' && rec.paymentMethod !== methodFilter) return false;
-      if (statusFilter !== 'ALL' && rec.status !== statusFilter) return false;
-      if (startDate && rec.recoveryDate < startDate) return false;
-      if (endDate && rec.recoveryDate > endDate) return false;
+      if (
+        companyFilter !== "All" &&
+        s.issuingCompany !== companyFilter &&
+        s.receivingCompany !== companyFilter
+      ) {
+        return false;
+      }
 
       return true;
     });
-  }, [recoveries, searchQuery, methodFilter, statusFilter, startDate, endDate]);
+  }, [settlements, searchQuery, companyFilter]);
 
-  // Aggregate stats
-  const totalCount = filteredRecoveries.length;
-  const totalAmount = filteredRecoveries.reduce((sum, r) => sum + r.receiveAmount, 0);
-  const cashAmount = filteredRecoveries
-    .filter(r => r.paymentMethod === 'Cash')
-    .reduce((sum, r) => sum + r.receiveAmount, 0);
-  const bankAmount = filteredRecoveries
-    .filter(r => r.paymentMethod === 'Bank' || r.paymentMethod === 'Cheque')
-    .reduce((sum, r) => sum + r.receiveAmount, 0);
+  const activeDetailsSettlement = useMemo(
+    () => settlements.find((s) => s.id === detailsSettlementId) || null,
+    [settlements, detailsSettlementId]
+  );
+
+  const modalRecoveries = useMemo(() => {
+    if (!detailsSettlementId) return [];
+    return recoveries.filter((r) => r.settlementId === detailsSettlementId);
+  }, [recoveries, detailsSettlementId]);
+
+  const handleDeleteRecovery = (rec: SettlementLoanRecoveryRecord) => {
+    const confirmed = window.confirm(
+      `Are you sure you want to delete recovery "${rec.recoveryNo}"?`
+    );
+    if (!confirmed) return;
+
+    const updated = recoveries.filter((r) => r.id !== rec.id);
+    saveStoredSettlementLoanRecoveries(updated);
+    setRecoveries(updated);
+    toast.success(`Loan Recovery "${rec.recoveryNo}" deleted.`);
+  };
 
   return (
     <div className="flex h-screen bg-slate-50/50 font-sans text-slate-900 overflow-hidden">
@@ -90,425 +135,371 @@ export default function LoanRecoveryListPage() {
 
         <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-7 space-y-6">
           <div className="w-full max-w-[1550px] mx-auto space-y-6">
-      {/* Top Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-5 rounded-xl border border-gray-200 shadow-sm">
-        <div className="flex items-center gap-3">
-          <div className="p-3 bg-emerald-50 text-emerald-700 rounded-xl">
-            <DollarSign className="w-6 h-6" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-semibold uppercase tracking-wider px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
-                Hybrid Loan Settlement
-              </span>
-              <span className="text-xs text-gray-500">Method 2: Monetary Recovery</span>
+            {/* Top Header */}
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-5 rounded-xl border border-gray-200 shadow-sm">
+              <div className="flex items-center gap-3">
+                <div className="p-3 bg-emerald-50 text-emerald-700 rounded-xl">
+                  <DollarSign className="w-6 h-6" />
+                </div>
+                <div>
+                  <h1 className="text-2xl font-bold text-gray-900">
+                    Loan Recovery Register
+                  </h1>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-3">
+                <Link
+                  to="/inv-loan-recovery"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition cursor-pointer"
+                >
+                  <Plus className="size-4" />
+                  <span>New Loan Recovery</span>
+                </Link>
+              </div>
             </div>
-            <h1 className="text-2xl font-bold text-gray-900 mt-1">Loan Recovery Register</h1>
-            <p className="text-sm text-gray-500">
-              Audit log of cash and bank recovery receipts collected from borrowers to financially settle stock loans.
-            </p>
-          </div>
-        </div>
 
-        {/* Action Buttons */}
-        <div className="flex items-center gap-3">
-          <button
-            onClick={() => navigate({ to: '/inv-loan-settlement-list' })}
-            className="px-4 py-2 border border-gray-300 text-gray-700 hover:bg-gray-50 rounded-lg text-sm font-medium transition-colors"
-          >
-            Settlement Summary
-          </button>
-          <button
-            onClick={() => navigate({ to: '/inv-loan-recovery' })}
-            className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-medium shadow-sm transition-colors flex items-center gap-2"
-          >
-            <Plus className="w-4 h-4" />
-            New Loan Recovery
-          </button>
-        </div>
-      </div>
+            {/* Filter Bar */}
+            <div className="p-4 rounded-2xl bg-white border border-gray-200 shadow-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="relative">
+                  <Search className="size-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Search by Settlement No., Loan Issue No., Company, Item..."
+                    className="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-slate-200 bg-white focus:border-emerald-500 outline-none"
+                  />
+                </div>
 
-      {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-gray-500 uppercase tracking-wider">
-              Total Receipts
-            </span>
-            <div className="p-2 bg-blue-50 text-blue-600 rounded-lg">
-              <Receipt className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="text-2xl font-bold text-gray-900 mt-2 font-mono">{totalCount}</div>
-          <span className="text-xs text-gray-500 mt-1 block">Monetary payments posted</span>
-        </div>
-
-        <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-gray-500 uppercase tracking-wider">
-              Total Recovered
-            </span>
-            <div className="p-2 bg-emerald-50 text-emerald-600 rounded-lg">
-              <DollarSign className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="text-2xl font-bold text-emerald-700 mt-2 font-mono">
-            ${totalAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-          </div>
-          <span className="text-xs text-gray-500 mt-1 block">Cumulative financial recovery</span>
-        </div>
-
-        <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-gray-500 uppercase tracking-wider">
-              Cash Collections
-            </span>
-            <div className="p-2 bg-purple-50 text-purple-600 rounded-lg">
-              <CreditCard className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="text-2xl font-bold text-purple-700 mt-2 font-mono">
-            ${cashAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-          </div>
-          <span className="text-xs text-gray-500 mt-1 block">Direct cash receipts</span>
-        </div>
-
-        <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-gray-500 uppercase tracking-wider">
-              Bank & Cheques
-            </span>
-            <div className="p-2 bg-amber-50 text-amber-600 rounded-lg">
-              <Building2 className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="text-2xl font-bold text-amber-700 mt-2 font-mono">
-            ${bankAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-          </div>
-          <span className="text-xs text-gray-500 mt-1 block">Electronic & cheque payments</span>
-        </div>
-      </div>
-
-      {/* Filter Bar */}
-      <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-sm flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
-        <div className="flex flex-1 flex-col sm:flex-row gap-3">
-          <div className="relative flex-1">
-            <Search className="w-4 h-4 text-gray-400 absolute left-3 top-3 pointer-events-none" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={e => setSearchQuery(e.target.value)}
-              placeholder="Search Recovery ID, Loan Issue, Borrower, Ref, Bank..."
-              className="w-full pl-9 pr-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
-            />
-          </div>
-
-          <select
-            value={methodFilter}
-            onChange={e => setMethodFilter(e.target.value)}
-            className="bg-white border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-700 focus:ring-2 focus:ring-emerald-500 focus:outline-none"
-          >
-            <option value="ALL">All Payment Methods</option>
-            <option value="Cash">Cash</option>
-            <option value="Bank">Bank Deposit / EFT</option>
-            <option value="Cheque">Cheque</option>
-            <option value="Other">Other</option>
-          </select>
-
-          <select
-            value={statusFilter}
-            onChange={e => setStatusFilter(e.target.value)}
-            className="bg-white border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-700 focus:ring-2 focus:ring-emerald-500 focus:outline-none"
-          >
-            <option value="ALL">All Status</option>
-            <option value="Confirmed">Confirmed</option>
-            <option value="Draft">Draft</option>
-          </select>
-        </div>
-
-        <div className="flex items-center gap-2 text-xs">
-          <Calendar className="w-4 h-4 text-gray-400" />
-          <input
-            type="date"
-            value={startDate}
-            onChange={e => setStartDate(e.target.value)}
-            className="border border-gray-300 rounded-lg px-2 py-1.5 text-xs text-gray-700"
-            title="From Date"
-          />
-          <span className="text-gray-400">to</span>
-          <input
-            type="date"
-            value={endDate}
-            onChange={e => setEndDate(e.target.value)}
-            className="border border-gray-300 rounded-lg px-2 py-1.5 text-xs text-gray-700"
-            title="To Date"
-          />
-          {(searchQuery || methodFilter !== 'ALL' || statusFilter !== 'ALL' || startDate || endDate) && (
-            <button
-              onClick={() => {
-                setSearchQuery('');
-                setMethodFilter('ALL');
-                setStatusFilter('ALL');
-                setStartDate('');
-                setEndDate('');
-              }}
-              className="text-emerald-600 hover:text-emerald-800 text-xs font-medium ml-1"
-            >
-              Reset
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Main Table */}
-      <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-xs text-left">
-            <thead className="bg-gray-50 text-gray-700 font-semibold border-b border-gray-200">
-              <tr>
-                <th className="py-3 px-3 w-12 text-center">SL</th>
-                <th className="py-3 px-3">Recovery ID</th>
-                <th className="py-3 px-3">Loan Issue ID</th>
-                <th className="py-3 px-3">Recovery Date</th>
-                <th className="py-3 px-3">Borrower & Dept</th>
-                <th className="py-3 px-3 text-right">Orig Loan Value ($)</th>
-                <th className="py-3 px-3 text-right font-bold text-emerald-800">Receive Amount ($)</th>
-                <th className="py-3 px-3 text-right">Remaining Bal ($)</th>
-                <th className="py-3 px-3 text-center">Method</th>
-                <th className="py-3 px-3">Reference / Bank</th>
-                <th className="py-3 px-3 text-center">Status</th>
-                <th className="py-3 px-3 text-center">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-200">
-              {filteredRecoveries.length === 0 ? (
-                <tr>
-                  <td colSpan={12} className="py-12 text-center text-gray-400">
-                    <DollarSign className="w-10 h-10 mx-auto text-gray-300 mb-2" />
-                    <p className="font-medium text-gray-600">No monetary recoveries found</p>
-                    <p className="text-xs text-gray-400 mt-1">
-                      Adjust your filters or record a new loan recovery.
-                    </p>
-                  </td>
-                </tr>
-              ) : (
-                filteredRecoveries.map((rec, idx) => (
-                  <tr key={rec.recoveryId} className="hover:bg-gray-50 transition-colors">
-                    <td className="py-3 px-3 text-center font-mono text-gray-500">{idx + 1}</td>
-                    <td className="py-3 px-3 font-mono font-semibold text-emerald-700">
-                      {rec.recoveryId}
-                    </td>
-                    <td className="py-3 px-3 font-mono text-gray-700">
-                      <span
-                        className="hover:text-blue-600 cursor-pointer"
-                        onClick={() => navigate({ to: '/inv-loan-settlement-list' })}
+                <div>
+                  <select
+                    value={companyFilter}
+                    onChange={(e) => setCompanyFilter(e.target.value)}
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white focus:border-emerald-500 outline-none font-medium"
+                  >
+                    <option value="All">All Companies</option>
+                    {MASTER_COMPANIES.map((c) => (
+                      <option
+                        key={typeof c === "string" ? c : c.id}
+                        value={typeof c === "string" ? c : c.name}
                       >
-                        {rec.loanIssueId}
-                      </span>
-                    </td>
-                    <td className="py-3 px-3 text-gray-600">{rec.recoveryDate}</td>
-                    <td className="py-3 px-3">
-                      <div className="font-semibold text-gray-900">{rec.borrowerName}</div>
-                      <div className="text-[11px] text-gray-500">{rec.department}</div>
-                    </td>
-                    <td className="py-3 px-3 text-right font-mono text-gray-600">
-                      ${rec.originalLoanValue.toLocaleString(undefined, { minimumFractionDigits: 2 })}
-                    </td>
-                    <td className="py-3 px-3 text-right font-mono font-bold text-emerald-700 text-sm">
-                      ${rec.receiveAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </td>
-                    <td className="py-3 px-3 text-right font-mono font-semibold">
-                      <span className={rec.outstandingAfterRecovery === 0 ? 'text-emerald-600' : 'text-amber-600'}>
-                        ${rec.outstandingAfterRecovery.toLocaleString(undefined, { minimumFractionDigits: 2 })}
-                      </span>
-                    </td>
-                    <td className="py-3 px-3 text-center">
-                      <span className="px-2 py-0.5 rounded font-medium bg-emerald-50 text-emerald-800 border border-emerald-200">
-                        {rec.paymentMethod}
-                      </span>
-                    </td>
-                    <td className="py-3 px-3">
-                      {rec.paymentReference && (
-                        <div className="font-mono text-gray-800">{rec.paymentReference}</div>
-                      )}
-                      {rec.bankName && (
-                        <div className="text-[11px] text-gray-500">
-                          {rec.bankName} {rec.chequeNo && `(Chq #${rec.chequeNo})`}
-                        </div>
-                      )}
-                      {!rec.paymentReference && !rec.bankName && (
-                        <span className="text-gray-400">Direct Cash</span>
-                      )}
-                    </td>
-                    <td className="py-3 px-3 text-center">
-                      <span
-                        className={`px-2 py-0.5 rounded-full font-medium ${
-                          rec.status === 'Confirmed'
-                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                            : 'bg-amber-50 text-amber-700 border border-amber-200'
-                        }`}
-                      >
-                        {rec.status}
-                      </span>
-                    </td>
-                    <td className="py-3 px-3 text-center">
-                      <div className="flex items-center justify-center gap-1.5">
-                        <button
-                          onClick={() =>
-                            navigate({
-                              to: '/inv-loan-recovery',
-                              search: { recoveryId: rec.recoveryId, mode: 'view' },
-                            })
-                          }
-                          title="View / Edit Recovery"
-                          className="p-1 text-gray-600 hover:text-emerald-600 hover:bg-emerald-50 rounded"
+                        {typeof c === "string" ? c : c.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            {/* Submitted Settlements Table with Item-Wise Loan Recovery */}
+            <div className="border border-gray-200 rounded-2xl bg-white shadow-xs overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] tracking-wider border-b border-gray-200 whitespace-nowrap">
+                    <tr>
+                      <th className="py-3 px-3 text-center w-10">#</th>
+                      <th className="py-3 px-3">Settlement No & Date</th>
+                      <th className="py-3 px-3 text-center w-20">Details</th>
+                      <th className="py-3 px-3">Loan Issue No</th>
+                      <th className="py-3 px-3">Company / Department</th>
+                      <th className="py-3 px-3 min-w-[340px]">
+                        Item-Wise Settlement & Recovery
+                      </th>
+                      <th className="py-3 px-3 text-right">Settlement Value</th>
+                      <th className="py-3 px-3 text-right">Recovered Amount</th>
+                      <th className="py-3 px-3 text-center">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100 font-medium">
+                    {filteredSettlements.length === 0 ? (
+                      <tr>
+                        <td
+                          colSpan={9}
+                          className="py-12 text-center text-slate-400"
                         >
-                          <Eye className="w-4 h-4" />
-                        </button>
-                        <button
-                          onClick={() => setSelectedRecovery(rec)}
-                          title="Quick View Money Voucher"
-                          className="p-1 text-gray-600 hover:text-blue-600 hover:bg-blue-50 rounded"
-                        >
-                          <Printer className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+                          No submitted Loan Settlement transactions found. Submit
+                          a settlement in Loan Settlement Register first.
+                        </td>
+                      </tr>
+                    ) : (
+                      filteredSettlements.map((s, idx) => {
+                        const settlementRecoveries = recoveries.filter(
+                          (r) => r.settlementId === s.id
+                        );
+                        const submittedRecoveries = settlementRecoveries.filter(
+                          (r) => r.status === "Submitted"
+                        );
+                        const totalRecovered = submittedRecoveries.reduce(
+                          (sum, r) => sum + (Number(r.recoveryAmount) || 0),
+                          0
+                        );
+                        const hasDraft = settlementRecoveries.some(
+                          (r) => r.status === "Draft"
+                        );
+                        const recStatus =
+                          totalRecovered >= s.totalSettlementValue &&
+                          s.totalSettlementValue > 0
+                            ? "Completed"
+                            : totalRecovered > 0
+                              ? "Partial"
+                              : hasDraft
+                                ? "Draft"
+                                : "Pending";
+
+                        const settledItems = s.items.filter(
+                          (it) => it.settlementQty > 0
+                        );
+
+                        return (
+                          <tr
+                            key={s.id}
+                            className="hover:bg-slate-50/60 transition align-top"
+                          >
+                            <td className="py-3 px-3 text-center text-slate-400 font-mono">
+                              {idx + 1}
+                            </td>
+                            <td className="py-3 px-3">
+                              <div className="font-mono font-bold text-slate-900">
+                                {s.settlementNo}
+                              </div>
+                              <div className="text-[11px] text-slate-500">
+                                {s.settlementDate}
+                              </div>
+                            </td>
+                            <td className="py-3 px-3 text-center">
+                              <button
+                                type="button"
+                                onClick={() => setDetailsSettlementId(s.id)}
+                                className="size-7 inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white hover:bg-emerald-600 hover:text-white hover:border-emerald-600 text-xs font-black transition cursor-pointer"
+                                title="View Recovery Transactions"
+                              >
+                                D
+                              </button>
+                            </td>
+                            <td className="py-3 px-3 font-mono font-bold text-amber-600">
+                              {s.loanIssueNo}
+                            </td>
+                            <td className="py-3 px-3">
+                              <div className="font-bold text-slate-900">
+                                {s.issuingCompany}
+                              </div>
+                              <div className="text-[11px] text-slate-500">
+                                {s.department}
+                              </div>
+                            </td>
+                            <td className="py-3 px-3">
+                              <div className="space-y-1.5">
+                                {settledItems.map((it) => (
+                                  <div
+                                    key={it.itemCode}
+                                    className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200/80"
+                                  >
+                                    <div className="min-w-0">
+                                      <div className="text-[11px] font-bold text-slate-800 truncate">
+                                        <span className="font-mono text-slate-500">
+                                          {it.itemCode}
+                                        </span>{" "}
+                                        — {it.itemName}
+                                      </div>
+                                      <div className="text-[10px] text-slate-500 font-mono">
+                                        {it.settlementQty} {it.uom} × ৳
+                                        {it.originalIssueRate.toLocaleString()}{" "}
+                                        = ৳{it.settlementValue.toLocaleString()}
+                                      </div>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        navigate({
+                                          to: "/inv-loan-recovery",
+                                          search: {
+                                            settlementId: s.id,
+                                            itemCode: it.itemCode,
+                                          },
+                                        })
+                                      }
+                                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shrink-0 transition cursor-pointer"
+                                    >
+                                      <span>Loan Recovery</span>
+                                      <ArrowRight className="size-3" />
+                                    </button>
+                                  </div>
+                                ))}
+                              </div>
+                            </td>
+                            <td className="py-3 px-3 text-right font-mono font-bold text-slate-900">
+                              ৳{s.totalSettlementValue.toLocaleString()}
+                            </td>
+                            <td className="py-3 px-3 text-right font-mono font-bold text-emerald-600">
+                              ৳{totalRecovered.toLocaleString()}
+                            </td>
+                            <td className="py-3 px-3 text-center">
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                                  recStatus === "Completed"
+                                    ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                    : recStatus === "Partial"
+                                      ? "bg-blue-50 text-blue-700 border-blue-200"
+                                      : recStatus === "Draft"
+                                        ? "bg-slate-100 text-slate-700 border-slate-200"
+                                        : "bg-amber-50 text-amber-700 border-amber-200"
+                                }`}
+                              >
+                                {recStatus}
+                              </span>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </main>
       </div>
 
-      {/* QUICK VIEW MONEY VOUCHER MODAL */}
-      {selectedRecovery && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="bg-white rounded-2xl max-w-xl w-full shadow-2xl border border-gray-200 overflow-hidden flex flex-col max-h-[90vh]">
-            <div className="bg-emerald-600 text-white px-6 py-4 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Receipt className="w-5 h-5" />
-                <h3 className="text-base font-bold">Money Voucher: {selectedRecovery.recoveryId}</h3>
+      {/* Loan Recovery Details Modal (opened via D button) */}
+      {activeDetailsSettlement && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+          <div className="bg-white border border-slate-200 rounded-2xl w-full max-w-4xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+            <div className="px-5 py-3.5 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-black text-slate-900">
+                  Loan Recovery Details — {activeDetailsSettlement.settlementNo}
+                </h3>
+                <p className="text-[11px] text-slate-500">
+                  Loan Issue: {activeDetailsSettlement.loanIssueNo} •{" "}
+                  {activeDetailsSettlement.issuingCompany}
+                </p>
               </div>
               <button
-                onClick={() => setSelectedRecovery(null)}
-                className="text-white hover:text-gray-200 font-bold p-1"
+                type="button"
+                onClick={() => setDetailsSettlementId(null)}
+                className="p-1.5 rounded-lg hover:bg-slate-200/70 text-slate-500 transition cursor-pointer"
               >
-                ✕
+                <X className="size-4" />
               </button>
             </div>
 
-            <div className="p-6 overflow-y-auto space-y-4 text-xs">
-              <div className="text-center pb-2 border-b">
-                <h2 className="text-base font-bold text-gray-900 uppercase">
-                  {selectedRecovery.issuingCompany}
-                </h2>
-                <p className="text-[11px] text-gray-500">Stock Loan Monetary Recovery Voucher</p>
+            <div className="p-5">
+              <div className="border border-slate-200 rounded-xl overflow-hidden">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] tracking-wider border-b border-slate-200">
+                    <tr>
+                      <th className="py-2.5 px-3">Recovery No</th>
+                      <th className="py-2.5 px-3">Date</th>
+                      <th className="py-2.5 px-3">Item(s)</th>
+                      <th className="py-2.5 px-3">Method</th>
+                      <th className="py-2.5 px-3 text-right">Settlement Amt</th>
+                      <th className="py-2.5 px-3 text-right">Adjustment</th>
+                      <th className="py-2.5 px-3 text-right">Total Recovery</th>
+                      <th className="py-2.5 px-3 text-center">Status</th>
+                      <th className="py-2.5 px-3 text-right">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {modalRecoveries.length === 0 ? (
+                      <tr>
+                        <td
+                          colSpan={9}
+                          className="py-8 text-center text-slate-400"
+                        >
+                          No recovery transactions recorded yet for{" "}
+                          {activeDetailsSettlement.settlementNo}.
+                        </td>
+                      </tr>
+                    ) : (
+                      modalRecoveries.map((rec) => (
+                        <tr key={rec.id} className="hover:bg-slate-50/50">
+                          <td className="py-2.5 px-3 font-mono font-bold text-slate-900">
+                            {rec.recoveryNo}
+                          </td>
+                          <td className="py-2.5 px-3 font-mono text-slate-600">
+                            {rec.recoveryDate}
+                          </td>
+                          <td className="py-2.5 px-3 text-slate-700">
+                            {rec.items.map((i) => i.itemName).join(", ")}
+                          </td>
+                          <td className="py-2.5 px-3 text-slate-600">
+                            {rec.paymentMethod}
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-mono">
+                            ৳{rec.settlementAmount.toLocaleString()}
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-mono text-blue-600">
+                            ৳
+                            {(
+                              rec.additionalAdjustmentAmount || 0
+                            ).toLocaleString()}
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-mono font-bold text-emerald-600">
+                            ৳{rec.recoveryAmount.toLocaleString()}
+                          </td>
+                          <td className="py-2.5 px-3 text-center">
+                            <span className="text-[11px] font-bold">
+                              {rec.status}
+                            </span>
+                          </td>
+                          <td className="py-2.5 px-3 text-right">
+                            <div className="inline-flex items-center justify-end gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setDetailsSettlementId(null);
+                                  navigate({
+                                    to: "/inv-loan-recovery",
+                                    search: {
+                                      recoveryId: rec.id,
+                                      mode: "view",
+                                    },
+                                  });
+                                }}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-xs font-semibold transition cursor-pointer"
+                              >
+                                <Eye className="size-3.5 text-blue-600" />
+                                <span>View</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setDetailsSettlementId(null);
+                                  navigate({
+                                    to: "/inv-loan-recovery",
+                                    search: {
+                                      recoveryId: rec.id,
+                                      mode: "edit",
+                                    },
+                                  });
+                                }}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-xs font-semibold transition cursor-pointer"
+                              >
+                                <Pencil className="size-3.5 text-amber-600" />
+                                <span>Edit</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteRecovery(rec)}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-600 hover:text-white text-rose-600 text-xs font-semibold transition cursor-pointer"
+                              >
+                                <Trash2 className="size-3.5" />
+                                <span>Delete</span>
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
               </div>
-
-              <div className="grid grid-cols-2 gap-3 p-3 bg-gray-50 rounded-xl border border-gray-200">
-                <div>
-                  <span className="text-gray-500 block">Voucher ID:</span>
-                  <span className="font-bold font-mono text-gray-900">{selectedRecovery.recoveryId}</span>
-                </div>
-                <div>
-                  <span className="text-gray-500 block">Payment Date:</span>
-                  <span className="font-bold text-gray-900">{selectedRecovery.recoveryDate}</span>
-                </div>
-                <div>
-                  <span className="text-gray-500 block">Loan Issue Ref:</span>
-                  <span className="font-bold font-mono text-gray-900">{selectedRecovery.loanIssueId}</span>
-                </div>
-                <div>
-                  <span className="text-gray-500 block">Borrower / Party:</span>
-                  <span className="font-bold text-gray-900">{selectedRecovery.borrowerName}</span>
-                </div>
-              </div>
-
-              <div className="p-4 bg-emerald-50/70 border border-emerald-200 rounded-xl space-y-2">
-                <div className="flex justify-between items-center">
-                  <span className="text-gray-600">Payment Method:</span>
-                  <span className="font-semibold text-emerald-900">{selectedRecovery.paymentMethod}</span>
-                </div>
-                {selectedRecovery.bankName && (
-                  <div className="flex justify-between items-center">
-                    <span className="text-gray-600">Bank & Branch:</span>
-                    <span className="font-medium text-gray-900">{selectedRecovery.bankName}</span>
-                  </div>
-                )}
-                {selectedRecovery.chequeNo && (
-                  <div className="flex justify-between items-center">
-                    <span className="text-gray-600">Cheque No & Date:</span>
-                    <span className="font-mono text-gray-900">
-                      #{selectedRecovery.chequeNo} ({selectedRecovery.chequeDate || 'N/A'})
-                    </span>
-                  </div>
-                )}
-                {selectedRecovery.paymentReference && (
-                  <div className="flex justify-between items-center">
-                    <span className="text-gray-600">Payment Reference:</span>
-                    <span className="font-mono text-gray-900">{selectedRecovery.paymentReference}</span>
-                  </div>
-                )}
-                <div className="flex justify-between items-center pt-2 border-t border-emerald-200 text-sm font-bold text-emerald-950">
-                  <span>Received Amount:</span>
-                  <span className="text-base text-emerald-700 font-mono">
-                    ${selectedRecovery.receiveAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                  </span>
-                </div>
-              </div>
-
-              <div className="p-3 bg-gray-50 rounded-lg text-xs space-y-1 border border-gray-200">
-                <div className="flex justify-between">
-                  <span className="text-gray-500">Outstanding Prior to Payment:</span>
-                  <span className="font-mono">${selectedRecovery.outstandingBeforeRecovery.toFixed(2)}</span>
-                </div>
-                <div className="flex justify-between font-bold text-gray-900">
-                  <span>Outstanding After Payment:</span>
-                  <span className={`font-mono ${selectedRecovery.outstandingAfterRecovery === 0 ? 'text-emerald-700' : 'text-amber-700'}`}>
-                    ${selectedRecovery.outstandingAfterRecovery.toFixed(2)}
-                  </span>
-                </div>
-              </div>
-
-              <div className="pt-6 grid grid-cols-2 gap-6 text-center text-xs text-gray-600">
-                <div>
-                  <div className="border-t border-gray-400 w-36 mx-auto pt-1 font-medium">
-                    {selectedRecovery.receivedBy}
-                  </div>
-                  <span className="text-[10px] text-gray-500">Received By / Accounts</span>
-                </div>
-                <div>
-                  <div className="border-t border-gray-400 w-36 mx-auto pt-1 font-medium">
-                    {selectedRecovery.borrowerName}
-                  </div>
-                  <span className="text-[10px] text-gray-500">Depositor Signature</span>
-                </div>
-              </div>
-            </div>
-
-            <div className="bg-gray-50 px-6 py-3 border-t flex justify-end gap-3">
-              <button
-                onClick={() => window.print()}
-                className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-medium flex items-center gap-2 shadow-sm"
-              >
-                <Printer className="w-3.5 h-3.5" />
-                Print Voucher
-              </button>
-              <button
-                onClick={() => setSelectedRecovery(null)}
-                className="px-4 py-2 border border-gray-300 text-gray-700 hover:bg-gray-100 rounded-lg text-xs font-medium"
-              >
-                Close
-              </button>
             </div>
           </div>
         </div>
       )}
-          </div>
-        </main>
-      </div>
     </div>
   );
 }

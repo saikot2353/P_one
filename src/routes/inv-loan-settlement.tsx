@@ -353,12 +353,18 @@ function LoanSettlementEntryPage() {
         ? existingList.map((r, i) => (i === idx ? payload : r))
         : [payload, ...existingList];
 
-    saveStoredFinancialLoanSettlements(updated);
-    toast.success(
-      targetStatus === "Draft"
-        ? `Loan Settlement "${finalNo}" saved as Draft.`
-        : `Loan Settlement "${finalNo}" submitted (${statusSnapshot}). Ready for separate Bill generation.`
-    );
+    const saved = saveStoredFinancialLoanSettlements(updated);
+    if (!saved) {
+      toast.error(
+        "Browser Local Storage is full or blocked. Could not persist Loan Settlement."
+      );
+    } else {
+      toast.success(
+        targetStatus === "Draft"
+          ? `Loan Settlement "${finalNo}" saved as Draft.`
+          : `Loan Settlement "${finalNo}" submitted (${statusSnapshot}). Ready for separate Bill generation.`
+      );
+    }
     navigate({ to: "/inv-loan-settlement-list" });
   };
 
