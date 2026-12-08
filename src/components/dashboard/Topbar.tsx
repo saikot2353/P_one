@@ -1,5 +1,7 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import { Link } from "@tanstack/react-router";
+import { toast } from "sonner";
+import { VoiceSearchButton, findBestVoiceMatch } from "@/components/ui/VoiceSearchButton";
 import {
   Bell,
   Search,
@@ -1092,6 +1094,20 @@ export function Topbar() {
     setFocusedIndex(0);
   }, [searchQuery]);
 
+  const handleVoiceTranscript = (query: string, isFinal: boolean) => {
+    setSearchQuery(query);
+    setIsSearchOpen(true);
+    if (!isFinal) return;
+
+    const match = findBestVoiceMatch(query, searchableMenus);
+    if (match) {
+      toast.success(`Opening "${match.label}"...`);
+      setIsSearchOpen(false);
+      setSearchQuery("");
+      window.location.href = match.to;
+    }
+  };
+
   // Handle keyboard traversal inside the command popup
   const handleSearchKeyDown = (e: React.KeyboardEvent) => {
     if (!isSearchOpen || filteredResults.length === 0) return;
@@ -1164,7 +1180,11 @@ export function Topbar() {
               onChange={(e) => setSearchQuery(e.target.value)}
               onKeyDown={handleSearchKeyDown}
               placeholder="Search menus (e.g. Leave Application, Roster...)"
-              className="w-76 focus:w-88 pl-10 pr-14 h-9.5 rounded-full bg-slate-100/80 dark:bg-slate-900/60 border border-slate-200/50 dark:border-slate-800/40 focus:border-primary/80 focus:bg-card focus:ring-4 focus:ring-primary/10 outline-none text-xs transition-all duration-300 font-sans font-bold"
+              className="w-76 focus:w-88 pl-10 pr-20 h-9.5 rounded-full bg-slate-100/80 dark:bg-slate-900/60 border border-slate-200/50 dark:border-slate-800/40 focus:border-primary/80 focus:bg-card focus:ring-4 focus:ring-primary/10 outline-none text-xs transition-all duration-300 font-sans font-bold"
+            />
+            <VoiceSearchButton
+              onTranscript={handleVoiceTranscript}
+              className="absolute right-12 top-1/2 -translate-y-1/2"
             />
             <kbd className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[9px] font-black px-2 py-0.5 rounded bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-400 dark:text-slate-500 shadow-2xs select-none pointer-events-none">
               ⌘K

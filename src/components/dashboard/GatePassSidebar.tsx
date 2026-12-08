@@ -8,6 +8,7 @@ import {
   ShieldCheck,
   RotateCcw,
   FileCheck2,
+  UserCheck,
   BarChart3,
   ChevronDown,
   ChevronRight,
@@ -72,6 +73,12 @@ export const gatePassNav: GatePassNavItem[] = [
     to: "/returnable-gate-pass-approval",
     icon: FileCheck2,
     activeRoutes: ["/returnable-gate-pass-approval"],
+  },
+  {
+    label: "Security Gate Pass",
+    to: "/security-gate-pass",
+    icon: UserCheck,
+    activeRoutes: ["/security-gate-pass"],
   },
   {
     label: "Reports",

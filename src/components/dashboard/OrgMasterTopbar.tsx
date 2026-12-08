@@ -1,5 +1,7 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import { Link } from "@tanstack/react-router";
+import { toast } from "sonner";
+import { VoiceSearchButton, findBestVoiceMatch } from "@/components/ui/VoiceSearchButton";
 import {
   Bell,
   Search,
@@ -522,6 +524,24 @@ export function OrgMasterTopbar({ onSelectTab, onToggleMobileSidebar }: OrgMaste
     setFocusedIndex(0);
   }, [searchQuery]);
 
+  const handleVoiceTranscript = (query: string, isFinal: boolean) => {
+    setSearchQuery(query);
+    setIsSearchOpen(true);
+    if (!isFinal) return;
+
+    const match = findBestVoiceMatch(query, searchableMasterMenus);
+    if (match && !match.comingSoon) {
+      toast.success(`Opening "${match.label}"...`);
+      setIsSearchOpen(false);
+      setSearchQuery("");
+      if (onSelectTab) {
+        onSelectTab(match.tabKey);
+      } else {
+        window.location.href = `/organization-master-setup?tab=${match.tabKey}`;
+      }
+    }
+  };
+
   const handleSearchKeyDown = (e: React.KeyboardEvent) => {
     if (!isSearchOpen || filteredResults.length === 0) return;
 
@@ -609,7 +629,11 @@ export function OrgMasterTopbar({ onSelectTab, onToggleMobileSidebar }: OrgMaste
               onChange={(e) => setSearchQuery(e.target.value)}
               onKeyDown={handleSearchKeyDown}
               placeholder="Search 36 master setups (e.g. Company, Tax, Bank...)"
-              className="w-80 focus:w-96 pl-10 pr-14 h-9.5 rounded-full bg-slate-100/80 dark:bg-slate-900/60 border border-slate-200/50 dark:border-slate-800/40 focus:border-sky-500 focus:bg-card focus:ring-4 focus:ring-sky-500/10 outline-none text-xs transition-all duration-300 font-sans font-bold"
+              className="w-80 focus:w-96 pl-10 pr-20 h-9.5 rounded-full bg-slate-100/80 dark:bg-slate-900/60 border border-slate-200/50 dark:border-slate-800/40 focus:border-sky-500 focus:bg-card focus:ring-4 focus:ring-sky-500/10 outline-none text-xs transition-all duration-300 font-sans font-bold"
+            />
+            <VoiceSearchButton
+              onTranscript={handleVoiceTranscript}
+              className="absolute right-12 top-1/2 -translate-y-1/2"
             />
             <kbd className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[9px] font-black px-2 py-0.5 rounded bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-400 dark:text-slate-500 shadow-2xs select-none pointer-events-none">
               ⌘K

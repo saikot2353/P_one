@@ -38,6 +38,97 @@ function formatDateTime(isoStr?: string): string {
   return `${dd}/${mm}/${yyyy} ${hh}:${min}:${ss}`;
 }
 
+const CODE39_MAP: Record<string, string> = {
+  "0": "nnnwwnwnn",
+  "1": "wnnwnnnnw",
+  "2": "nnwwnnnnw",
+  "3": "wnwwnnnnn",
+  "4": "nnnwwnnnw",
+  "5": "wnnwwnnnn",
+  "6": "nnwwwnnnn",
+  "7": "nnnwnnwnw",
+  "8": "wnnwnnwnn",
+  "9": "nnwwnnwnn",
+  A: "wnnnnwnnw",
+  B: "nnwnnwnnw",
+  C: "wnwnnwnnn",
+  D: "nnnnwwnnw",
+  E: "wnnnwwnnn",
+  F: "nnwnwwnnn",
+  G: "nnnnnwwnw",
+  H: "wnnnnwwnn",
+  I: "nnwnnwwnn",
+  J: "nnnnwwwnn",
+  K: "wnnnnnnww",
+  L: "nnwnnnnww",
+  M: "wnwnnnnwn",
+  N: "nnnnwnnww",
+  O: "wnnnwnnwn",
+  P: "nnwnwnnwn",
+  Q: "nnnnnnwww",
+  R: "wnnnnnwwn",
+  S: "nnwnnnwwn",
+  T: "nnnnwnwwn",
+  U: "wwnnnnnnw",
+  V: "nwwnnnnnw",
+  W: "wwwnnnnnn",
+  X: "nwnnwnnnw",
+  Y: "wwnnwnnnn",
+  Z: "nwwnwnnnn",
+  "-": "nwnnnnwnw",
+  ".": "wwnnnnwnn",
+  " ": "nwwnnnwnn",
+  $: "nwnwnwnnn",
+  "/": "nwnwnnnwn",
+  "+": "nwnnnwnwn",
+  "%": "nnnwnwnwn",
+  "*": "nwnnwnwnn",
+};
+
+function GatePassBarcode({ value }: { value: string }) {
+  const sanitized = `*${(value || "DRAFT")
+    .toUpperCase()
+    .replace(/[^0-9A-Z\-. $/+%]/g, "-")}*`;
+  const narrow = 1.4;
+  const wide = 3.2;
+  const gap = 1.4;
+  const height = 34;
+
+  const rects: Array<{ x: number; w: number }> = [];
+  let cursor = 0;
+
+  for (let c = 0; c < sanitized.length; c++) {
+    const pattern = CODE39_MAP[sanitized[c]] || CODE39_MAP["-"];
+    for (let i = 0; i < pattern.length; i++) {
+      const w = pattern[i] === "w" ? wide : narrow;
+      if (i % 2 === 0) {
+        rects.push({ x: cursor, w });
+      }
+      cursor += w;
+    }
+    cursor += gap;
+  }
+
+  return (
+    <div className="inline-flex flex-col items-center">
+      <svg
+        width={Math.max(cursor, 120)}
+        height={height}
+        viewBox={`0 0 ${Math.max(cursor, 120)} ${height}`}
+        className="block"
+        aria-label={`Barcode ${value}`}
+      >
+        {rects.map((r, idx) => (
+          <rect key={idx} x={r.x} y={0} width={r.w} height={height} fill="#000000" />
+        ))}
+      </svg>
+      <span className="text-[10px] font-mono font-bold tracking-widest text-slate-900 mt-0.5">
+        {value || "DRAFT"}
+      </span>
+    </div>
+  );
+}
+
 export function MasterGatePassPreviewReportModal({
   isOpen,
   onClose,
@@ -138,7 +229,9 @@ export function MasterGatePassPreviewReportModal({
               </div>
             </div>
 
-            <table className="border-collapse border border-black text-[11.5px] min-w-[230px]">
+            <div className="flex flex-col items-end gap-2">
+              <GatePassBarcode value={data.masterGatePassNo || "DRAFT"} />
+              <table className="border-collapse border border-black text-[11.5px] min-w-[230px]">
               <tbody>
                 <tr className="border-b border-black">
                   <td className="px-2.5 py-1 font-bold border-r border-black">Gate Pass No:</td>
@@ -164,6 +257,7 @@ export function MasterGatePassPreviewReportModal({
                 </tr>
               </tbody>
             </table>
+            </div>
           </div>
 
           {/* Purpose Line */}

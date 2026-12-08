@@ -450,6 +450,10 @@ export const nav: NavItem[] = [
         label: "Yearly Dept Item Used Summary",
         to: "/inv-report-department-yearly-item-summary",
       },
+      {
+        label: "FOC Report",
+        to: "/inv-report-foc",
+      },
     ],
   },
 ];
