@@ -233,11 +233,12 @@ export function MonthWisePurchaseReportPage() {
       (acc, r) => ({
         qty: acc.qty + r.quantity,
         discount: acc.discount + r.discount,
+        tax: acc.tax + (r.quantity * r.unitPrice * r.taxPercent) / 100,
         vat: acc.vat + r.vat,
         other: acc.other + r.otherCharges,
         total: acc.total + r.totalAmount,
       }),
-      { qty: 0, discount: 0, vat: 0, other: 0, total: 0 }
+      { qty: 0, discount: 0, tax: 0, vat: 0, other: 0, total: 0 }
     );
   }, [filteredRows]);
 
@@ -261,7 +262,6 @@ export function MonthWisePurchaseReportPage() {
     const headers = [
       "Purchase Date",
       "PO/WO No.",
-      "Purchase Type",
       "Supplier / Vendor",
       "Item Code",
       "Item Name",
@@ -272,7 +272,7 @@ export function MonthWisePurchaseReportPage() {
       "Quantity",
       "Unit Price",
       "Discount",
-      "Tax %",
+      "Tax",
       "VAT",
       "Other Charges",
       "Total Amount",
@@ -282,7 +282,6 @@ export function MonthWisePurchaseReportPage() {
     const rows = sortedRows.map((r) => [
       r.purchaseDate,
       r.poWoNo,
-      r.purchaseType,
       r.supplier,
       r.itemCode,
       r.itemName,
@@ -293,7 +292,7 @@ export function MonthWisePurchaseReportPage() {
       r.quantity,
       formatAmount(r.unitPrice),
       formatAmount(r.discount),
-      `${r.taxPercent}%`,
+      formatAmount((r.quantity * r.unitPrice * r.taxPercent) / 100),
       formatAmount(r.vat),
       formatAmount(r.otherCharges),
       formatAmount(r.totalAmount),
@@ -308,7 +307,6 @@ export function MonthWisePurchaseReportPage() {
     const headers = [
       "Purchase Date",
       "PO/WO No.",
-      "Purchase Type",
       "Supplier / Vendor",
       "Item Code",
       "Item Name",
@@ -319,7 +317,7 @@ export function MonthWisePurchaseReportPage() {
       "Quantity",
       "Unit Price",
       "Discount",
-      "Tax %",
+      "Tax",
       "VAT",
       "Other Charges",
       "Total Amount",
@@ -329,7 +327,6 @@ export function MonthWisePurchaseReportPage() {
     const rows = sortedRows.map((r) => [
       r.purchaseDate,
       r.poWoNo,
-      r.purchaseType,
       r.supplier,
       r.itemCode,
       r.itemName,
@@ -340,7 +337,7 @@ export function MonthWisePurchaseReportPage() {
       r.quantity,
       formatAmount(r.unitPrice),
       formatAmount(r.discount),
-      `${r.taxPercent}%`,
+      formatAmount((r.quantity * r.unitPrice * r.taxPercent) / 100),
       formatAmount(r.vat),
       formatAmount(r.otherCharges),
       formatAmount(r.totalAmount),
@@ -672,7 +669,6 @@ export function MonthWisePurchaseReportPage() {
                   <tr>
                     <th className="py-2.5 px-3">Date</th>
                     <th className="py-2.5 px-3">PO/WO No.</th>
-                    <th className="py-2.5 px-3">Type</th>
                     <th className="py-2.5 px-3">Supplier / Vendor</th>
                     <th className="py-2.5 px-3">Item Code</th>
                     <th className="py-2.5 px-3">Item Name</th>
@@ -683,18 +679,17 @@ export function MonthWisePurchaseReportPage() {
                     <th className="py-2.5 px-3 text-right">Quantity</th>
                     <th className="py-2.5 px-3 text-right">Unit Price</th>
                     <th className="py-2.5 px-3 text-right">Discount</th>
-                    <th className="py-2.5 px-3 text-right">Tax %</th>
+                    <th className="py-2.5 px-3 text-right">Tax</th>
                     <th className="py-2.5 px-3 text-right">VAT</th>
                     <th className="py-2.5 px-3 text-right">Other Charges</th>
                     <th className="py-2.5 px-3 text-right">Total Amount</th>
                     <th className="py-2.5 px-3 text-center">Status</th>
-                    <th className="py-2.5 px-3 text-center">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border/60">
                   {sortedRows.length === 0 ? (
                     <tr>
-                      <td colSpan={19} className="py-8 text-center text-muted-foreground">
+                      <td colSpan={17} className="py-8 text-center text-muted-foreground">
                         No purchase records found matching the specified filters.
                       </td>
                     </tr>
@@ -706,19 +701,6 @@ export function MonthWisePurchaseReportPage() {
                         </td>
                         <td className="py-2 px-3 font-semibold text-primary font-mono whitespace-nowrap">
                           {row.poWoNo}
-                        </td>
-                        <td className="py-2 px-3">
-                          <span
-                            className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                              row.purchaseType === "Work Order"
-                                ? "bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20"
-                                : row.purchaseType === "Foreign"
-                                ? "bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20"
-                                : "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20"
-                            }`}
-                          >
-                            {row.purchaseType}
-                          </span>
                         </td>
                         <td className="py-2 px-3 font-medium text-foreground whitespace-nowrap">
                           {row.supplier}
@@ -745,7 +727,7 @@ export function MonthWisePurchaseReportPage() {
                           {formatAmount(row.discount)}
                         </td>
                         <td className="py-2 px-3 text-right font-mono text-muted-foreground">
-                          {row.taxPercent}%
+                          {formatAmount((row.quantity * row.unitPrice * row.taxPercent) / 100)}
                         </td>
                         <td className="py-2 px-3 text-right font-mono text-muted-foreground">
                           {formatAmount(row.vat)}
@@ -761,15 +743,6 @@ export function MonthWisePurchaseReportPage() {
                             {row.status}
                           </span>
                         </td>
-                        <td className="py-2 px-3 text-center">
-                          <button
-                            onClick={() => setSelectedPoModal(row)}
-                            className="p-1 rounded-md hover:bg-muted text-primary cursor-pointer transition"
-                            title="View PO/WO Details"
-                          >
-                            <Eye className="size-3.5" />
-                          </button>
-                        </td>
                       </tr>
                     ))
                   )}
@@ -779,7 +752,7 @@ export function MonthWisePurchaseReportPage() {
                 {filteredRows.length > 0 && (
                   <tfoot className="bg-primary/10 text-foreground font-black border-t-2 border-primary/30">
                     <tr>
-                      <td colSpan={10} className="py-3 px-3 text-right text-xs uppercase tracking-wider text-primary">
+                      <td colSpan={9} className="py-3 px-3 text-right text-xs uppercase tracking-wider text-primary">
                         OVERALL GRAND TOTAL:
                       </td>
                       <td className="py-3 px-3 text-right font-mono text-xs text-primary font-bold">
@@ -787,13 +760,13 @@ export function MonthWisePurchaseReportPage() {
                       </td>
                       <td className="py-3 px-3 text-right font-mono">-</td>
                       <td className="py-3 px-3 text-right font-mono">{formatAmount(overallTotals.discount)}</td>
-                      <td className="py-3 px-3 text-right font-mono">-</td>
+                      <td className="py-3 px-3 text-right font-mono">{formatAmount(overallTotals.tax)}</td>
                       <td className="py-3 px-3 text-right font-mono">{formatAmount(overallTotals.vat)}</td>
                       <td className="py-3 px-3 text-right font-mono">{formatAmount(overallTotals.other)}</td>
                       <td className="py-3 px-3 text-right font-mono text-sm text-primary font-black">
                         {formatAmount(overallTotals.total, undefined, true)}
                       </td>
-                      <td colSpan={2} className="py-3 px-3 text-center text-[10px] text-muted-foreground">
+                      <td colSpan={1} className="py-3 px-3 text-center text-[10px] text-muted-foreground">
                         {filteredRows.length} Items Aggregated
                       </td>
                     </tr>
