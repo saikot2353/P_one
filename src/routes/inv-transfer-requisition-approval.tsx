@@ -77,6 +77,18 @@ function TransferRequisitionApprovalPage() {
   const [actionTarget, setActionTarget] = useState<TransferRequisition | null>(null);
   const [actionType, setActionType] = useState<"Approve" | "Reject" | "Return" | null>(null);
   const [actionComment, setActionComment] = useState("");
+  const [approvedQties, setApprovedQties] = useState<Record<string, number>>({});
+
+  useEffect(() => {
+    if (inspectedReq?.items) {
+      const init: Record<string, number> = {};
+      inspectedReq.items.forEach((it: any, idx: number) => {
+        const key = it.id || it.itemCode || String(idx);
+        init[key] = it.approvedQty !== undefined ? Number(it.approvedQty) : Number(it.requiredQty) || 0;
+      });
+      setApprovedQties(init);
+    }
+  }, [inspectedReq]);
 
   // Report Modal
   const [previewReportOpen, setPreviewReportOpen] = useState(false);
@@ -129,8 +141,14 @@ function TransferRequisitionApprovalPage() {
       if (r.id !== actionTarget.id) return r;
 
       if (actionType === "Approve") {
+        const updatedItems = (r.items || []).map((it: any, idx: number) => {
+          const key = it.id || it.itemCode || String(idx);
+          const appQty = approvedQties[key] !== undefined ? approvedQties[key] : it.requiredQty;
+          return { ...it, approvedQty: appQty };
+        });
         return {
           ...r,
+          items: updatedItems,
           status: "Approved" as const,
           approvedBy: "Engr. Tanvir Ahmed (Authorized Operations Approver)",
           approvalDate: new Date().toISOString().slice(0, 10),
@@ -614,6 +632,7 @@ function TransferRequisitionApprovalPage() {
                         <th className="py-2 px-3">Specification</th>
                         <th className="py-2 px-3 text-center">UOM</th>
                         <th className="py-2 px-3 text-right">Required Qty</th>
+                        <th className="py-2 px-3 text-right text-emerald-700">Approved Qty</th>
                         <th className="py-2 px-3 text-right">Unit Rate (৳)</th>
                         <th className="py-2 px-3 text-right">Total (৳)</th>
                       </tr>
@@ -628,6 +647,30 @@ function TransferRequisitionApprovalPage() {
                           <td className="py-2.5 px-3 text-slate-500 text-[11px]">{it.specification || "-"}</td>
                           <td className="py-2.5 px-3 text-center font-bold text-slate-700">{it.uom}</td>
                           <td className="py-2.5 px-3 text-right font-bold text-slate-900">{it.requiredQty.toLocaleString()}</td>
+                          <td className="py-2.5 px-3 text-right">
+                            {inspectedReq.status === "Submitted" || inspectedReq.status === "Pending Approval" ? (
+                              <input
+                                type="number"
+                                min={0}
+                                max={it.requiredQty}
+                                value={
+                                  approvedQties[(it as any).id || it.itemCode || String(idx)] ??
+                                  (it as any).approvedQty ??
+                                  it.requiredQty
+                                }
+                                onChange={(e) => {
+                                  const key = (it as any).id || it.itemCode || String(idx);
+                                  const v = Math.max(0, Math.min(it.requiredQty, Number(e.target.value) || 0));
+                                  setApprovedQties((prev) => ({ ...prev, [key]: v }));
+                                }}
+                                className="w-20 h-7 px-2 text-right font-mono font-bold border border-emerald-300 rounded bg-white text-emerald-700 text-xs outline-none focus:border-emerald-500"
+                              />
+                            ) : (
+                              <span className="font-mono font-bold text-emerald-700">
+                                {((it as any).approvedQty ?? it.requiredQty).toLocaleString()}
+                              </span>
+                            )}
+                          </td>
                           <td className="py-2.5 px-3 text-right font-mono text-slate-600">৳ {it.estimatedUnitPrice.toLocaleString()}</td>
                           <td className="py-2.5 px-3 text-right font-mono font-bold text-slate-900">৳ {it.totalEstimatedValue.toLocaleString()}</td>
                         </tr>

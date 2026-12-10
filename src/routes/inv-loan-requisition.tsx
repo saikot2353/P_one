@@ -36,6 +36,8 @@ import {
   saveStockLoanRequisition,
 } from "@/lib/inventory-stock-loan-data";
 import { getAvailableStockForItem } from "@/lib/inventory-requisition-issue-data";
+import { getOrgAreaSections } from "@/components/procurement/master-data/WarehouseStorePageForm";
+import { DocumentStorageAttachmentControl, DocumentStorageAttachment } from "@/components/shared/DocumentStorageAttachmentControl";
 import {
   DEFAULT_WAREHOUSES,
   DEFAULT_ITEMS,
@@ -148,7 +150,42 @@ function StockLoanRequisitionFormPage() {
     return list.length > 0 ? list : warehouses;
   }, [warehouses, requestedFromCompany]);
 
+  // Dynamic Area options based on each selected Company
+  const requestedFromAreaOptions = useMemo(() => {
+    const list = getOrgAreaSections(requestedFromCompany);
+    const areas = list.filter((o) => o.type === "area");
+    return (areas.length > 0 ? areas : list).map((a) => a.value);
+  }, [requestedFromCompany]);
+
+  const requisitioningAreaOptions = useMemo(() => {
+    const list = getOrgAreaSections(requisitioningCompany);
+    const areas = list.filter((o) => o.type === "area");
+    return (areas.length > 0 ? areas : list).map((a) => a.value);
+  }, [requisitioningCompany]);
+
+  const [requestedFromArea, setRequestedFromArea] = useState<string>(
+    () => (existingReq as any)?.requestedFromArea || ""
+  );
+  const [requisitioningArea, setRequisitioningArea] = useState<string>(
+    () => (existingReq as any)?.requisitioningArea || ""
+  );
+
+  useEffect(() => {
+    if (requestedFromAreaOptions.length > 0 && !requestedFromAreaOptions.includes(requestedFromArea)) {
+      setRequestedFromArea(requestedFromAreaOptions[0]);
+    }
+  }, [requestedFromAreaOptions, requestedFromArea]);
+
+  useEffect(() => {
+    if (requisitioningAreaOptions.length > 0 && !requisitioningAreaOptions.includes(requisitioningArea)) {
+      setRequisitioningArea(requisitioningAreaOptions[0]);
+    }
+  }, [requisitioningAreaOptions, requisitioningArea]);
+
   // Items State
+  const [lrAttachments, setLrAttachments] = useState<DocumentStorageAttachment[]>(
+    () => ((existingReq as any)?.attachments as DocumentStorageAttachment[]) || []
+  );
   const [items, setItems] = useState<LoanRequisitionItem[]>(() => {
     if (existingReq) return existingReq.items;
     return [
@@ -280,11 +317,14 @@ function StockLoanRequisitionFormPage() {
       requisitionDate,
       loanType,
       requisitioningCompany,
+      ...({ requisitioningArea } as any),
       requisitioningStore,
       requestedFromCompany,
+      ...({ requestedFromArea } as any),
       requestedFromStore,
       requestedBy,
       remarks,
+      ...({ attachments: lrAttachments } as any),
       totalItems: items.length,
       totalRequiredQty,
       totalEstimatedValue,
@@ -543,6 +583,13 @@ function StockLoanRequisitionFormPage() {
 
               {!isViewMode && (
                 <>
+                  <DocumentStorageAttachmentControl
+                    attachments={lrAttachments}
+                    onChange={setLrAttachments}
+                    readOnly={isViewMode}
+                    modalTitle="Document Storage — Material Receive Attachments"
+                    referenceText={`Loan Requisition: ${requisitionNumber}`}
+                  />
                   <button
                     type="button"
                     onClick={() => handleSaveRequisition("Draft")}
@@ -595,7 +642,7 @@ function StockLoanRequisitionFormPage() {
                 <span className="text-[11px] font-bold text-amber-800 uppercase tracking-wider block">
                   Requested From Entity (Goods Provider / Source)
                 </span>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
                     <label className="block text-[11px] font-bold mb-1 text-slate-700">
                       Requested From Company <span className="text-rose-500">*</span>
@@ -614,6 +661,24 @@ function StockLoanRequisitionFormPage() {
                       {MASTER_COMPANIES.map((mc) => (
                         <option key={mc.id} value={mc.name}>
                           {mc.name} ({mc.code})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold mb-1 text-slate-700">
+                      Area
+                    </label>
+                    <select
+                      disabled={isViewMode}
+                      value={requestedFromArea}
+                      onChange={(e) => setRequestedFromArea(e.target.value)}
+                      className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-medium focus:border-blue-500 outline-none disabled:bg-slate-50"
+                    >
+                      {requestedFromAreaOptions.map((ar) => (
+                        <option key={ar} value={ar}>
+                          {ar}
                         </option>
                       ))}
                     </select>
@@ -644,7 +709,7 @@ function StockLoanRequisitionFormPage() {
                 <span className="text-[11px] font-bold text-blue-800 uppercase tracking-wider block">
                   Requisitioning Entity (Goods Recipient)
                 </span>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
                     <label className="block text-[11px] font-bold mb-1 text-slate-700">
                       Requisitioning Company <span className="text-rose-500">*</span>
@@ -656,6 +721,24 @@ function StockLoanRequisitionFormPage() {
                       value={requisitioningCompany}
                       className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-slate-100 text-xs font-semibold text-slate-700 cursor-not-allowed outline-none"
                     />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold mb-1 text-slate-700">
+                      Area
+                    </label>
+                    <select
+                      disabled={isViewMode}
+                      value={requisitioningArea}
+                      onChange={(e) => setRequisitioningArea(e.target.value)}
+                      className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-medium focus:border-blue-500 outline-none disabled:bg-slate-50"
+                    >
+                      {requisitioningAreaOptions.map((ar) => (
+                        <option key={ar} value={ar}>
+                          {ar}
+                        </option>
+                      ))}
+                    </select>
                   </div>
 
                   <div>
@@ -753,6 +836,7 @@ function StockLoanRequisitionFormPage() {
                     <th className="py-2.5 px-3 min-w-[180px]">Specification</th>
                     <th className="py-2.5 px-3 w-28">Brand / Origin</th>
                     <th className="py-2.5 px-3 w-16 text-center">UOM</th>
+                    <th className="py-2.5 px-3 w-28 text-right bg-blue-50/60 text-blue-900 font-bold">Stock Qty</th>
                     <th className="py-2.5 px-3 w-28 text-right">Required Qty</th>
                     <th className="py-2.5 px-3 w-28 text-right bg-emerald-50/70 text-emerald-900 font-bold">Approve Qty</th>
                     <th className="py-2.5 px-3 min-w-[150px]">Remarks</th>
@@ -777,6 +861,11 @@ function StockLoanRequisitionFormPage() {
                       </td>
                       <td className="py-2.5 px-3 text-center font-bold text-slate-700">
                         {it.uom}
+                      </td>
+                      <td className="py-2.5 px-3 text-right bg-blue-50/30">
+                        <span className="font-bold text-blue-900">
+                          {(getAvailableStockForItem(requestedFromStore, it.itemCode) || (it as any).availableStock || 120).toLocaleString()}
+                        </span>
                       </td>
                       <td className="py-2.5 px-3 text-right">
                         {isViewMode && !isApprovalMode ? (

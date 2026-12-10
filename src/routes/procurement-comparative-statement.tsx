@@ -107,6 +107,7 @@ import { getOrgAreaSections } from "@/components/procurement/master-data/Warehou
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { formatWhatsAppPhone } from "@/lib/supplier-onboarding-data";
 import { upsertPOItemExchange } from "@/lib/po-item-exchange";
+import { DocumentStorageAttachmentControl } from "@/components/shared/DocumentStorageAttachmentControl";
 
 interface CSSearch {
   action?: "list" | "create" | "edit" | "view";
@@ -559,6 +560,8 @@ export default function ComparativeStatementPage() {
       negotiatedTotal: (evaluatedSuppliers[0]?.finalPayableAmount || 0) * 0.97,
       estimatedSavings: initialEstTotal - (evaluatedSuppliers[0]?.finalPayableAmount || 0) * 0.97,
       status: "Draft",
+      submissionDeadline: new Date(Date.now() + 7 * 86400000).toISOString().split("T")[0],
+      area: "PAL-Fabric Dyeing",
       approvalWorkflow: [
         {
           stageNumber: 1,
@@ -637,6 +640,10 @@ export default function ComparativeStatementPage() {
 
     setFormData({
       ...cs,
+      submissionDeadline:
+        (cs as any).submissionDeadline ||
+        new Date(Date.now() + 7 * 86400000).toISOString().split("T")[0],
+      area: (cs as any).area || "PAL-Fabric Dyeing",
       linkedPRs,
       technicalScorecards: cs.technicalScorecards || [],
       approvalWorkflow: cs.approvalWorkflow || [],
@@ -1225,23 +1232,58 @@ export default function ComparativeStatementPage() {
         status: "Approved" as const,
         actionDate: now.split(" ")[0],
       }));
+      const baseCsNum = cs.csNumber || `CS-2026-000001`;
+      const selectedSupIds = Array.from(
+        new Set(
+          (cs.items || []).map((it) => it.assignedSupplierId).filter(Boolean) as string[]
+        )
+      );
+      const targetSuppliers =
+        selectedSupIds.length > 0
+          ? (cs.suppliers || []).filter((s) => selectedSupIds.includes(s.supplierId))
+          : cs.suppliers || [];
+      const supplierCsIds = targetSuppliers.map((sup, i) => ({
+        supplierId: sup.supplierId,
+        supplierName: sup.supplierName,
+        csId: `${baseCsNum}/${String(i + 1).padStart(2, "0")}`,
+      }));
+
       return {
         ...cs,
         status: "Approved" as const,
+        supplierCsIds,
         approvalWorkflow: updatedWorkflow,
         auditHistory: [
           ...(cs.auditHistory || []),
           {
-            action: "Approved by Purchase Committee",
+            action: `Approved by Purchase Committee (${supplierCsIds.map((x) => x.csId).join(", ")})`,
             date: now,
             user: "Authorized Approver",
           },
         ],
-      };
+      } as any;
     });
     setStoredComparativeStatements(updated);
     setStatements(updated);
-    toast.success("Comparative Statement has been approved! PO / WO creation is now enabled.");
+    toast.success("Comparative Statement approved! Separate supplier CS IDs generated.");
+  };
+
+  const handleRemoveCsItem = (itemId: string) => {
+    if (formData.items.length <= 1) {
+      toast.error("Comparative Statement must contain at least 1 item.");
+      return;
+    }
+    const updatedItems = formData.items.filter((it) => it.id !== itemId);
+    const evaluatedSuppliers = formData.suppliers.map((s) => {
+      const summary = calculateSupplierSummary(s.supplierId, updatedItems, s);
+      return { ...s, ...summary };
+    });
+    setFormData((prev) => ({
+      ...prev,
+      items: updatedItems,
+      suppliers: evaluatedSuppliers,
+    }));
+    toast.info("Item removed from comparison matrix.");
   };
 
   const handleDelete = (id: string) => {
@@ -1476,6 +1518,19 @@ export default function ComparativeStatementPage() {
                           <tr key={cs.id} className="hover:bg-slate-50/80 transition group">
                             <td className="py-3.5 px-4">
                               <div className="font-semibold text-indigo-600">{csNum}</div>
+                              {Array.isArray((cs as any).supplierCsIds) && (cs as any).supplierCsIds.length > 0 && (
+                                <div className="flex flex-wrap gap-1 mt-1">
+                                  {(cs as any).supplierCsIds.map((sc: any) => (
+                                    <span
+                                      key={sc.csId}
+                                      className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-mono text-[10px] font-bold"
+                                      title={sc.supplierName}
+                                    >
+                                      {sc.csId}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
                               <div className="text-xs text-slate-400 flex items-center gap-1 mt-0.5">
                                 <Calendar className="w-3 h-3" />
                                 {cs.csDate}
@@ -1788,6 +1843,9 @@ export default function ComparativeStatementPage() {
                           <th className="py-2.5 px-3 border-r border-slate-200 w-16 text-right">
                             Qty
                           </th>
+                          <th className="py-2.5 px-3 border-r border-slate-200 w-24 text-right">
+                            Base Qty
+                          </th>
                           {viewSuppliers.map((s) => (
                             <th
                               key={s.supplierId}
@@ -1847,6 +1905,9 @@ export default function ComparativeStatementPage() {
                               </td>
                               <td className="py-2.5 px-3 border-r border-slate-200 text-right font-bold text-slate-900">
                                 {item.quantity}
+                              </td>
+                              <td className="py-2.5 px-3 border-r border-slate-200 text-right font-mono font-bold text-indigo-700 whitespace-nowrap">
+                                {((item.quantity || 0) * (item.conversionFactor ?? 1)).toLocaleString()} {item.uom}
                               </td>
 
                               {viewSuppliers.map((s) => {
@@ -2353,61 +2414,19 @@ export default function ComparativeStatementPage() {
                             className="w-full text-xs px-2 py-1 bg-white border border-slate-200 rounded"
                           />
                         </div>
-                        <div className="col-span-2 pt-1 border-t border-slate-200/80">
-                          <div className="flex items-center justify-between mb-1">
-                            <span className="text-[10px] font-semibold text-slate-600 flex items-center gap-1">
-                              <Paperclip className="w-3 h-3 text-indigo-500" />
-                              Supplier Attachments ({(s.attachments || []).length})
-                            </span>
-                            <label className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded cursor-pointer transition">
-                              <Upload className="w-2.5 h-2.5" />
-                              Upload
-                              <input
-                                type="file"
-                                className="hidden"
-                                onChange={(e) => {
-                                  const file = e.target.files?.[0];
-                                  if (!file) return;
-                                  const nextAtts = [
-                                    ...(s.attachments || []),
-                                    {
-                                      id: `satt-${Date.now()}`,
-                                      fileName: file.name,
-                                      fileSize: `${Math.max(1, Math.round(file.size / 1024))} KB`,
-                                      uploadedAt: new Date().toISOString().split("T")[0],
-                                    },
-                                  ];
-                                  handleSupplierChargeChange(s.supplierId, "attachments", nextAtts);
-                                  e.target.value = "";
-                                  toast.success(`Attached ${file.name} for ${s.supplierName}`);
-                                }}
-                              />
-                            </label>
-                          </div>
-                          {(s.attachments || []).length > 0 && (
-                            <div className="space-y-1">
-                              {(s.attachments || []).map((att: any) => (
-                                <div
-                                  key={att.id}
-                                  className="flex items-center justify-between bg-white px-2 py-1 rounded border border-slate-200 text-[10px]"
-                                >
-                                  <span className="truncate max-w-[160px] text-slate-700 font-medium">
-                                    {att.fileName}
-                                  </span>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      const nextAtts = (s.attachments || []).filter((a: any) => a.id !== att.id);
-                                      handleSupplierChargeChange(s.supplierId, "attachments", nextAtts);
-                                    }}
-                                    className="text-slate-400 hover:text-rose-600 cursor-pointer"
-                                  >
-                                    <X className="w-3 h-3" />
-                                  </button>
-                                </div>
-                              ))}
-                            </div>
-                          )}
+                        <div className="col-span-2 pt-2 border-t border-slate-200/80 flex items-center justify-between">
+                          <span className="text-[10px] font-semibold text-slate-600">
+                            Supplier Attachments
+                          </span>
+                          <DocumentStorageAttachmentControl
+                            attachments={(s.attachments || []) as any}
+                            onChange={(nextAtts) =>
+                              handleSupplierChargeChange(s.supplierId, "attachments", nextAtts)
+                            }
+                            modalTitle="Document Storage — Material Receive Attachments"
+                            referenceText={`CS: ${formData.csNumber || "Draft"} • Supplier: ${s.supplierName}`}
+                            uploadedByDefault={formData.preparedBy}
+                          />
                         </div>
                       </div>
                     </div>
@@ -2442,6 +2461,8 @@ export default function ComparativeStatementPage() {
                         <th className="py-2.5 px-3 border-r border-slate-200 w-24 text-center">Market Unit (MU)</th>
                         <th className="py-2.5 px-3 border-r border-slate-200 w-36 text-center">Conversion</th>
                         <th className="py-2.5 px-3 border-r border-slate-200 w-16 text-right">Req Qty</th>
+                        <th className="py-2.5 px-3 border-r border-slate-200 w-24 text-right">Base Qty</th>
+                        <th className="py-2.5 px-3 border-r border-slate-200 min-w-[160px]">Recommended Supplier*</th>
                         {formData.suppliers.map((s) => (
                           <th
                             key={s.supplierId}
@@ -2451,6 +2472,7 @@ export default function ComparativeStatementPage() {
                             <div className="text-[10px] text-slate-500 font-normal">Rate, Charges &amp; Total (৳)</div>
                           </th>
                         ))}
+                        <th className="py-2.5 px-2 w-12 text-center">Action</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
@@ -2567,6 +2589,37 @@ export default function ComparativeStatementPage() {
                             </td>
                             <td className="py-2.5 px-3 border-r border-slate-200 text-right font-bold text-slate-900">
                               {item.quantity}
+                            </td>
+                            <td className="py-2.5 px-3 border-r border-slate-200 text-right font-mono font-bold text-indigo-700 whitespace-nowrap">
+                              {((item.quantity || 0) * (item.conversionFactor ?? 1)).toLocaleString()} {item.uom}
+                            </td>
+                            <td className="py-2.5 px-2 border-r border-slate-200">
+                              <select
+                                value={item.assignedSupplierId || ""}
+                                onChange={(e) => {
+                                  const sup = formData.suppliers.find((s) => s.supplierId === e.target.value);
+                                  setFormData((prev) => ({
+                                    ...prev,
+                                    items: prev.items.map((it) =>
+                                      it.id === item.id
+                                        ? {
+                                            ...it,
+                                            assignedSupplierId: e.target.value,
+                                            assignedSupplierName: sup?.supplierName || "",
+                                          }
+                                        : it
+                                    ),
+                                  }));
+                                }}
+                                className="w-full h-7 px-2 text-xs font-semibold bg-white border border-slate-200 rounded focus:outline-none focus:border-indigo-500"
+                              >
+                                <option value="">Select Supplier...</option>
+                                {formData.suppliers.map((s) => (
+                                  <option key={s.supplierId} value={s.supplierId}>
+                                    {s.supplierName}
+                                  </option>
+                                ))}
+                              </select>
                             </td>
 
                             {formData.suppliers.map((s) => {
@@ -2688,6 +2741,16 @@ export default function ComparativeStatementPage() {
                                 </td>
                               );
                             })}
+                            <td className="py-2.5 px-2 text-center">
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveCsItem(item.id)}
+                                className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer"
+                                title="Remove Item"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </td>
                           </tr>
                         );
                       })}
@@ -2854,14 +2917,16 @@ export default function ComparativeStatementPage() {
                       Attach supporting vendor quotations, comparative analysis sheets, or technical documents
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={handleAddAttachment}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-lg transition cursor-pointer"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    + Attach Supporting Document
-                  </button>
+                  <DocumentStorageAttachmentControl
+                    attachments={(formData.attachments || []) as any}
+                    onChange={(nextAtts) =>
+                      setFormData((prev) => ({ ...prev, attachments: nextAtts as any }))
+                    }
+                    modalTitle="Document Storage — Material Receive Attachments"
+                    referenceText={`Comparative Statement: ${formData.csNumber || "Draft"}`}
+                    uploadedByDefault={formData.preparedBy}
+                    buttonLabel="Attachment"
+                  />
                 </div>
 
                 {(!formData.attachments || formData.attachments.length === 0) ? (
@@ -2967,6 +3032,10 @@ export default function ComparativeStatementPage() {
                         : [savedCs, ...statements];
                     setStoredComparativeStatements(updatedList);
                     setStatements(updatedList);
+                    if (viewMode === "create") {
+                      setActiveCsId(csId);
+                      setViewMode("edit");
+                    }
                     setFormData((prev: any) => ({ ...prev, csNumber: csNum, invitations: generatedInvs }));
                     setInvitationModalCs(savedCs);
                     toast.info("CS saved and supplier invitation links generated. Dispatch via Email or WhatsApp to confirm delivery.");
@@ -3397,7 +3466,7 @@ export default function ComparativeStatementPage() {
 
       {/* CS Supplier Invitation Modal */}
       {invitationModalCs && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
+        <div className="fixed inset-0 z-[999] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
           <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-3xl flex flex-col max-h-[85vh] overflow-hidden">
             <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
               <div>

@@ -518,6 +518,7 @@ function LoanRequisitionApprovalPage() {
                         <th className="py-2 px-3">Item Description</th>
                         <th className="py-2 px-3">Specification</th>
                         <th className="py-2 px-3 text-center">UOM</th>
+                        <th className="py-2 px-3 text-right">Stock Qty</th>
                         <th className="py-2 px-3 text-right">Required Qty</th>
                         <th className="py-2 px-3 text-right">Unit Rate (৳)</th>
                         <th className="py-2 px-3 text-right">Total (৳)</th>
@@ -532,6 +533,9 @@ function LoanRequisitionApprovalPage() {
                           </td>
                           <td className="py-2.5 px-3 text-slate-500 text-[11px]">{it.specification || "-"}</td>
                           <td className="py-2.5 px-3 text-center font-bold text-slate-700">{it.uom}</td>
+                          <td className="py-2.5 px-3 text-right font-mono text-slate-600">
+                            {((it as any).availableStock ?? (it as any).currentStock ?? 120).toLocaleString()}
+                          </td>
                           <td className="py-2.5 px-3 text-right font-bold text-slate-900">{it.requiredQty.toLocaleString()}</td>
                           <td className="py-2.5 px-3 text-right font-mono text-slate-600">৳ {it.estimatedUnitPrice.toLocaleString()}</td>
                           <td className="py-2.5 px-3 text-right font-mono font-bold text-slate-900">৳ {it.totalEstimatedValue.toLocaleString()}</td>

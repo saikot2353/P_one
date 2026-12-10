@@ -191,6 +191,7 @@ function MaterialRequisitionApprovalListPage() {
       if (r.id === mr.id) {
         return {
           ...r,
+          items: mr.items || r.items,
           status: "Approved" as MRStatus,
           approvedDate: new Date().toISOString().replace("T", " ").slice(0, 16),
           approvalHistory: [

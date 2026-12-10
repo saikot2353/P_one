@@ -68,6 +68,18 @@ export const nav: NavItem[] = [
         search: { tab: "warehouse-store" },
       },
       {
+        label: "Location Type",
+        to: "/inv-location-type",
+      },
+      {
+        label: "Godown",
+        to: "/inv-godown",
+      },
+      {
+        label: "Store Type",
+        to: "/inv-store-type",
+      },
+      {
         label: "Location/Batch Setup",
         to: "/inventory-configuration",
         search: { tab: "store-location" },
@@ -146,6 +158,10 @@ export const nav: NavItem[] = [
         to: "/procurement-material-receive-list",
       },
       {
+        label: "Material Receive Approval",
+        to: "/inv-receive-mrr-approval",
+      },
+      {
         label: "New Receipt",
         to: "/inv-receive-mrr",
         hidden: true,
@@ -153,6 +169,10 @@ export const nav: NavItem[] = [
       {
         label: "Material Direct Receipt",
         to: "/inv-direct-mrr-list",
+      },
+      {
+        label: "Material Direct Receipt Approval",
+        to: "/inv-receive-direct-approval",
       },
       {
         label: "New Direct Receipt",

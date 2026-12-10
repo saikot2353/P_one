@@ -59,6 +59,7 @@ import {
   MaterialRequisition,
 } from "@/lib/inventory-requisition-issue-data";
 import { resolveExchangedItemName } from "@/lib/po-item-exchange";
+import { DocumentStorageAttachmentControl, DocumentStorageAttachment } from "@/components/shared/DocumentStorageAttachmentControl";
 
 interface BudgetSearch {
   action?: "list" | "create" | "edit" | "view";
@@ -98,6 +99,7 @@ export default function MonthlyBudgetRequisitionPage() {
   // Item Search Modal State
   const [itemSearchOpen, setItemSearchOpen] = useState(false);
   const [itemSearchRowIndex, setItemSearchRowIndex] = useState<number | null>(null);
+  const [budgetAttachments, setBudgetAttachments] = useState<DocumentStorageAttachment[]>([]);
   const [itemSearchQuery, setItemSearchQuery] = useState("");
   const [duplicateAlertItem, setDuplicateAlertItem] = useState<string | null>(null);
 
@@ -1446,6 +1448,12 @@ export default function MonthlyBudgetRequisitionPage() {
                   <Printer className="w-4 h-4" />
                   Preview Report
                 </button>
+                <DocumentStorageAttachmentControl
+                  attachments={budgetAttachments}
+                  onChange={setBudgetAttachments}
+                  modalTitle="Document Storage — Material Receive Attachments"
+                  referenceText={`Monthly Budget Requisition: ${formData.requisitionNumber || "Draft"}`}
+                />
                 <button
                   type="button"
                   onClick={handleBackToList}

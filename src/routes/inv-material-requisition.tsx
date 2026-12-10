@@ -46,6 +46,7 @@ import {
 } from "@/lib/procurement-master-data";
 import { getItemTrackingMode } from "@/lib/item-tracking-utils";
 import { resolveExchangedItemName } from "@/lib/po-item-exchange";
+import { DocumentStorageAttachmentControl, DocumentStorageAttachment } from "@/components/shared/DocumentStorageAttachmentControl";
 import {
   LocationAllocationModal,
   BatchAllocationModal,
@@ -163,6 +164,9 @@ function MaterialRequisitionPage() {
     if (currentMR) return currentMR.department;
     return "Production (Knitting)";
   });
+  const [mrAttachments, setMrAttachments] = useState<DocumentStorageAttachment[]>(
+    () => ((currentMR as any)?.attachments as DocumentStorageAttachment[]) || []
+  );
   const [requestedBy, setRequestedBy] = useState<string>(() => {
     if (currentMR) return currentMR.requestedBy;
     return "Md. Anik Islam (Deputy Manager)";
@@ -780,6 +784,13 @@ function MaterialRequisitionPage() {
               {/* Mode: CREATE / EDIT */}
               {!isReadOnly && (
                 <>
+                  <DocumentStorageAttachmentControl
+                    attachments={mrAttachments}
+                    onChange={setMrAttachments}
+                    readOnly={isReadOnly}
+                    modalTitle="Document Storage — Material Receive Attachments"
+                    referenceText={`Material Requisition: ${currentMR?.mrNumber || "Draft"}`}
+                  />
                   <button
                     type="button"
                     onClick={() => handleSave("Draft")}

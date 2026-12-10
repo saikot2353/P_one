@@ -336,7 +336,6 @@ export default function ServiceApprovalPage() {
                       <th className="py-3 px-4">Company &amp; Dept</th>
                       <th className="py-3 px-4">Requested By</th>
                       <th className="py-3 px-4 text-center">Items</th>
-                      <th className="py-3 px-4 text-right">Est. Amount (৳)</th>
                       <th className="py-3 px-4 text-center">Status</th>
                       <th className="py-3 px-4 text-right">Action</th>
                     </tr>
@@ -357,9 +356,6 @@ export default function ServiceApprovalPage() {
                         <td className="py-3 px-4 text-slate-700">{r.requestedBy}</td>
                         <td className="py-3 px-4 text-center font-semibold">
                           {(r.items || []).length}
-                        </td>
-                        <td className="py-3 px-4 text-right font-mono font-bold text-slate-900">
-                          ৳{(r.totalEstimatedAmount || 0).toLocaleString()}
                         </td>
                         <td className="py-3 px-4 text-center">
                           <span
@@ -390,7 +386,7 @@ export default function ServiceApprovalPage() {
                     ))}
                     {filteredList.length === 0 && (
                       <tr>
-                        <td colSpan={8} className="py-12 text-center text-slate-400">
+                        <td colSpan={7} className="py-12 text-center text-slate-400">
                           No service requisitions found matching your filters.
                         </td>
                       </tr>
@@ -507,8 +503,6 @@ export default function ServiceApprovalPage() {
                         <th className="py-2.5 px-3 w-20 text-center">UOM</th>
                         <th className="py-2.5 px-3 text-right w-24">Req. Qty</th>
                         <th className="py-2.5 px-3 text-right w-28">App. Qty</th>
-                        <th className="py-2.5 px-3 text-right w-28">Est. Rate (৳)</th>
-                        <th className="py-2.5 px-3 text-right w-28">Est. Amount (৳)</th>
                         <th className="py-2.5 px-3">Remarks</th>
                       </tr>
                     </thead>
@@ -585,12 +579,6 @@ export default function ServiceApprovalPage() {
                                   {appQty.toLocaleString()}
                                 </span>
                               )}
-                            </td>
-                            <td className="py-3 px-3 text-right font-mono text-slate-700">
-                              ৳{rate.toLocaleString()}
-                            </td>
-                            <td className="py-3 px-3 text-right font-mono font-bold text-slate-900">
-                              ৳{(appQty * rate).toLocaleString()}
                             </td>
                             <td className="py-3 px-3 text-slate-500">{item.remarks || "—"}</td>
                           </tr>

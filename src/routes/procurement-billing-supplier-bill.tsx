@@ -2,6 +2,7 @@ import { useState, useMemo, useEffect } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { ProcurementSidebar } from "@/components/dashboard/ProcurementSidebar";
 import { ProcurementTopbar } from "@/components/dashboard/ProcurementTopbar";
+import { DocumentStorageAttachmentControl, DocumentStorageAttachment } from "@/components/shared/DocumentStorageAttachmentControl";
 import {
   CreditCard,
   Building2,
@@ -143,6 +144,7 @@ export function SupplierBillPage() {
   );
   const [remarks, setRemarks] = useState("");
   const [currentApprovalStatus, setCurrentApprovalStatus] = useState<SupplierBill["approvalStatus"]>("Draft");
+  const [billAttachments, setBillAttachments] = useState<DocumentStorageAttachment[]>([]);
 
   // Other Charges & Adjustments & Manual Discount & Manual VAT & Tax
   const [otherCharges, setOtherCharges] = useState<number | "">(0);
@@ -2746,15 +2748,13 @@ export function SupplierBillPage() {
                     <div className="text-[10px] text-muted-foreground">Vendor scan • 1.4 MB</div>
                   </div>
                 </div>
-                {!isReadOnly && (
-                  <button
-                    type="button"
-                    onClick={() => toast.info("Uploaded additional invoice document.")}
-                    className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border border-dashed border-border hover:bg-muted/50 cursor-pointer"
-                  >
-                    <Upload className="size-3.5" /> Upload File
-                  </button>
-                )}
+                <DocumentStorageAttachmentControl
+                  attachments={billAttachments}
+                  onChange={setBillAttachments}
+                  readOnly={isReadOnly}
+                  modalTitle="Document Storage — Material Receive Attachments"
+                  referenceText={`Supplier Bill: ${supplierBillNo || "Draft"}`}
+                />
               </div>
             </div>
 

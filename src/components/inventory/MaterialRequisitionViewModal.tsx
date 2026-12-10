@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState, useEffect } from "react";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import {
   X,
@@ -45,6 +45,21 @@ export function MaterialRequisitionViewModal({
   if (!requisition) return null;
 
   const req = requisition;
+  const [approvedQties, setApprovedQties] = useState<Record<string, number>>({});
+
+  useEffect(() => {
+    if (requisition?.items) {
+      const init: Record<string, number> = {};
+      requisition.items.forEach((it, idx) => {
+        const key = it.id || String(idx);
+        init[key] =
+          it.approvedQuantity !== undefined
+            ? Number(it.approvedQuantity)
+            : Number(it.requestedQuantity) || 0;
+      });
+      setApprovedQties(init);
+    }
+  }, [requisition]);
 
   // Extract initials for the square avatar box (e.g. "Md. Anik Islam" -> "AI")
   const getInitials = (name?: string) => {
@@ -357,24 +372,22 @@ export function MaterialRequisitionViewModal({
                     <th className="py-2.5 px-3.5">SPECIFICATION</th>
                     <th className="py-2.5 px-3.5">BRAND / ORIGIN</th>
                     <th className="py-2.5 px-3 text-center w-16">UOM</th>
-                    <th className="py-2.5 px-3.5 text-right">REQ QTY</th>
                     <th className="py-2.5 px-3.5 text-right">STOCK</th>
-                    <th className="py-2.5 px-3.5 text-right text-indigo-700 dark:text-indigo-400">ISSUED</th>
-                    <th className="py-2.5 px-3.5 text-right text-amber-700 dark:text-amber-400">BALANCE</th>
-                    <th className="py-2.5 px-3.5 text-center">STATUS</th>
+                    <th className="py-2.5 px-3.5 text-right">REQ QTY</th>
+                    <th className="py-2.5 px-3.5 text-right text-emerald-700 dark:text-emerald-400">APPROVE QTY</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-xs font-medium">
                   {req.items && req.items.length > 0 ? (
                     req.items.map((item, idx) => {
                       const reqQty = Number(item.requestedQuantity) || 0;
-                      const issQty = Number(item.issuedQuantity) || 0;
-                      const balQty =
-                        item.remainingQuantity !== undefined
-                          ? Number(item.remainingQuantity)
-                          : Math.max(0, reqQty - issQty);
-                      const isComplete = issQty >= reqQty && reqQty > 0;
-                      const isPartial = issQty > 0 && issQty < reqQty;
+                      const key = item.id || String(idx);
+                      const appQty =
+                        approvedQties[key] !== undefined
+                          ? approvedQties[key]
+                          : item.approvedQuantity !== undefined
+                          ? Number(item.approvedQuantity)
+                          : reqQty;
 
                       return (
                         <tr
@@ -423,39 +436,33 @@ export function MaterialRequisitionViewModal({
                             {item.uom}
                           </td>
 
+                          {/* Available Stock (Before REQ QTY) */}
+                          <td className="py-3 px-3.5 text-right font-mono text-slate-600 dark:text-slate-400">
+                            {(item.availableStock ?? 0).toLocaleString()}
+                          </td>
+
                           {/* Requested Qty */}
                           <td className="py-3 px-3.5 text-right font-mono font-bold text-slate-900 dark:text-slate-100">
                             {reqQty.toLocaleString()}
                           </td>
 
-                          {/* Available Stock */}
-                          <td className="py-3 px-3.5 text-right font-mono text-slate-600 dark:text-slate-400">
-                            {(item.availableStock ?? 0).toLocaleString()}
-                          </td>
-
-                          {/* Issued Qty */}
-                          <td className="py-3 px-3.5 text-right font-mono font-bold text-indigo-600 dark:text-indigo-400">
-                            {issQty.toLocaleString()}
-                          </td>
-
-                          {/* Balance / Remaining Qty */}
-                          <td className="py-3 px-3.5 text-right font-mono font-bold text-amber-600 dark:text-amber-400">
-                            {balQty.toLocaleString()}
-                          </td>
-
-                          {/* Status Pill matching the image styling */}
-                          <td className="py-3 px-3.5 text-center">
-                            {isComplete ? (
-                              <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold border bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/60 dark:text-purple-300 dark:border-purple-800">
-                                Fully Issued
-                              </span>
-                            ) : isPartial ? (
-                              <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold border bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-800">
-                                Partially Issued
-                              </span>
+                          {/* Editable Approve Qty (After REQ QTY) */}
+                          <td className="py-3 px-3.5 text-right">
+                            {isApprovalMode ? (
+                              <input
+                                type="number"
+                                min={0}
+                                max={reqQty}
+                                value={appQty}
+                                onChange={(e) => {
+                                  const v = Math.max(0, Math.min(reqQty, Number(e.target.value) || 0));
+                                  setApprovedQties((prev) => ({ ...prev, [key]: v }));
+                                }}
+                                className="w-20 h-7 px-2 text-right font-mono font-bold border border-emerald-300 rounded-md bg-white dark:bg-slate-800 text-emerald-700 dark:text-emerald-300 text-xs outline-none focus:border-emerald-500"
+                              />
                             ) : (
-                              <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold border bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-800">
-                                Pending Issue
+                              <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400">
+                                {appQty.toLocaleString()}
                               </span>
                             )}
                           </td>
@@ -464,7 +471,7 @@ export function MaterialRequisitionViewModal({
                     })
                   ) : (
                     <tr>
-                      <td colSpan={11} className="py-6 text-center text-slate-400">
+                      <td colSpan={9} className="py-6 text-center text-slate-400">
                         No requisition items found in this requisition.
                       </td>
                     </tr>
@@ -475,22 +482,24 @@ export function MaterialRequisitionViewModal({
                 {req.items && req.items.length > 0 && (
                   <tfoot className="bg-slate-50/75 dark:bg-slate-950/50 border-t border-slate-200 dark:border-slate-800 text-[11px] font-bold">
                     <tr>
-                      <td colSpan={6} className="py-2.5 px-3.5 text-right text-slate-600 dark:text-slate-400">
+                      <td colSpan={7} className="py-2.5 px-3.5 text-right text-slate-600 dark:text-slate-400">
                         Total Summary ({req.items.length} items):
                       </td>
                       <td className="py-2.5 px-3.5 text-right font-mono text-slate-900 dark:text-slate-100">
                         {totalRequested.toLocaleString()}
                       </td>
-                      <td className="py-2.5 px-3.5 text-right font-mono text-slate-400">
-                        —
+                      <td className="py-2.5 px-3.5 text-right font-mono text-emerald-700 dark:text-emerald-400">
+                        {req.items
+                          .reduce((sum, it, idx) => {
+                            const key = it.id || String(idx);
+                            const v =
+                              approvedQties[key] !== undefined
+                                ? approvedQties[key]
+                                : it.approvedQuantity ?? it.requestedQuantity ?? 0;
+                            return sum + Number(v);
+                          }, 0)
+                          .toLocaleString()}
                       </td>
-                      <td className="py-2.5 px-3.5 text-right font-mono text-indigo-700 dark:text-indigo-400">
-                        {totalIssued.toLocaleString()}
-                      </td>
-                      <td className="py-2.5 px-3.5 text-right font-mono text-amber-700 dark:text-amber-400">
-                        {totalRemaining.toLocaleString()}
-                      </td>
-                      <td></td>
                     </tr>
                   </tfoot>
                 )}
@@ -671,7 +680,17 @@ export function MaterialRequisitionViewModal({
                 {onApprove && (
                   <button
                     type="button"
-                    onClick={() => onApprove(req)}
+                    onClick={() => {
+                      const updatedItems = (req.items || []).map((it, idx) => {
+                        const key = it.id || String(idx);
+                        const appQty =
+                          approvedQties[key] !== undefined
+                            ? approvedQties[key]
+                            : it.approvedQuantity ?? it.requestedQuantity;
+                        return { ...it, approvedQuantity: appQty };
+                      });
+                      onApprove({ ...req, items: updatedItems });
+                    }}
                     className="h-8.5 px-4 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold transition-all shadow-md shadow-emerald-500/20 flex items-center gap-1.5 cursor-pointer active:scale-95"
                   >
                     <CheckCircle2 className="w-3.5 h-3.5 text-white" />

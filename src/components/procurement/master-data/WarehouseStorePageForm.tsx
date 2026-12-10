@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { WarehouseStore, StorePermissionEmployee } from "@/lib/procurement-master-data";
 import { SearchableSelect } from "@/components/ui/searchable-select";
+import { getStoredStoreTypes } from "@/lib/inventory-master-types";
 
 // Reference master data for Areas (matching company-setup.tsx & add-employee.tsx Working Area options)
 export interface AreaSectionOption {
@@ -355,6 +356,12 @@ export function WarehouseStorePageForm({
     }
   };
 
+  const storeTypeOptions = useMemo(() => {
+    return getStoredStoreTypes()
+      .filter((st) => st.status === "Active")
+      .map((st) => ({ value: st.name, label: st.name }));
+  }, []);
+
   const orgOptions = useMemo(
     () => companyList.map((comp) => ({ value: comp, label: comp })),
     [companyList]
@@ -606,6 +613,20 @@ export function WarehouseStorePageForm({
                   {formErrors.companyAreaSection}
                 </p>
               )}
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold mb-1 text-foreground">
+                Store Type
+              </label>
+              <SearchableSelect
+                options={storeTypeOptions}
+                value={(formData as any).storeType || ""}
+                onChange={(val) => setFormData((prev: any) => ({ ...prev, storeType: val }))}
+                disabled={isView}
+                placeholder="Select Store Type..."
+                className="w-full h-9"
+              />
             </div>
 
             <div>

@@ -38,6 +38,7 @@ import {
   computeLowestPrice,
 } from "@/lib/procurement-requisition-data";
 import { resolveExchangedItemName } from "@/lib/po-item-exchange";
+import { DocumentStorageAttachmentControl } from "@/components/shared/DocumentStorageAttachmentControl";
 
 function getCsApprovalItemPurchaseHistory(item: CSItemQuote) {
   const basePrice = item.targetPrice || item.estimatedPrice || item.estimatedUnitPrice || 350;
@@ -213,22 +214,43 @@ export default function CSApprovalPage() {
 
       const updated = statements.map((cs) => {
         if (cs.id !== selectedCS.id) return cs;
+        let supplierCsIds: any[] | undefined = (cs as any).supplierCsIds;
+        if (decisionType === "Approve") {
+          const baseCsNum = cs.csNumber || "CS-2026-000001";
+          const selectedSupIds = Array.from(
+            new Set(
+              (cs.items || []).map((it) => it.assignedSupplierId).filter(Boolean) as string[]
+            )
+          );
+          const targetSuppliers =
+            selectedSupIds.length > 0
+              ? (cs.suppliers || []).filter((s) => selectedSupIds.includes(s.supplierId))
+              : cs.suppliers || [];
+          supplierCsIds = targetSuppliers.map((sup, i) => ({
+            supplierId: sup.supplierId,
+            supplierName: sup.supplierName,
+            csId: `${baseCsNum}/${String(i + 1).padStart(2, "0")}`,
+          }));
+        }
         return {
           ...cs,
           status: newStatus as any,
+          ...(supplierCsIds ? { supplierCsIds } : {}),
           approvalWorkflow: updatedWorkflow,
           approvalRemarks: decisionRemarks || undefined,
           approvalDate: now.split(" ")[0],
           auditHistory: [
             ...(cs.auditHistory || []),
             {
-              action: `Comparative Statement ${decisionType}d by Purchase Approval Authority`,
+              action: `Comparative Statement ${decisionType}d by Purchase Approval Authority${
+                supplierCsIds?.length ? ` (${supplierCsIds.map((x) => x.csId).join(", ")})` : ""
+              }`,
               date: now,
               user: "Authorized Executive Approver",
               note: decisionRemarks || undefined,
             },
           ],
-        };
+        } as any;
       });
 
       setStoredComparativeStatements(updated);
@@ -561,75 +583,6 @@ export default function CSApprovalPage() {
                     </div>
                   </div>
 
-                  {/* Section 13: Assigned Suppliers */}
-                  {selectedAwardGroups.length > 0 && (
-                    <div className="rounded-xl border border-indigo-200 bg-white p-5 space-y-4 shadow-sm">
-                      <div className="border-b border-slate-200 pb-3">
-                        <h4 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                          <Award className="w-4 h-4 text-amber-500" />
-                          Assigned Suppliers
-                        </h4>
-                        <p className="text-xs text-slate-500 mt-0.5">
-                          Suppliers assigned for procurement under this Comparative Statement
-                        </p>
-                      </div>
-
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        {selectedAwardGroups.map((grp) => (
-                          <div
-                            key={grp.supplierId}
-                            className="p-3.5 rounded-xl border border-indigo-100 bg-indigo-50/30 space-y-2.5 text-xs"
-                          >
-                            <div className="flex items-center justify-between border-b border-indigo-100/70 pb-2">
-                              <span className="font-bold text-slate-900 flex items-center gap-1.5">
-                                <span className="size-2 rounded-full bg-indigo-600 inline-block"></span>
-                                {grp.supplierName}
-                              </span>
-                              <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-indigo-100 text-indigo-800">
-                                {grp.items.length} Products Allocated
-                              </span>
-                            </div>
-
-                            <div className="space-y-1.5">
-                              {grp.items.map((it) => {
-                                const q = it.quotes?.[grp.supplierId];
-                                const itemAmt =
-                                  typeof q?.unitPrice === "number"
-                                    ? q.unitPrice * it.quantity
-                                    : it.estimatedTotalPrice;
-                                return (
-                                  <div
-                                    key={it.id}
-                                    className="flex items-center justify-between text-[11px] text-slate-600 bg-white p-2 rounded border border-indigo-50"
-                                  >
-                                    <div>
-                                      <span className="font-medium text-slate-800">{it.itemName}</span>
-                                      <div className="text-[10px] text-slate-500 mt-0.5">
-                                        {it.specification && <span>Spec: {it.specification} • </span>}
-                                        <span>Origin: {it.origin || "Imported"}</span>
-                                        {it.brand && <span className="text-slate-400"> • Brand: {it.brand}</span>}
-                                      </div>
-                                    </div>
-                                    <div className="font-bold text-slate-900 text-right">
-                                      BDT {itemAmt.toLocaleString("en-BD", { minimumFractionDigits: 2 })}
-                                    </div>
-                                  </div>
-                                );
-                              })}
-                            </div>
-
-                            <div className="pt-2 border-t border-indigo-100 flex justify-between items-center text-xs font-bold text-indigo-950">
-                              <span>Supplier Award Subtotal:</span>
-                              <span>
-                                BDT {grp.totalAmount.toLocaleString("en-BD", { minimumFractionDigits: 2 })}
-                              </span>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
                   {/* Section 14: Comprehensive Item-Wise Quotations Matrix */}
                   <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
                     <div className="p-4 border-b border-slate-200 bg-slate-50/60 flex items-center justify-between">
@@ -654,10 +607,11 @@ export default function CSApprovalPage() {
                               Exchange Item
                             </th>
                             <th className="py-2.5 px-3 border-r border-slate-200 w-16 text-center">UOM</th>
+                            <th className="py-2.5 px-3 border-r border-slate-200 w-20 text-center">Market Unit</th>
+                            <th className="py-2.5 px-3 border-r border-slate-200 w-28 text-center">Conversion</th>
                             <th className="py-2.5 px-3 border-r border-slate-200 w-16 text-right">Qty</th>
-                            <th className="py-2.5 px-3 border-r border-slate-200 w-24 text-right">
-                              PR Est. Rate
-                            </th>
+                            <th className="py-2.5 px-3 border-r border-slate-200 w-24 text-right">Base Qty</th>
+                            <th className="py-2.5 px-3 border-r border-slate-200 min-w-[140px]">Recommended Supplier</th>
                             {viewSuppliers.map((s) => (
                               <th
                                 key={s.supplierId}
@@ -723,11 +677,20 @@ export default function CSApprovalPage() {
                                 <td className="py-2.5 px-3 border-r border-slate-200 text-center font-medium text-slate-600">
                                   {item.uom}
                                 </td>
+                                <td className="py-2.5 px-3 border-r border-slate-200 text-center font-semibold text-indigo-700">
+                                  {item.marketUnit || item.uom}
+                                </td>
+                                <td className="py-2.5 px-3 border-r border-slate-200 text-center font-mono text-[11px] text-slate-600">
+                                  {item.conversion || `1 ${item.marketUnit || item.uom} = ${item.conversionFactor ?? 1} ${item.uom}`}
+                                </td>
                                 <td className="py-2.5 px-3 border-r border-slate-200 text-right font-bold text-slate-900">
                                   {item.quantity}
                                 </td>
-                                <td className="py-2.5 px-3 border-r border-slate-200 text-right text-slate-600 font-medium">
-                                  {(item.estimatedUnitPrice ?? 0).toLocaleString()}
+                                <td className="py-2.5 px-3 border-r border-slate-200 text-right font-mono font-bold text-indigo-700 whitespace-nowrap">
+                                  {((item.quantity || 0) * (item.conversionFactor ?? 1)).toLocaleString()} {item.uom}
+                                </td>
+                                <td className="py-2.5 px-3 border-r border-slate-200 font-semibold text-slate-800">
+                                  {item.assignedSupplierName || selectedCS.recommendedSupplierName || "—"}
                                 </td>
 
                                 {viewSuppliers.map((s) => {
@@ -780,14 +743,42 @@ export default function CSApprovalPage() {
                     </div>
                   </div>
 
-                  {/* Section 15: CS Approval Attachment */}
-                  <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-3">
+                  {/* Section 15: CS & Per-Supplier Attachments */}
+                  <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4">
                     <div className="flex items-center justify-between border-b border-slate-100 pb-2">
                       <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-2">
                         <Paperclip className="w-4 h-4 text-indigo-600" />
-                        CS Attachments ({(selectedCS.attachments || []).length})
+                        CS &amp; Supplier Attachments
                       </h3>
-                      <span className="text-[11px] text-slate-500">Supporting documents submitted with CS</span>
+                      <DocumentStorageAttachmentControl
+                        attachments={(selectedCS.attachments || []) as any}
+                        readOnly
+                        modalTitle="Document Storage — Material Receive Attachments"
+                        referenceText={`Comparative Statement: ${selectedCS.csNumber}`}
+                        buttonLabel="CS Attachments"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                      {viewSuppliers.map((sup) => (
+                        <div
+                          key={sup.supplierId}
+                          className="p-3 rounded-xl border border-slate-200 bg-slate-50/60 flex items-center justify-between gap-2 text-xs"
+                        >
+                          <div className="min-w-0">
+                            <div className="font-bold text-slate-900 truncate">{sup.supplierName}</div>
+                            <div className="text-[11px] text-slate-500 truncate">
+                              {sup.remarks ? `Remarks: ${sup.remarks}` : `Ref: ${sup.quotationRef}`}
+                            </div>
+                          </div>
+                          <DocumentStorageAttachmentControl
+                            attachments={(sup.attachments || []) as any}
+                            readOnly
+                            modalTitle="Document Storage — Material Receive Attachments"
+                            referenceText={`CS: ${selectedCS.csNumber} • Supplier: ${sup.supplierName}`}
+                          />
+                        </div>
+                      ))}
                     </div>
 
                     {(!selectedCS.attachments || selectedCS.attachments.length === 0) ? (

@@ -57,6 +57,7 @@ import {
 } from "@/lib/procurement-master-data";
 import { employeesData } from "@/routes/personnel-list";
 import { resolveExchangedItemName } from "@/lib/po-item-exchange";
+import { DocumentStorageAttachmentControl } from "@/components/shared/DocumentStorageAttachmentControl";
 
 interface PRSearch {
   action?: "list" | "create" | "edit" | "view";
@@ -1421,16 +1422,32 @@ function PurchaseRequisitionPage() {
                     <h2 className="text-sm font-bold text-foreground">Supporting Attachments</h2>
                   </div>
 
-                  {pageMode !== "view" && (
-                    <button
-                      type="button"
-                      onClick={handleAddAttachment}
-                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border/80 bg-card hover:bg-muted text-foreground text-xs font-bold transition cursor-pointer"
-                    >
-                      <Plus className="size-3.5" />
-                      <span>Add Attachment</span>
-                    </button>
-                  )}
+                  <DocumentStorageAttachmentControl
+                    attachments={formAttachments.map((a) => ({
+                      id: a.id,
+                      title: a.attachmentName,
+                      fileName: a.fileName,
+                      fileSize: a.fileSize,
+                      note: a.attachmentType,
+                      uploadedBy: a.uploadedBy,
+                    }))}
+                    onChange={(next) =>
+                      setFormAttachments(
+                        next.map((a) => ({
+                          id: a.id,
+                          attachmentName: a.title || a.fileName,
+                          attachmentType: (a.note as any) || "Supporting Document",
+                          fileName: a.fileName,
+                          fileSize: a.fileSize || "1.0 MB",
+                          uploadedBy: a.uploadedBy || "Current User",
+                          uploadedDate: new Date().toISOString().split("T")[0],
+                        }))
+                      )
+                    }
+                    readOnly={pageMode === "view"}
+                    modalTitle="Document Storage — Material Receive Attachments"
+                    referenceText={`Purchase Requisition: ${formData.prNumber || "Draft"}`}
+                  />
                 </div>
 
                 {formAttachments.length === 0 ? (

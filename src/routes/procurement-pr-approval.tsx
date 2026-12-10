@@ -697,14 +697,16 @@ export default function PurchaseRequisitionApprovalPage() {
                               <td className="py-3 px-3 text-right">
                                 <button
                                   type="button"
-                                  onClick={() => {
+                                  onClick={(e) => {
+                                    e.preventDefault();
+                                    e.stopPropagation();
                                     const storeA = Math.round(currentStockQty * 0.53);
                                     const storeB = Math.round(currentStockQty * 0.33);
                                     const storeC = Math.max(0, currentStockQty - storeA - storeB);
-                                    const company = (selectedPr as any)?.companyName || (selectedPr as any)?.company || "Pakiza Knit Composite Ltd";
+                                    const company = (selectedPR as any)?.companyName || (selectedPR as any)?.company || "Pakiza Knit Composite Ltd";
                                     setStockModal({
                                       open: true,
-                                      itemName: item.itemName,
+                                      itemName: item.itemName || "Item",
                                       stockQty: currentStockQty,
                                       uom: item.uom || "Units",
                                       stores: [
@@ -959,8 +961,14 @@ export default function PurchaseRequisitionApprovalPage() {
           )}
           {/* Stock Quantity Breakdown Modal */}
           {stockModal && stockModal.open && (
-            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
-              <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-2xl p-5 overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+            <div
+              className="fixed inset-0 z-[999] flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs"
+              onClick={() => setStockModal(null)}
+            >
+              <div
+                className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-2xl p-5 overflow-hidden animate-in fade-in zoom-in-95 duration-200"
+                onClick={(e) => e.stopPropagation()}
+              >
                 <div className="flex items-center justify-between pb-3 border-b border-slate-200">
                   <div>
                     <h3 className="text-sm font-bold text-slate-900">Stock Quantity Breakdown</h3>

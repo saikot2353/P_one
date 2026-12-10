@@ -50,6 +50,7 @@ import {
 } from "@/lib/procurement-requisition-data";
 import { getOrgAreaSections } from "@/components/procurement/master-data/WarehouseStorePageForm";
 import { upsertPOItemExchange } from "@/lib/po-item-exchange";
+import { DocumentStorageAttachmentControl } from "@/components/shared/DocumentStorageAttachmentControl";
 import {
   PurchaseOrder,
   POItem,
@@ -228,7 +229,7 @@ export function PurchaseOrderWorkOrderPage() {
           }
         }
       }
-    } catch (e) {}
+    } catch (e) { }
     const combined = Array.from(new Set([...DEFAULT_COMPANIES, ...orgs]));
     return combined.map((c) => ({ value: c, label: c }));
   }, []);
@@ -329,7 +330,7 @@ export function PurchaseOrderWorkOrderPage() {
           }
         }
       }
-    } catch (e) {}
+    } catch (e) { }
     const seen = new Set<string>();
     const options: { value: string; label: string }[] = [];
     list.forEach((p) => {
@@ -572,7 +573,7 @@ export function PurchaseOrderWorkOrderPage() {
         setDepartment(existing.department);
         setCreationMethod(
           existing.creationMethod ||
-            (existing.csId ? "Comparative Statement" : existing.prIds?.length ? "Purchase Requisition" : "Direct Purchase Order / Work Order")
+          (existing.csId ? "Comparative Statement" : existing.prIds?.length ? "Purchase Requisition" : "Direct Purchase Order / Work Order")
         );
         setSelectedPRs(existing.prIds || []);
         setSelectedSRs((existing as any).srIds || []);
@@ -1680,11 +1681,10 @@ export function PurchaseOrderWorkOrderPage() {
 
               <div className="flex items-center gap-2">
                 <span
-                  className={`text-[10px] font-extrabold px-2.5 py-0.5 rounded-full border ${
-                    isViewMode
-                      ? "bg-emerald-500/10 text-emerald-600 border-emerald-500/20"
-                      : "bg-slate-500/10 text-slate-500 border-slate-500/20"
-                  }`}
+                  className={`text-[10px] font-extrabold px-2.5 py-0.5 rounded-full border ${isViewMode
+                    ? "bg-emerald-500/10 text-emerald-600 border-emerald-500/20"
+                    : "bg-slate-500/10 text-slate-500 border-slate-500/20"
+                    }`}
                 >
                   Status: {isViewMode ? "Approved" : "Draft"}
                 </span>
@@ -1708,13 +1708,13 @@ export function PurchaseOrderWorkOrderPage() {
                   },
                   ...(procConfig.isCSRequired
                     ? [
-                        {
-                          id: "Comparative Statement",
-                          title: "Comparative Statement",
-                          desc: "Bind vendor & rates from approved CS",
-                          icon: FileSpreadsheet,
-                        },
-                      ]
+                      {
+                        id: "Comparative Statement",
+                        title: "Comparative Statement",
+                        desc: "Bind vendor & rates from approved CS",
+                        icon: FileSpreadsheet,
+                      },
+                    ]
                     : []),
                   {
                     id: "Direct Purchase Order / Work Order",
@@ -1724,13 +1724,13 @@ export function PurchaseOrderWorkOrderPage() {
                   },
                   ...(docType === "Work Order"
                     ? [
-                        {
-                          id: "Service Requisition",
-                          title: "Service Requisition",
-                          desc: "Generate Work Order from approved Service Req",
-                          icon: Wrench,
-                        },
-                      ]
+                      {
+                        id: "Service Requisition",
+                        title: "Service Requisition",
+                        desc: "Generate Work Order from approved Service Req",
+                        icon: Wrench,
+                      },
+                    ]
                     : []),
                 ].map((m) => {
                   const isSelected = creationMethod === m.id;
@@ -1741,18 +1741,16 @@ export function PurchaseOrderWorkOrderPage() {
                       type="button"
                       disabled={isViewMode}
                       onClick={() => handleCreationMethodChange(m.id as any)}
-                      className={`p-3.5 rounded-xl border text-left transition flex items-start gap-3 cursor-pointer disabled:cursor-not-allowed ${
-                        isSelected
-                          ? "border-blue-500/60 bg-blue-50/40 dark:bg-blue-950/20 ring-1 ring-blue-500/30"
-                          : "border-border/80 bg-muted/20 hover:bg-muted/40"
-                      }`}
+                      className={`p-3.5 rounded-xl border text-left transition flex items-start gap-3 cursor-pointer disabled:cursor-not-allowed ${isSelected
+                        ? "border-blue-500/60 bg-blue-50/40 dark:bg-blue-950/20 ring-1 ring-blue-500/30"
+                        : "border-border/80 bg-muted/20 hover:bg-muted/40"
+                        }`}
                     >
                       <div
-                        className={`p-2 rounded-lg shrink-0 ${
-                          isSelected
-                            ? "bg-blue-600 text-white"
-                            : "bg-muted text-muted-foreground"
-                        }`}
+                        className={`p-2 rounded-lg shrink-0 ${isSelected
+                          ? "bg-blue-600 text-white"
+                          : "bg-muted text-muted-foreground"
+                          }`}
                       >
                         <Icon className="size-4" />
                       </div>
@@ -2000,9 +1998,8 @@ export function PurchaseOrderWorkOrderPage() {
                   {creationMethod === "Purchase Requisition" ? (
                     <div
                       onClick={() => !isViewMode && setPrSearchOpen(true)}
-                      className={`w-full min-h-[34px] px-2.5 py-1 bg-background border border-border/80 rounded-lg text-xs flex flex-wrap items-center gap-1 ${
-                        !isViewMode ? "hover:border-blue-500 cursor-pointer" : "cursor-default"
-                      }`}
+                      className={`w-full min-h-[34px] px-2.5 py-1 bg-background border border-border/80 rounded-lg text-xs flex flex-wrap items-center gap-1 ${!isViewMode ? "hover:border-blue-500 cursor-pointer" : "cursor-default"
+                        }`}
                     >
                       {selectedPRs.length > 0 ? (
                         selectedPRs.map((prNo) => (
@@ -2087,9 +2084,8 @@ export function PurchaseOrderWorkOrderPage() {
                     {creationMethod === "Service Requisition" ? (
                       <div
                         onClick={() => !isViewMode && setSrSearchOpen(true)}
-                        className={`w-full min-h-[34px] px-2.5 py-1 bg-background border border-border/80 rounded-lg text-xs flex flex-wrap items-center gap-1 ${
-                          !isViewMode ? "hover:border-blue-500 cursor-pointer" : "cursor-default"
-                        }`}
+                        className={`w-full min-h-[34px] px-2.5 py-1 bg-background border border-border/80 rounded-lg text-xs flex flex-wrap items-center gap-1 ${!isViewMode ? "hover:border-blue-500 cursor-pointer" : "cursor-default"
+                          }`}
                       >
                         {selectedSRs.length > 0 ? (
                           selectedSRs.map((srNo) => (
@@ -2750,17 +2746,31 @@ export function PurchaseOrderWorkOrderPage() {
                   <h2 className="text-sm font-bold text-foreground">Supporting Attachments</h2>
                 </div>
 
-                {!isViewMode && (
-                  <label className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border/80 bg-card hover:bg-muted text-foreground text-xs font-bold transition cursor-pointer">
-                    <Upload className="size-3.5" />
-                    <span>Upload Document</span>
-                    <input
-                      type="file"
-                      className="hidden"
-                      onChange={handleFileUpload}
-                    />
-                  </label>
-                )}
+                <DocumentStorageAttachmentControl
+                  attachments={attachments.map((a) => ({
+                    id: a.id,
+                    title: a.documentName || a.fileName,
+                    fileName: a.fileName,
+                    fileSize: a.fileSize,
+                    note: a.description,
+                  }))}
+                  onChange={(next) =>
+                    setAttachments(
+                      next.map((a) => ({
+                        id: a.id,
+                        documentType: "Supporting Document",
+                        documentName: a.title || a.fileName,
+                        fileName: a.fileName,
+                        fileSize: a.fileSize || "1.0 MB",
+                        description: a.note || "",
+                      }))
+                    )
+                  }
+                  readOnly={isViewMode}
+                  modalTitle="Document Storage — Material Receive Attachments"
+                  referenceText={`${docType}: ${orderNumber}`}
+                  uploadedByDefault={prepareBy}
+                />
               </div>
 
               {attachments.length === 0 ? (
@@ -2905,17 +2915,16 @@ export function PurchaseOrderWorkOrderPage() {
                           setSelectedPRs([...selectedPRs, pr.prNumber]);
                         }
                       }}
-                      className={`p-3 rounded-xl border text-xs cursor-pointer transition flex items-center justify-between ${
-                        isChecked
-                          ? "bg-blue-50/80 dark:bg-blue-950/40 border-blue-500"
-                          : "bg-muted/10 border-border hover:bg-muted/30"
-                      }`}
+                      className={`p-3 rounded-xl border text-xs cursor-pointer transition flex items-center justify-between ${isChecked
+                        ? "bg-blue-50/80 dark:bg-blue-950/40 border-blue-500"
+                        : "bg-muted/10 border-border hover:bg-muted/30"
+                        }`}
                     >
                       <div className="flex items-center gap-3">
                         <input
                           type="checkbox"
                           checked={isChecked}
-                          onChange={() => {}}
+                          onChange={() => { }}
                           className="size-4 accent-blue-600 rounded cursor-pointer shrink-0"
                         />
                         <div>
@@ -3025,11 +3034,10 @@ export function PurchaseOrderWorkOrderPage() {
                         populateItemsFromCS(cs.csNumber);
                         toast.success(`Selected CS ${cs.csNumber}. Supplier locked.`);
                       }}
-                      className={`p-3 rounded-xl border cursor-pointer transition flex items-center justify-between ${
-                        isSelected
-                          ? "bg-purple-50/80 dark:bg-purple-950/40 border-purple-500"
-                          : "bg-muted/10 border-border hover:bg-muted/30"
-                      }`}
+                      className={`p-3 rounded-xl border cursor-pointer transition flex items-center justify-between ${isSelected
+                        ? "bg-purple-50/80 dark:bg-purple-950/40 border-purple-500"
+                        : "bg-muted/10 border-border hover:bg-muted/30"
+                        }`}
                     >
                       <div className="space-y-1">
                         {/* 2. CS ID, Date, Supplier, Amount */}
@@ -3141,9 +3149,8 @@ export function PurchaseOrderWorkOrderPage() {
                             setSupplierModalOpen(false);
                             toast.success(`Selected vendor "${s.vendorName}".`);
                           }}
-                          className={`hover:bg-muted/30 transition cursor-pointer ${
-                            isSelected ? "bg-blue-50/70 dark:bg-blue-950/40" : ""
-                          }`}
+                          className={`hover:bg-muted/30 transition cursor-pointer ${isSelected ? "bg-blue-50/70 dark:bg-blue-950/40" : ""
+                            }`}
                         >
                           <td className="py-2.5 px-3 font-bold text-foreground">
                             {s.vendorName}
@@ -3167,11 +3174,10 @@ export function PurchaseOrderWorkOrderPage() {
                                 setSupplierModalOpen(false);
                                 toast.success(`Selected vendor "${s.vendorName}".`);
                               }}
-                              className={`h-7 px-3 text-[11px] font-bold rounded-lg cursor-pointer transition shadow-2xs whitespace-nowrap shrink-0 ${
-                                isSelected
-                                  ? "bg-emerald-600 text-white"
-                                  : "bg-blue-600 hover:bg-blue-700 text-white"
-                              }`}
+                              className={`h-7 px-3 text-[11px] font-bold rounded-lg cursor-pointer transition shadow-2xs whitespace-nowrap shrink-0 ${isSelected
+                                ? "bg-emerald-600 text-white"
+                                : "bg-blue-600 hover:bg-blue-700 text-white"
+                                }`}
                             >
                               {isSelected ? "Selected" : "Select"}
                             </button>
@@ -3193,12 +3199,12 @@ export function PurchaseOrderWorkOrderPage() {
                       (s.address && s.address.toLowerCase().includes(q))
                     );
                   }).length === 0 && (
-                    <tr>
-                      <td colSpan={6} className="py-8 text-center text-xs text-muted-foreground">
-                        No suppliers found matching your query &ldquo;{modalSupplierQuery}&rdquo;.
-                      </td>
-                    </tr>
-                  )}
+                      <tr>
+                        <td colSpan={6} className="py-8 text-center text-xs text-muted-foreground">
+                          No suppliers found matching your query &ldquo;{modalSupplierQuery}&rdquo;.
+                        </td>
+                      </tr>
+                    )}
                 </tbody>
               </table>
             </div>
@@ -3548,11 +3554,10 @@ export function PurchaseOrderWorkOrderPage() {
                         setSelectedSRs(next);
                         populateItemsFromSRs(next);
                       }}
-                      className={`p-3 rounded-xl border cursor-pointer transition flex items-center justify-between text-xs ${
-                        isTagged
-                          ? "border-indigo-500 bg-indigo-50/50 dark:bg-indigo-950/30"
-                          : "border-border hover:bg-muted/30"
-                      }`}
+                      className={`p-3 rounded-xl border cursor-pointer transition flex items-center justify-between text-xs ${isTagged
+                        ? "border-indigo-500 bg-indigo-50/50 dark:bg-indigo-950/30"
+                        : "border-border hover:bg-muted/30"
+                        }`}
                     >
                       <div>
                         <div className="font-mono font-bold text-indigo-700 dark:text-indigo-400">
@@ -3563,11 +3568,10 @@ export function PurchaseOrderWorkOrderPage() {
                         </div>
                       </div>
                       <span
-                        className={`px-2.5 py-1 rounded-lg text-[10px] font-bold ${
-                          isTagged
-                            ? "bg-indigo-600 text-white"
-                            : "bg-muted text-muted-foreground"
-                        }`}
+                        className={`px-2.5 py-1 rounded-lg text-[10px] font-bold ${isTagged
+                          ? "bg-indigo-600 text-white"
+                          : "bg-muted text-muted-foreground"
+                          }`}
                       >
                         {isTagged ? "Tagged" : "+ Tag"}
                       </span>
@@ -3662,11 +3666,11 @@ export function PurchaseOrderWorkOrderPage() {
                     const inAnotherRow =
                       exchangeTargetRow.type === "PO"
                         ? poItems.some(
-                            (row) => row.id !== exchangeTargetRow.rowId && row.itemCode === it.itemCode
-                          )
+                          (row) => row.id !== exchangeTargetRow.rowId && row.itemCode === it.itemCode
+                        )
                         : woItems.some(
-                            (row) => row.id !== exchangeTargetRow.rowId && row.serviceCode === it.itemCode
-                          );
+                          (row) => row.id !== exchangeTargetRow.rowId && row.serviceCode === it.itemCode
+                        );
                     const cat = it.category || it.categoryName || it.itemCategory || "General Items";
                     return (
                       <tr

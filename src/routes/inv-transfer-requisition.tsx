@@ -35,6 +35,8 @@ import {
   saveTransferRequisition,
 } from "@/lib/inventory-stock-management-data";
 import { getAvailableStockForItem } from "@/lib/inventory-requisition-issue-data";
+import { getOrgAreaSections } from "@/components/procurement/master-data/WarehouseStorePageForm";
+import { DocumentStorageAttachmentControl, DocumentStorageAttachment } from "@/components/shared/DocumentStorageAttachmentControl";
 import {
   DEFAULT_WAREHOUSES,
   DEFAULT_ITEMS,
@@ -152,7 +154,42 @@ function TransferRequisitionFormPage() {
     return list.length > 0 ? list : warehouses;
   }, [warehouses, requestedFromCompany]);
 
+  // Dynamic Area options based on each selected Company
+  const requestedFromAreaOptions = useMemo(() => {
+    const list = getOrgAreaSections(requestedFromCompany);
+    const areas = list.filter((o) => o.type === "area");
+    return (areas.length > 0 ? areas : list).map((a) => a.value);
+  }, [requestedFromCompany]);
+
+  const requisitioningAreaOptions = useMemo(() => {
+    const list = getOrgAreaSections(requisitioningCompany);
+    const areas = list.filter((o) => o.type === "area");
+    return (areas.length > 0 ? areas : list).map((a) => a.value);
+  }, [requisitioningCompany]);
+
+  const [requestedFromArea, setRequestedFromArea] = useState<string>(
+    () => (existingReq as any)?.requestedFromArea || ""
+  );
+  const [requisitioningArea, setRequisitioningArea] = useState<string>(
+    () => (existingReq as any)?.requisitioningArea || ""
+  );
+
+  useEffect(() => {
+    if (requestedFromAreaOptions.length > 0 && !requestedFromAreaOptions.includes(requestedFromArea)) {
+      setRequestedFromArea(requestedFromAreaOptions[0]);
+    }
+  }, [requestedFromAreaOptions, requestedFromArea]);
+
+  useEffect(() => {
+    if (requisitioningAreaOptions.length > 0 && !requisitioningAreaOptions.includes(requisitioningArea)) {
+      setRequisitioningArea(requisitioningAreaOptions[0]);
+    }
+  }, [requisitioningAreaOptions, requisitioningArea]);
+
   // Items State
+  const [trAttachments, setTrAttachments] = useState<DocumentStorageAttachment[]>(
+    () => ((existingReq as any)?.attachments as DocumentStorageAttachment[]) || []
+  );
   const [items, setItems] = useState<TransferRequisitionItem[]>(() => {
     if (existingReq) return existingReq.items;
     return [
@@ -290,11 +327,14 @@ function TransferRequisitionFormPage() {
       requisitionDate,
       transferType,
       requisitioningCompany,
+      ...({ requisitioningArea } as any),
       requisitioningStore,
       requestedFromCompany,
+      ...({ requestedFromArea } as any),
       requestedFromStore,
       requestedBy,
       remarks,
+      ...({ attachments: trAttachments } as any),
       totalItems: items.length,
       totalRequiredQty,
       totalEstimatedValue,
@@ -571,6 +611,13 @@ function TransferRequisitionFormPage() {
                     </>
                   ) : (
                     <>
+                      <DocumentStorageAttachmentControl
+                        attachments={trAttachments}
+                        onChange={setTrAttachments}
+                        readOnly={isViewMode}
+                        modalTitle="Document Storage — Material Receive Attachments"
+                        referenceText={`Transfer Requisition: ${requisitionNumber}`}
+                      />
                       <button
                         type="button"
                         onClick={() => handleSaveRequisition("Draft")}
@@ -625,7 +672,7 @@ function TransferRequisitionFormPage() {
                 <span className="text-[11px] font-bold text-amber-800 uppercase tracking-wider block">
                   Requested From Entity (Goods Provider / Source)
                 </span>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
                     <label className="block text-[11px] font-bold mb-1 text-slate-700">
                       Requested From Company <span className="text-rose-500">*</span>
@@ -644,6 +691,24 @@ function TransferRequisitionFormPage() {
                       {MASTER_COMPANIES.filter((mc) => mc.name !== requisitioningCompany).map((mc) => (
                         <option key={mc.id} value={mc.name}>
                           {mc.name} ({mc.code})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold mb-1 text-slate-700">
+                      Area
+                    </label>
+                    <select
+                      disabled={isViewMode}
+                      value={requestedFromArea}
+                      onChange={(e) => setRequestedFromArea(e.target.value)}
+                      className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-medium focus:border-blue-500 outline-none disabled:bg-slate-50"
+                    >
+                      {requestedFromAreaOptions.map((ar) => (
+                        <option key={ar} value={ar}>
+                          {ar}
                         </option>
                       ))}
                     </select>
@@ -674,7 +739,7 @@ function TransferRequisitionFormPage() {
                 <span className="text-[11px] font-bold text-blue-800 uppercase tracking-wider block">
                   Requisitioning Entity (Goods Recipient)
                 </span>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
                     <label className="block text-[11px] font-bold mb-1 text-slate-700">
                       Requisitioning Company <span className="text-rose-500">*</span>
@@ -693,6 +758,24 @@ function TransferRequisitionFormPage() {
                       {MASTER_COMPANIES.filter((mc) => mc.name !== requestedFromCompany).map((mc) => (
                         <option key={mc.id} value={mc.name}>
                           {mc.name} ({mc.code})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold mb-1 text-slate-700">
+                      Area
+                    </label>
+                    <select
+                      disabled={isViewMode}
+                      value={requisitioningArea}
+                      onChange={(e) => setRequisitioningArea(e.target.value)}
+                      className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-medium focus:border-blue-500 outline-none disabled:bg-slate-50"
+                    >
+                      {requisitioningAreaOptions.map((ar) => (
+                        <option key={ar} value={ar}>
+                          {ar}
                         </option>
                       ))}
                     </select>
@@ -795,6 +878,11 @@ function TransferRequisitionFormPage() {
                     <th className="py-2.5 px-3 w-16 text-center">UOM</th>
                     <th className="py-2.5 px-3 w-28 text-right bg-blue-50/60 text-blue-900 font-bold">Available Stock</th>
                     <th className="py-2.5 px-3 w-28 text-right">Required Qty</th>
+                    {(isApprovalMode || existingReq?.status === "Approved") && (
+                      <th className="py-2.5 px-3 w-28 text-right bg-emerald-50/70 text-emerald-900 font-bold">
+                        Approved Qty
+                      </th>
+                    )}
                     <th className="py-2.5 px-3 min-w-[150px]">Remarks</th>
                     {!isViewMode && <th className="py-2.5 px-3 w-12 text-center">Action</th>}
                   </tr>
@@ -836,6 +924,30 @@ function TransferRequisitionFormPage() {
                           />
                         )}
                       </td>
+                      {(isApprovalMode || existingReq?.status === "Approved") && (
+                        <td className="py-2.5 px-3 text-right bg-emerald-50/30">
+                          {isApprovalMode ? (
+                            <input
+                              type="number"
+                              min="0"
+                              max={it.requiredQty}
+                              value={(it as any).approvedQty ?? it.requiredQty}
+                              onChange={(e) => {
+                                const val = Number(e.target.value) || 0;
+                                if (val > it.requiredQty) {
+                                  toast.error(`Approved Qty (${val}) cannot exceed Required Qty (${it.requiredQty})`);
+                                }
+                                handleUpdateItem(it.id, "approvedQty" as any, Math.min(val, it.requiredQty));
+                              }}
+                              className="w-24 h-8 px-2 rounded border border-emerald-300 text-right font-bold text-emerald-900 focus:border-emerald-500 outline-none text-xs bg-white"
+                            />
+                          ) : (
+                            <span className="font-bold text-emerald-900">
+                              {((it as any).approvedQty ?? it.requiredQty).toLocaleString()}
+                            </span>
+                          )}
+                        </td>
+                      )}
                       <td className="py-2.5 px-3">
                         {isViewMode ? (
                           <span className="text-slate-500 text-[11px]">{it.remarks || "-"}</span>
