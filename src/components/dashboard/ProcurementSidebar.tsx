@@ -163,6 +163,10 @@ export const nav: NavItem[] = [
         label: "Service Requisition",
         to: "/procurement-service-requisition",
       },
+      {
+        label: "Service Approval",
+        to: "/procurement-service-approval",
+      },
     ],
   },
   {

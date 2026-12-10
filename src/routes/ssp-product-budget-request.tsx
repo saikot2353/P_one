@@ -60,6 +60,7 @@ import {
   getStoredMaterialRequisitions,
   MaterialRequisition,
 } from "@/lib/inventory-requisition-issue-data";
+import { resolveExchangedItemName } from "@/lib/po-item-exchange";
 
 interface BudgetSearch {
   action?: "list" | "create" | "edit" | "view";
@@ -1036,6 +1037,7 @@ export default function SSPProductBudgetRequestPage() {
                       <tr className="border-b border-slate-200 bg-slate-100/75 font-semibold text-slate-600 uppercase tracking-wider text-[11px]">
                         <th className="py-2.5 px-3 w-10">#</th>
                         <th className="py-2.5 px-3 min-w-[200px]">Item Name</th>
+                        <th className="py-2.5 px-3 min-w-[160px]">Exchange Item</th>
                         <th className="py-2.5 px-3 min-w-[150px]">Specification</th>
                         <th className="py-2.5 px-3 w-28">Brand</th>
                         <th className="py-2.5 px-3 w-28">Origin</th>
@@ -1054,6 +1056,23 @@ export default function SSPProductBudgetRequestPage() {
                         <tr key={item.id} className="hover:bg-slate-50/80 transition">
                           <td className="py-3 px-3 text-slate-400 font-medium">{idx + 1}</td>
                           <td className="py-3 px-3 font-semibold text-slate-900">{item.itemName}</td>
+                          <td className="py-3 px-3">
+                            {(() => {
+                              const exName = resolveExchangedItemName({
+                                itemCode: item.itemCode,
+                                itemName: item.itemName,
+                                prNumbers: item.prId ? [item.prId] : undefined,
+                                budgetReqId: activeRequisition.budgetRequisitionNo || activeRequisition.id,
+                              });
+                              return exName ? (
+                                <span className="font-semibold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-200">
+                                  {exName}
+                                </span>
+                              ) : (
+                                <span className="text-slate-400">—</span>
+                              );
+                            })()}
+                          </td>
                           <td className="py-3 px-3 text-slate-600">{item.specification || (item as any).specifications || "—"}</td>
                           <td className="py-3 px-3 text-slate-600">{item.brand || "Standard OEM"}</td>
                           <td className="py-3 px-3 text-slate-600">{item.origin || "Imported"}</td>

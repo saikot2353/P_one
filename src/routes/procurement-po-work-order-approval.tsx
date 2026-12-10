@@ -44,6 +44,39 @@ import {
   getStoredWoItems,
   syncReceiveListWithOrders,
 } from "@/lib/procurement-order-inventory-data";
+import { resolveExchangedItemName } from "@/lib/po-item-exchange";
+
+function getPoApprovalItemPurchaseHistory(item: {
+  itemCode?: string;
+  itemName?: string;
+  uom?: string;
+  unitPrice?: number;
+}) {
+  const basePrice = item.unitPrice || 500;
+  return [
+    {
+      supplierName: "Dhaka Industrial Supplies Ltd.",
+      purchaseDate: "2026-01-18",
+      purchaseQty: 50,
+      purchaseRate: Number((basePrice * 0.96).toFixed(2)),
+      purchaseAmount: Math.round(50 * basePrice * 0.96),
+    },
+    {
+      supplierName: "Bengal Poly & Paper Mills Ltd.",
+      purchaseDate: "2025-10-12",
+      purchaseQty: 120,
+      purchaseRate: Number((basePrice * 1.02).toFixed(2)),
+      purchaseAmount: Math.round(120 * basePrice * 1.02),
+    },
+    {
+      supplierName: "Apex Materials & Packing Corp",
+      purchaseDate: "2025-06-25",
+      purchaseQty: 80,
+      purchaseRate: Number((basePrice * 0.93).toFixed(2)),
+      purchaseAmount: Math.round(80 * basePrice * 0.93),
+    },
+  ];
+}
 import { PurchaseOrderReportModal, PurchaseOrderReportData } from "@/components/procurement/PurchaseOrderReportModal";
 
 export const Route = createFileRoute("/procurement-po-work-order-approval")({
@@ -136,6 +169,12 @@ export function PurchaseOrderWorkOrderApprovalPage() {
 
   // Approval Action Modal State
   const [actionModalOpen, setActionModalOpen] = useState(false);
+  const [historyModalItem, setHistoryModalItem] = useState<{
+    itemCode: string;
+    itemName: string;
+    uom?: string;
+    unitPrice?: number;
+  } | null>(null);
   const [activeAction, setActiveAction] = useState<"Approve" | "Return for Correction" | "Reject Order">("Approve");
   const [actionComments, setActionComments] = useState("");
 
@@ -621,6 +660,7 @@ export function PurchaseOrderWorkOrderApprovalPage() {
                         <tr className="bg-muted/70 text-muted-foreground text-[10px] uppercase tracking-wider border-b border-border whitespace-nowrap">
                           <th className="py-2.5 px-3 w-10 text-center font-bold">SL</th>
                           <th className="py-2.5 px-3 font-bold">Item Name &amp; Code</th>
+                          <th className="py-2.5 px-3 font-bold min-w-[150px]">Exchange Item</th>
                           <th className="py-2.5 px-3 font-bold">Specification</th>
                           <th className="py-2.5 px-3 font-bold">Brand / Origin</th>
                           <th className="py-2.5 px-3 w-16 font-bold text-center">SKU UOM</th>
@@ -629,9 +669,11 @@ export function PurchaseOrderWorkOrderApprovalPage() {
                           <th className="py-2.5 px-3 w-24 text-right font-bold">Order Qty</th>
                           <th className="py-2.5 px-3 w-24 text-right font-bold text-blue-600 dark:text-blue-400">Base Qty</th>
                           <th className="py-2.5 px-3 w-28 text-right font-bold">Unit Price</th>
+                          <th className="py-2.5 px-3 w-32 text-right font-bold">Price Variance (%)</th>
                           <th className="py-2.5 px-3 w-20 text-right font-bold">Discount</th>
                           <th className="py-2.5 px-3 w-20 text-right font-bold">VAT</th>
                           <th className="py-2.5 px-3 w-20 text-right font-bold">Tax</th>
+                          <th className="py-2.5 px-3 w-24 text-right font-bold">Other Charges</th>
                           <th className="py-2.5 px-3 w-28 text-right font-bold">Total Amount</th>
                         </tr>
                       </thead>
@@ -647,8 +689,46 @@ export function PurchaseOrderWorkOrderApprovalPage() {
                                 {idx + 1}
                               </td>
                               <td className="py-2 px-3">
-                                <div className="font-bold text-foreground">{item.itemName}</div>
+                                <div className="flex items-center gap-1.5">
+                                  <div className="font-bold text-foreground">{item.itemName}</div>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setHistoryModalItem({
+                                        itemCode: item.itemCode,
+                                        itemName: item.itemName,
+                                        uom: marketUnit,
+                                        unitPrice: item.unitPrice,
+                                      })
+                                    }
+                                    className="size-5 rounded bg-amber-100 hover:bg-amber-200 text-amber-800 text-[10px] font-bold flex items-center justify-center cursor-pointer transition border border-amber-300 shrink-0"
+                                    title={`View purchase price history for ${item.itemName} (H)`}
+                                  >
+                                    H
+                                  </button>
+                                </div>
                                 <div className="font-mono text-[10px] text-muted-foreground">{item.itemCode}</div>
+                              </td>
+                              <td className="py-2 px-3">
+                                {(() => {
+                                  const wasExchangedOnRow =
+                                    (item as any).originalItemCode &&
+                                    (item as any).originalItemCode !== item.itemCode;
+                                  const exName = wasExchangedOnRow
+                                    ? item.itemName
+                                    : resolveExchangedItemName({
+                                        itemCode: (item as any).originalItemCode || item.itemCode,
+                                        itemName: (item as any).originalItemName || item.itemName,
+                                        prNumbers: selectedOrder.prIds,
+                                      });
+                                  return exName ? (
+                                    <span className="font-semibold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-200">
+                                      {exName}
+                                    </span>
+                                  ) : (
+                                    <span className="text-muted-foreground">—</span>
+                                  );
+                                })()}
                               </td>
                               <td className="py-2 px-3 text-[11px] text-muted-foreground max-w-[180px] truncate" title={item.specification}>
                                 {item.specification || "—"}
@@ -674,6 +754,35 @@ export function PurchaseOrderWorkOrderApprovalPage() {
                               <td className="py-2 px-3 text-right font-mono text-muted-foreground whitespace-nowrap">
                                 ৳{item.unitPrice.toLocaleString()} <span className="text-[10px] text-muted-foreground">/ {marketUnit}</span>
                               </td>
+                              <td className="py-2 px-3 text-right whitespace-nowrap">
+                                {(() => {
+                                  const hist = getPoApprovalItemPurchaseHistory({
+                                    itemCode: item.itemCode,
+                                    itemName: item.itemName,
+                                    uom: marketUnit,
+                                    unitPrice: item.unitPrice,
+                                  });
+                                  const lastRate = hist[0]?.purchaseRate || item.unitPrice || 1;
+                                  const diffPct = lastRate > 0 ? ((item.unitPrice - lastRate) / lastRate) * 100 : 0;
+                                  const isHigher = diffPct > 0.01;
+                                  const isLower = diffPct < -0.01;
+                                  return (
+                                    <span
+                                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold font-mono ${
+                                        isHigher
+                                          ? "bg-rose-50 text-rose-700 border border-rose-200"
+                                          : isLower
+                                          ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                          : "bg-slate-100 text-slate-600"
+                                      }`}
+                                      title={`Last Purchase Rate: ৳${lastRate.toLocaleString()}`}
+                                    >
+                                      {isHigher ? "+" : ""}
+                                      {diffPct.toFixed(1)}% {isHigher ? "Higher" : isLower ? "Lower" : "Same"}
+                                    </span>
+                                  );
+                                })()}
+                              </td>
                               <td className="py-2 px-3 text-right font-mono text-rose-600 whitespace-nowrap">
                                 {item.discount ? `-৳${Number(item.discount).toLocaleString()}` : "৳0"}
                               </td>
@@ -683,6 +792,9 @@ export function PurchaseOrderWorkOrderApprovalPage() {
                               <td className="py-2 px-3 text-right font-mono text-muted-foreground whitespace-nowrap">
                                 {item.taxRate ? `${item.taxRate}% (৳${(item.taxAmount || 0).toLocaleString()})` : (item.taxAmount ? `৳${Number(item.taxAmount).toLocaleString()}` : "—")}
                               </td>
+                              <td className="py-2 px-3 text-right font-mono text-muted-foreground whitespace-nowrap">
+                                ৳{((item as any).otherCharges || 0).toLocaleString()}
+                              </td>
                               <td className="py-2 px-3 text-right font-mono font-bold text-foreground whitespace-nowrap">
                                 ৳{item.lineTotal.toLocaleString()}
                               </td>
@@ -691,7 +803,7 @@ export function PurchaseOrderWorkOrderApprovalPage() {
                         })}
                         {currentPoItems.length === 0 && (
                           <tr>
-                            <td colSpan={14} className="py-8 text-center text-xs text-muted-foreground">
+                            <td colSpan={17} className="py-8 text-center text-xs text-muted-foreground">
                               No Material items recorded for this Purchase Order.
                             </td>
                           </tr>
@@ -706,12 +818,15 @@ export function PurchaseOrderWorkOrderApprovalPage() {
                         <tr className="bg-muted/70 text-muted-foreground text-[10px] uppercase tracking-wider border-b border-border whitespace-nowrap">
                           <th className="py-2.5 px-3 w-10 text-center font-bold">SL</th>
                           <th className="py-2.5 px-3 min-w-[200px] font-bold">Service / Work Name</th>
+                          <th className="py-2.5 px-3 min-w-[150px] font-bold">Exchange Item</th>
                           <th className="py-2.5 px-3 min-w-[220px] font-bold">Specification</th>
                           <th className="py-2.5 px-3 text-center w-20 font-bold">UOM</th>
                           <th className="py-2.5 px-3 text-right w-24 font-bold">Work Qty</th>
                           <th className="py-2.5 px-3 text-right min-w-[110px] w-28 font-bold">Unit Rate (৳)</th>
+                          <th className="py-2.5 px-3 text-right min-w-[120px] font-bold">Price Variance (%)</th>
                           <th className="py-2.5 px-3 text-right min-w-[80px] w-20 font-bold">VAT (%)</th>
                           <th className="py-2.5 px-3 text-right min-w-[80px] w-20 font-bold">Tax (%)</th>
+                          <th className="py-2.5 px-3 text-right min-w-[100px] w-24 font-bold">Other Charges</th>
                           <th className="py-2.5 px-3 text-right w-28 font-bold">Total (৳)</th>
                         </tr>
                       </thead>
@@ -722,8 +837,46 @@ export function PurchaseOrderWorkOrderApprovalPage() {
                               {idx + 1}
                             </td>
                             <td className="py-2.5 px-3">
-                              <div className="font-bold text-foreground">{item.serviceName}</div>
+                              <div className="flex items-center gap-1.5">
+                                <div className="font-bold text-foreground">{item.serviceName}</div>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setHistoryModalItem({
+                                      itemCode: item.serviceCode,
+                                      itemName: item.serviceName,
+                                      uom: item.uom,
+                                      unitPrice: item.unitRate,
+                                    })
+                                  }
+                                  className="size-5 rounded bg-amber-100 hover:bg-amber-200 text-amber-800 text-[10px] font-bold flex items-center justify-center cursor-pointer transition border border-amber-300 shrink-0"
+                                  title={`View purchase price history for ${item.serviceName} (H)`}
+                                >
+                                  H
+                                </button>
+                              </div>
                               <div className="text-[10px] text-muted-foreground font-mono">{item.serviceCode}</div>
+                            </td>
+                            <td className="py-2.5 px-3">
+                              {(() => {
+                                const wasExchangedOnRow =
+                                  (item as any).originalItemCode &&
+                                  (item as any).originalItemCode !== item.serviceCode;
+                                const exName = wasExchangedOnRow
+                                  ? item.serviceName
+                                  : resolveExchangedItemName({
+                                      itemCode: (item as any).originalItemCode || item.serviceCode,
+                                      itemName: (item as any).originalItemName || item.serviceName,
+                                      prNumbers: selectedOrder.prIds,
+                                    });
+                                return exName ? (
+                                  <span className="font-semibold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-200">
+                                    {exName}
+                                  </span>
+                                ) : (
+                                  <span className="text-muted-foreground">—</span>
+                                );
+                              })()}
                             </td>
                             <td className="py-2.5 px-3 text-muted-foreground text-xs">
                               {item.workDescription || item.specification || "—"}
@@ -739,11 +892,43 @@ export function PurchaseOrderWorkOrderApprovalPage() {
                             <td className="py-2.5 px-2 text-right font-mono text-muted-foreground">
                               ৳{(item.unitRate || 0).toLocaleString()}
                             </td>
+                            <td className="py-2.5 px-2 text-right whitespace-nowrap">
+                              {(() => {
+                                const rate = item.unitRate || 0;
+                                const hist = getPoApprovalItemPurchaseHistory({
+                                  itemCode: item.serviceCode,
+                                  itemName: item.serviceName,
+                                  uom: item.uom,
+                                  unitPrice: rate,
+                                });
+                                const lastRate = hist[0]?.purchaseRate || rate || 1;
+                                const diffPct = lastRate > 0 ? ((rate - lastRate) / lastRate) * 100 : 0;
+                                const isHigher = diffPct > 0.01;
+                                const isLower = diffPct < -0.01;
+                                return (
+                                  <span
+                                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold font-mono ${
+                                      isHigher
+                                        ? "bg-rose-50 text-rose-700 border border-rose-200"
+                                        : isLower
+                                        ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                        : "bg-slate-100 text-slate-600"
+                                    }`}
+                                  >
+                                    {isHigher ? "+" : ""}
+                                    {diffPct.toFixed(1)}% {isHigher ? "Higher" : isLower ? "Lower" : "Same"}
+                                  </span>
+                                );
+                              })()}
+                            </td>
                             <td className="py-2.5 px-2 text-right font-mono font-bold text-blue-600 dark:text-blue-400">
                               {item.vatRate != null ? `${item.vatRate}%` : "5%"}
                             </td>
                             <td className="py-2.5 px-2 text-right font-mono font-bold text-amber-600 dark:text-amber-400">
                               {item.taxRate != null ? `${item.taxRate}%` : "0%"}
+                            </td>
+                            <td className="py-2.5 px-2 text-right font-mono text-muted-foreground">
+                              ৳{((item as any).otherCharges || 0).toLocaleString()}
                             </td>
                             <td className="py-2.5 px-3 text-right font-mono font-bold text-foreground">
                               ৳{(item.lineTotal || 0).toLocaleString()}
@@ -752,7 +937,7 @@ export function PurchaseOrderWorkOrderApprovalPage() {
                         ))}
                         {currentWoItems.length === 0 && (
                           <tr>
-                            <td colSpan={9} className="py-8 text-center text-xs text-muted-foreground">
+                            <td colSpan={12} className="py-8 text-center text-xs text-muted-foreground">
                               No Service lines recorded for this Work Order.
                             </td>
                           </tr>
@@ -1239,6 +1424,70 @@ export function PurchaseOrderWorkOrderApprovalPage() {
         onClose={() => setPdfPreviewOrder(null)}
         order={pdfReportData}
       />
+
+      {/* Item-wise Purchase History Modal */}
+      {historyModalItem && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-background border border-border rounded-xl shadow-2xl w-full max-w-2xl overflow-hidden">
+            <div className="px-5 py-3.5 bg-amber-500/10 border-b border-border flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-bold text-foreground">Purchase Price History</h3>
+                <p className="text-[11px] text-muted-foreground">
+                  {historyModalItem.itemName} ({historyModalItem.itemCode})
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setHistoryModalItem(null)}
+                className="size-7 rounded-lg hover:bg-muted text-muted-foreground flex items-center justify-center transition cursor-pointer"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+            <div className="p-5">
+              <div className="border border-border rounded-lg overflow-hidden">
+                <table className="w-full text-xs">
+                  <thead>
+                    <tr className="bg-muted/50 border-b border-border text-[11px] font-semibold text-muted-foreground">
+                      <th className="py-2 px-3 text-left">Supplier Name</th>
+                      <th className="py-2 px-3 text-left">Purchase Date</th>
+                      <th className="py-2 px-3 text-right">Purchase Quantity</th>
+                      <th className="py-2 px-3 text-right">Purchase Rate / Price</th>
+                      <th className="py-2 px-3 text-right">Purchase Amount</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border/60">
+                    {getPoApprovalItemPurchaseHistory(historyModalItem).map((hist, i) => (
+                      <tr key={i} className="hover:bg-muted/20">
+                        <td className="py-2.5 px-3 font-medium text-foreground">{hist.supplierName}</td>
+                        <td className="py-2.5 px-3 text-muted-foreground font-mono">{hist.purchaseDate}</td>
+                        <td className="py-2.5 px-3 text-right font-mono font-medium">
+                          {hist.purchaseQty} {historyModalItem.uom || "PCS"}
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-mono text-emerald-600 font-bold">
+                          ৳{hist.purchaseRate.toLocaleString()}
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-mono font-bold text-foreground">
+                          ৳{hist.purchaseAmount.toLocaleString()}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            <div className="px-5 py-3 bg-muted/20 border-t border-border flex justify-end">
+              <button
+                type="button"
+                onClick={() => setHistoryModalItem(null)}
+                className="px-4 py-1.5 bg-secondary text-secondary-foreground rounded-lg text-xs font-semibold hover:bg-secondary/80 transition cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

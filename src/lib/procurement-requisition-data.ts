@@ -1794,6 +1794,8 @@ export interface CSSupplierQuote {
   otherCharges: number;
   finalPayableAmount: number;
   rank: number;
+  remarks?: string;
+  attachments?: Array<{ id: string; fileName: string; fileSize?: string; uploadedAt?: string }>;
 }
 
 export interface CSItemQuote {
@@ -1801,10 +1803,16 @@ export interface CSItemQuote {
   prItemId: string;
   itemCode: string;
   itemName: string;
+  originalItemCode?: string;
+  originalItemName?: string;
+  exchangedItemName?: string;
   specification?: string;
   brand?: string;
   origin?: string;
   uom: string;
+  marketUnit?: string;
+  conversionFactor?: number;
+  conversion?: string;
   quantity: number;
   estimatedUnitPrice: number;
   estimatedTotalPrice: number;
@@ -1819,6 +1827,10 @@ export interface CSItemQuote {
     {
       unitPrice: number | null | "NA";
       totalPrice: number;
+      discountAmount?: number;
+      vatPercentage?: number;
+      taxPercentage?: number;
+      otherCharges?: number;
       deliveryDays?: number;
       compliance: "Compliant" | "Partial" | "Non-Compliant";
       remarks?: string;
@@ -1853,11 +1865,59 @@ export function calculateSupplierSummary(
   }
 ) {
   let grossAmount = 0;
-  for (const item of (items || [])) {
+  let itemDiscountSum = 0;
+  let itemVatSum = 0;
+  let itemTaxSum = 0;
+  let itemOtherSum = 0;
+  let hasItemLevelCharges = false;
+
+  for (const item of items || []) {
     const q = item.quotes?.[supplierId];
     if (q && typeof q.unitPrice === "number") {
-      grossAmount += q.unitPrice * (item.quantity || 1);
+      const base = q.unitPrice * (item.quantity || 1);
+      grossAmount += base;
+
+      const hasFields =
+        q.discountAmount !== undefined ||
+        q.vatPercentage !== undefined ||
+        q.taxPercentage !== undefined ||
+        q.otherCharges !== undefined;
+      if (hasFields) {
+        hasItemLevelCharges = true;
+        const disc = Number(q.discountAmount) || 0;
+        const net = Math.max(0, base - disc);
+        const vatAmt = (net * (Number(q.vatPercentage) || 0)) / 100;
+        const taxAmt = (net * (Number(q.taxPercentage) || 0)) / 100;
+        const other = Number(q.otherCharges) || 0;
+        itemDiscountSum += disc;
+        itemVatSum += vatAmt;
+        itemTaxSum += taxAmt;
+        itemOtherSum += other;
+      }
     }
+  }
+
+  if (hasItemLevelCharges) {
+    const discountAmount = itemDiscountSum;
+    const netQuotedAmount = Math.max(0, grossAmount - discountAmount);
+    const vatAmount = itemVatSum;
+    const taxAmount = itemTaxSum;
+    const otherCharges = itemOtherSum;
+    const vatPercentage = netQuotedAmount > 0 ? Number(((vatAmount / netQuotedAmount) * 100).toFixed(2)) : 0;
+    const taxPercentage = netQuotedAmount > 0 ? Number(((taxAmount / netQuotedAmount) * 100).toFixed(2)) : 0;
+    const finalPayableAmount = netQuotedAmount + vatAmount + taxAmount + otherCharges;
+
+    return {
+      grossAmount,
+      discountAmount,
+      netQuotedAmount,
+      vatPercentage,
+      vatAmount,
+      taxPercentage,
+      taxAmount,
+      otherCharges,
+      finalPayableAmount,
+    };
   }
 
   const discountAmount = Number(supplierInfo.discountAmount) || 0;
@@ -1873,7 +1933,9 @@ export function calculateSupplierSummary(
     grossAmount,
     discountAmount,
     netQuotedAmount,
+    vatPercentage,
     vatAmount,
+    taxPercentage,
     taxAmount,
     otherCharges,
     finalPayableAmount,

@@ -41,6 +41,11 @@ import {
   ChevronDown,
   Percent,
   History,
+  Mail,
+  MessageCircle,
+  Copy,
+  Link2,
+  Upload,
 } from "lucide-react";
 
 function getItemPurchaseHistory(item: CSItemQuote) {
@@ -93,9 +98,15 @@ import {
   DEFAULT_WAREHOUSES,
   PaymentTermsMaster,
   DEFAULT_PAYMENT_TERMS,
+  DEFAULT_ITEMS,
+  DEFAULT_UOMS,
 } from "@/lib/procurement-master-data";
 import { employeesData } from "@/routes/personnel-list";
 import { ComparativeStatementReportModal } from "@/components/procurement/ComparativeStatementReportModal";
+import { getOrgAreaSections } from "@/components/procurement/master-data/WarehouseStorePageForm";
+import { SearchableSelect } from "@/components/ui/searchable-select";
+import { formatWhatsAppPhone } from "@/lib/supplier-onboarding-data";
+import { upsertPOItemExchange } from "@/lib/po-item-exchange";
 
 interface CSSearch {
   action?: "list" | "create" | "edit" | "view";
@@ -158,6 +169,33 @@ export default function ComparativeStatementPage() {
   const [reportTargetCS, setReportTargetCS] = useState<ComparativeStatement | null>(null);
   const [supplierModalOpen, setSupplierModalOpen] = useState(false);
   const [supplierSearchQuery, setSupplierSearchQuery] = useState("");
+  const [exchangeRowId, setExchangeRowId] = useState<string | null>(null);
+  const [exchangeSearchQuery, setExchangeSearchQuery] = useState("");
+  const [exchangeCategoryFilter, setExchangeCategoryFilter] = useState("All");
+  const [invitationModalCs, setInvitationModalCs] = useState<ComparativeStatement | null>(null);
+
+  const companyOptions = useMemo(() => {
+    const defaults = [
+      "Pakiza Knit Composite Ltd.",
+      "Pakiza Software Limited",
+      "Pakiza Apparels Ltd",
+      "Pakiza Spinning Mills Ltd",
+      "Pakiza Dyeing & Printing Industries Ltd",
+    ];
+    let orgs: string[] = [];
+    try {
+      if (typeof window !== "undefined") {
+        const raw = localStorage.getItem("hris_organizations");
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) {
+            orgs = parsed.map((o: any) => o.nameEng || o.name || o.shortName).filter(Boolean);
+          }
+        }
+      }
+    } catch {}
+    return Array.from(new Set([...defaults, ...orgs])).map((c) => ({ value: c, label: c }));
+  }, []);
 
   type CSFormData = Omit<ComparativeStatement, "id"> & {
     items: CSItemQuote[];
@@ -202,10 +240,103 @@ export default function ComparativeStatementPage() {
     negotiatedTotal: 0,
     estimatedSavings: 0,
     status: "Draft",
+    submissionDeadline: new Date(Date.now() + 7 * 86400000).toISOString().split("T")[0],
+    area: "PAL-Fabric Dyeing",
+    invitations: [],
     approvalWorkflow: [],
     attachments: [],
     auditHistory: [],
-  });
+  } as any);
+
+  const areaOptions = useMemo(() => {
+    const orgAreas = getOrgAreaSections(formData.organization || "Pakiza Knit Composite Ltd.");
+    const onlyAreas = orgAreas.filter((o) => o.type === "area");
+    const list = onlyAreas.length > 0 ? onlyAreas : orgAreas;
+    return list.map((a) => ({ value: a.value, label: a.value }));
+  }, [formData.organization]);
+
+  useEffect(() => {
+    if (areaOptions.length === 0) return;
+    const currentArea = (formData as any).area;
+    if (!currentArea || !areaOptions.some((a) => a.value === currentArea)) {
+      setFormData((prev: any) => ({ ...prev, area: areaOptions[0].value }));
+    }
+  }, [areaOptions]);
+
+  const exchangeCatalogItems = useMemo(() => {
+    const masterItems = getStoredData("cripton_master_items", DEFAULT_ITEMS) as any[];
+    return masterItems.filter((i) => !i.status || i.status === "Active");
+  }, []);
+
+  const exchangeCategories = useMemo(() => {
+    const cats = new Set<string>();
+    exchangeCatalogItems.forEach((it) => {
+      const cat = it.category || it.categoryName || it.itemCategory || "General Items";
+      if (cat) cats.add(cat);
+    });
+    return ["All", ...Array.from(cats).sort()];
+  }, [exchangeCatalogItems]);
+
+  const filteredExchangeItems = useMemo(() => {
+    const q = exchangeSearchQuery.trim().toLowerCase();
+    return exchangeCatalogItems.filter((it) => {
+      const cat = it.category || it.categoryName || it.itemCategory || "General Items";
+      if (exchangeCategoryFilter !== "All" && cat !== exchangeCategoryFilter) return false;
+      if (!q) return true;
+      return (
+        (it.itemName || "").toLowerCase().includes(q) ||
+        (it.itemCode || "").toLowerCase().includes(q) ||
+        (it.specification || "").toLowerCase().includes(q) ||
+        (it.brand || "").toLowerCase().includes(q) ||
+        cat.toLowerCase().includes(q)
+      );
+    });
+  }, [exchangeCatalogItems, exchangeSearchQuery, exchangeCategoryFilter]);
+
+  const handleExchangeCsItem = (selectedItem: any) => {
+    if (!exchangeRowId) return;
+    const target = formData.items.find((it) => it.id === exchangeRowId);
+    if (!target) return;
+
+    const origCode = target.originalItemCode || target.itemCode;
+    const origName = target.originalItemName || target.itemName;
+
+    const linkedPrNumbers = (formData.linkedPRs || []).map((p) => p.prNumber).filter(Boolean);
+    upsertPOItemExchange({
+      orderNumber: formData.csNumber || `CS-${Date.now()}`,
+      prNumbers: linkedPrNumbers,
+      originalItemCode: origCode,
+      originalItemName: origName,
+      exchangedItemCode: selectedItem.itemCode,
+      exchangedItemName: selectedItem.itemName,
+    });
+
+    const newUom = selectedItem.uom || target.uom || "PCS";
+    const updatedItems = formData.items.map((it) => {
+      if (it.id !== exchangeRowId) return it;
+      return {
+        ...it,
+        originalItemCode: origCode,
+        originalItemName: origName,
+        exchangedItemName: selectedItem.itemName,
+        itemCode: selectedItem.itemCode,
+        itemName: selectedItem.itemName,
+        specification: selectedItem.specification || it.specification,
+        brand: selectedItem.brand || it.brand || "OEM",
+        origin: selectedItem.origin || it.origin || "Bangladesh",
+        uom: newUom,
+        marketUnit: newUom,
+        conversionFactor: 1,
+        conversion: `1 ${newUom} = 1 ${newUom}`,
+      };
+    });
+
+    setFormData((prev) => ({ ...prev, items: updatedItems }));
+    toast.success(`Exchanged "${target.itemName}" with "${selectedItem.itemName}".`);
+    setExchangeRowId(null);
+    setExchangeSearchQuery("");
+    setExchangeCategoryFilter("All");
+  };
 
   const activeCS = useMemo(() => {
     return statements.find((s) => s.id === activeCsId) || null;
@@ -811,13 +942,22 @@ export default function ComparativeStatementPage() {
       const existingQuote = item.quotes[supplierId] || {
         unitPrice: null,
         totalPrice: 0,
+        discountAmount: 0,
+        vatPercentage: 0,
+        taxPercentage: 0,
+        otherCharges: 0,
         deliveryDays: 14,
         compliance: "Compliant" as const,
         remarks: "",
       };
 
-      const totalPrice =
-        typeof parsedPrice === "number" ? parsedPrice * item.quantity : 0;
+      const base = typeof parsedPrice === "number" ? parsedPrice * item.quantity : 0;
+      const disc = Number(existingQuote.discountAmount) || 0;
+      const net = Math.max(0, base - disc);
+      const vatAmt = (net * (Number(existingQuote.vatPercentage) || 0)) / 100;
+      const taxAmt = (net * (Number(existingQuote.taxPercentage) || 0)) / 100;
+      const other = Number(existingQuote.otherCharges) || 0;
+      const totalPrice = typeof parsedPrice === "number" ? net + vatAmt + taxAmt + other : 0;
 
       return {
         ...item,
@@ -846,6 +986,68 @@ export default function ComparativeStatementPage() {
       const rankIdx = rankedSuppliers.findIndex((rs) => rs.supplierId === s.supplierId);
       return { ...s, rank: rankIdx + 1 };
     });
+
+    setFormData((prev) => ({
+      ...prev,
+      items: updatedItems,
+      suppliers: finalSuppliers,
+    }));
+  };
+
+  // Modify Item-Wise Supplier Quotation Charges (Discount, VAT %, Tax %, Other Charges)
+  const handleItemQuoteChargeChange = (
+    itemId: string,
+    supplierId: string,
+    field: "discountAmount" | "vatPercentage" | "taxPercentage" | "otherCharges",
+    rawVal: string
+  ) => {
+    const num = Math.max(0, parseFloat(rawVal) || 0);
+    const updatedItems = formData.items.map((item) => {
+      if (item.id !== itemId) return item;
+      const existingQuote = item.quotes[supplierId] || {
+        unitPrice: null,
+        totalPrice: 0,
+        discountAmount: 0,
+        vatPercentage: 0,
+        taxPercentage: 0,
+        otherCharges: 0,
+        deliveryDays: 14,
+        compliance: "Compliant" as const,
+        remarks: "",
+      };
+      const updatedQuote = { ...existingQuote, [field]: num };
+      const base =
+        typeof updatedQuote.unitPrice === "number"
+          ? updatedQuote.unitPrice * item.quantity
+          : 0;
+      const disc = Number(updatedQuote.discountAmount) || 0;
+      const net = Math.max(0, base - disc);
+      const vatAmt = (net * (Number(updatedQuote.vatPercentage) || 0)) / 100;
+      const taxAmt = (net * (Number(updatedQuote.taxPercentage) || 0)) / 100;
+      const other = Number(updatedQuote.otherCharges) || 0;
+      updatedQuote.totalPrice =
+        typeof updatedQuote.unitPrice === "number" ? net + vatAmt + taxAmt + other : 0;
+
+      return {
+        ...item,
+        quotes: {
+          ...item.quotes,
+          [supplierId]: updatedQuote,
+        },
+      };
+    });
+
+    const evaluatedSuppliers = formData.suppliers.map((s) => {
+      const summary = calculateSupplierSummary(s.supplierId, updatedItems, s);
+      return { ...s, ...summary };
+    });
+    const rankedSuppliers = [...evaluatedSuppliers].sort(
+      (a, b) => a.finalPayableAmount - b.finalPayableAmount
+    );
+    const finalSuppliers = evaluatedSuppliers.map((s) => ({
+      ...s,
+      rank: rankedSuppliers.findIndex((rs) => rs.supplierId === s.supplierId) + 1,
+    }));
 
     setFormData((prev) => ({
       ...prev,
@@ -946,6 +1148,10 @@ export default function ComparativeStatementPage() {
     }
     if (!formData.prNumber?.trim()) {
       toast.error("Please associate an approved PR reference.");
+      return;
+    }
+    if (!(formData as any).submissionDeadline) {
+      toast.error("Submission Deadline is required.");
       return;
     }
     if (formData.suppliers.length === 0) {
@@ -1229,6 +1435,7 @@ export default function ComparativeStatementPage() {
                         <th className="py-3 px-4">CS Number & Date</th>
                         <th className="py-3 px-4 text-center">Bidders</th>
                         <th className="py-3 px-4">Recommended Vendor</th>
+                        <th className="py-3 px-4 text-center">Invitation</th>
                         <th className="py-3 px-4 text-center">Status</th>
                         <th className="py-3 px-4 text-right">Contextual Actions</th>
                       </tr>
@@ -1236,7 +1443,7 @@ export default function ComparativeStatementPage() {
                     <tbody className="divide-y divide-slate-100 text-sm">
                       {filteredList.length === 0 ? (
                         <tr>
-                          <td colSpan={5} className="py-12 text-center text-slate-400">
+                          <td colSpan={6} className="py-12 text-center text-slate-400">
                             <Scale className="w-10 h-10 mx-auto text-slate-300 mb-2" />
                             <p className="font-medium text-slate-600">No comparative statements found</p>
                             <p className="text-xs text-slate-400 mt-0.5">
@@ -1303,6 +1510,27 @@ export default function ComparativeStatementPage() {
                                   </div>
                                 )
                               )}
+                            </td>
+                            <td className="py-3.5 px-4 text-center">
+                              {(() => {
+                                const invs: any[] = (cs as any).invitations || [];
+                                const sentCount = invs.filter(
+                                  (iv) => iv.emailStatus === "Confirmed" || iv.whatsappStatus === "Confirmed"
+                                ).length;
+                                return (
+                                  <button
+                                    type="button"
+                                    onClick={() => setInvitationModalCs(cs)}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition cursor-pointer"
+                                    title="Manage Supplier Invitations"
+                                  >
+                                    <Link2 className="w-3 h-3" />
+                                    {invs.length > 0
+                                      ? `${sentCount}/${invs.length} Sent`
+                                      : "Invite"}
+                                  </button>
+                                );
+                              })()}
                             </td>
                             <td className="py-3.5 px-4 text-center">
                               <span
@@ -1545,17 +1773,20 @@ export default function ComparativeStatementPage() {
                       <thead>
                         <tr className="bg-slate-100 border-b border-slate-200 font-semibold text-slate-700">
                           <th className="py-2.5 px-3 border-r border-slate-200 w-8">#</th>
-                          <th className="py-2.5 px-3 border-r border-slate-200 min-w-[280px]">
+                          <th className="py-2.5 px-3 border-r border-slate-200 min-w-[260px]">
                             Item Description
                           </th>
                           <th className="py-2.5 px-3 border-r border-slate-200 w-16 text-center">
                             UOM
                           </th>
+                          <th className="py-2.5 px-3 border-r border-slate-200 w-20 text-center">
+                            Market Unit (MU)
+                          </th>
+                          <th className="py-2.5 px-3 border-r border-slate-200 w-28 text-center">
+                            Conversion
+                          </th>
                           <th className="py-2.5 px-3 border-r border-slate-200 w-16 text-right">
                             Qty
-                          </th>
-                          <th className="py-2.5 px-3 border-r border-slate-200 w-24 text-right">
-                            PR Est. Rate (৳)
                           </th>
                           {viewSuppliers.map((s) => (
                             <th
@@ -1608,11 +1839,14 @@ export default function ComparativeStatementPage() {
                               <td className="py-2.5 px-3 border-r border-slate-200 text-center font-medium text-slate-600">
                                 {item.uom}
                               </td>
+                              <td className="py-2.5 px-3 border-r border-slate-200 text-center font-semibold text-indigo-700">
+                                {item.marketUnit || item.uom}
+                              </td>
+                              <td className="py-2.5 px-3 border-r border-slate-200 text-center font-mono text-[11px] text-slate-600">
+                                {item.conversion || `1 ${item.marketUnit || item.uom} = ${item.conversionFactor ?? 1} ${item.uom}`}
+                              </td>
                               <td className="py-2.5 px-3 border-r border-slate-200 text-right font-bold text-slate-900">
                                 {item.quantity}
-                              </td>
-                              <td className="py-2.5 px-3 border-r border-slate-200 text-right text-slate-600 font-medium">
-                                {(item.estimatedUnitPrice ?? 0).toLocaleString()}
                               </td>
 
                               {viewSuppliers.map((s) => {
@@ -1862,7 +2096,7 @@ export default function ComparativeStatementPage() {
                   Basic Information
                 </h2>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 text-xs">
                   <div>
                     <label className="block font-semibold text-slate-700 mb-1">CS Date*</label>
                     <input
@@ -1908,6 +2142,20 @@ export default function ComparativeStatementPage() {
                       {formData.status}
                     </span>
                   </div>
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">
+                      Submission Deadline <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      value={(formData as any).submissionDeadline || ""}
+                      onChange={(e) =>
+                        setFormData((prev: any) => ({ ...prev, submissionDeadline: e.target.value }))
+                      }
+                      className="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 font-medium"
+                    />
+                  </div>
                 </div>
               </div>
 
@@ -1923,17 +2171,37 @@ export default function ComparativeStatementPage() {
                       Consolidate multiple approved Purchase Requisitions into this single Comparative Statement
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPrSearchQuery("");
-                      setPrModalOpen(true);
-                    }}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg transition shadow-sm cursor-pointer"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    + Tag Approved Purchase Requisition
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <div className="w-48">
+                      <SearchableSelect
+                        value={formData.organization || ""}
+                        onChange={(val) => setFormData((prev) => ({ ...prev, organization: val }))}
+                        options={companyOptions}
+                        placeholder="Select Company..."
+                        className="h-8 rounded-lg text-xs"
+                      />
+                    </div>
+                    <div className="w-44">
+                      <SearchableSelect
+                        value={(formData as any).area || ""}
+                        onChange={(val) => setFormData((prev: any) => ({ ...prev, area: val }))}
+                        options={areaOptions}
+                        placeholder="Select Area..."
+                        className="h-8 rounded-lg text-xs"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPrSearchQuery("");
+                        setPrModalOpen(true);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg transition shadow-sm cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      + Tag Approved Purchase Requisition
+                    </button>
+                  </div>
                 </div>
 
                 {/* Tagged PR Cards List - Single Line Per PR */}
@@ -2073,6 +2341,74 @@ export default function ComparativeStatementPage() {
                             ))}
                           </select>
                         </div>
+                        <div className="col-span-2">
+                          <label className="block text-slate-500 text-[10px] mb-0.5">Remarks</label>
+                          <input
+                            type="text"
+                            value={s.remarks || ""}
+                            placeholder="Supplier quotation remarks..."
+                            onChange={(e) =>
+                              handleSupplierChargeChange(s.supplierId, "remarks", e.target.value)
+                            }
+                            className="w-full text-xs px-2 py-1 bg-white border border-slate-200 rounded"
+                          />
+                        </div>
+                        <div className="col-span-2 pt-1 border-t border-slate-200/80">
+                          <div className="flex items-center justify-between mb-1">
+                            <span className="text-[10px] font-semibold text-slate-600 flex items-center gap-1">
+                              <Paperclip className="w-3 h-3 text-indigo-500" />
+                              Supplier Attachments ({(s.attachments || []).length})
+                            </span>
+                            <label className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded cursor-pointer transition">
+                              <Upload className="w-2.5 h-2.5" />
+                              Upload
+                              <input
+                                type="file"
+                                className="hidden"
+                                onChange={(e) => {
+                                  const file = e.target.files?.[0];
+                                  if (!file) return;
+                                  const nextAtts = [
+                                    ...(s.attachments || []),
+                                    {
+                                      id: `satt-${Date.now()}`,
+                                      fileName: file.name,
+                                      fileSize: `${Math.max(1, Math.round(file.size / 1024))} KB`,
+                                      uploadedAt: new Date().toISOString().split("T")[0],
+                                    },
+                                  ];
+                                  handleSupplierChargeChange(s.supplierId, "attachments", nextAtts);
+                                  e.target.value = "";
+                                  toast.success(`Attached ${file.name} for ${s.supplierName}`);
+                                }}
+                              />
+                            </label>
+                          </div>
+                          {(s.attachments || []).length > 0 && (
+                            <div className="space-y-1">
+                              {(s.attachments || []).map((att: any) => (
+                                <div
+                                  key={att.id}
+                                  className="flex items-center justify-between bg-white px-2 py-1 rounded border border-slate-200 text-[10px]"
+                                >
+                                  <span className="truncate max-w-[160px] text-slate-700 font-medium">
+                                    {att.fileName}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const nextAtts = (s.attachments || []).filter((a: any) => a.id !== att.id);
+                                      handleSupplierChargeChange(s.supplierId, "attachments", nextAtts);
+                                    }}
+                                    className="text-slate-400 hover:text-rose-600 cursor-pointer"
+                                  >
+                                    <X className="w-3 h-3" />
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
                       </div>
                     </div>
                   ))}
@@ -2098,17 +2434,21 @@ export default function ComparativeStatementPage() {
                     <thead>
                       <tr className="border-b border-slate-200 bg-slate-100 font-semibold text-slate-700 text-[11px]">
                         <th className="py-2.5 px-3 border-r border-slate-200 w-8">#</th>
-                        <th className="py-2.5 px-3 border-r border-slate-200 min-w-[280px]">Item Description</th>
+                        <th className="py-2.5 px-2 border-r border-slate-200 w-10 text-center" title="Exchange">
+                          Exc.
+                        </th>
+                        <th className="py-2.5 px-3 border-r border-slate-200 min-w-[260px]">Item Description</th>
                         <th className="py-2.5 px-3 border-r border-slate-200 w-16 text-center">UOM</th>
+                        <th className="py-2.5 px-3 border-r border-slate-200 w-24 text-center">Market Unit (MU)</th>
+                        <th className="py-2.5 px-3 border-r border-slate-200 w-36 text-center">Conversion</th>
                         <th className="py-2.5 px-3 border-r border-slate-200 w-16 text-right">Req Qty</th>
-                        <th className="py-2.5 px-3 border-r border-slate-200 w-24 text-right">PR Unit Rate (৳)</th>
                         {formData.suppliers.map((s) => (
                           <th
                             key={s.supplierId}
-                            className="py-2.5 px-3 border-r border-slate-200 min-w-[180px] bg-slate-50 text-center"
+                            className="py-2.5 px-3 border-r border-slate-200 min-w-[230px] bg-slate-50 text-center"
                           >
                             <div className="font-bold text-slate-900">{s.supplierName}</div>
-                            <div className="text-[10px] text-slate-500 font-normal">Quoted Rate & Total (৳)</div>
+                            <div className="text-[10px] text-slate-500 font-normal">Rate, Charges &amp; Total (৳)</div>
                           </th>
                         ))}
                       </tr>
@@ -2124,6 +2464,20 @@ export default function ComparativeStatementPage() {
                           <tr key={item.id} className="hover:bg-slate-50/50">
                             <td className="py-2.5 px-3 border-r border-slate-200 text-slate-400 font-medium">
                               {idx + 1}
+                            </td>
+                            <td className="py-2.5 px-2 border-r border-slate-200 text-center">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setExchangeSearchQuery("");
+                                  setExchangeCategoryFilter("All");
+                                  setExchangeRowId(item.id);
+                                }}
+                                title={`Exchange item for ${item.itemName}`}
+                                className="size-5 mx-auto rounded bg-indigo-100 hover:bg-indigo-200 text-indigo-800 border border-indigo-300 text-[10px] font-bold inline-flex items-center justify-center transition cursor-pointer"
+                              >
+                                E
+                              </button>
                             </td>
                             <td className="py-2.5 px-3 border-r border-slate-200">
                               <div className="flex items-center gap-1.5">
@@ -2149,11 +2503,70 @@ export default function ComparativeStatementPage() {
                             <td className="py-2.5 px-3 border-r border-slate-200 text-center font-medium text-slate-700">
                               {item.uom}
                             </td>
+                            <td className="py-2.5 px-2 border-r border-slate-200 text-center">
+                              <select
+                                value={item.marketUnit || item.uom}
+                                onChange={(e) => {
+                                  const mu = e.target.value;
+                                  const factor =
+                                    mu.toLowerCase() === "dozen" && item.uom.toLowerCase() === "pcs"
+                                      ? 12
+                                      : mu.toLowerCase() === item.uom.toLowerCase()
+                                      ? 1
+                                      : item.conversionFactor || 1;
+                                  setFormData((prev) => ({
+                                    ...prev,
+                                    items: prev.items.map((it) =>
+                                      it.id === item.id
+                                        ? {
+                                            ...it,
+                                            marketUnit: mu,
+                                            conversionFactor: factor,
+                                            conversion: `1 ${mu} = ${factor} ${it.uom}`,
+                                          }
+                                        : it
+                                    ),
+                                  }));
+                                }}
+                                className="w-20 h-7 px-1 text-xs font-semibold text-indigo-700 bg-white border border-slate-200 rounded"
+                              >
+                                {DEFAULT_UOMS.map((u) => (
+                                  <option key={u.id} value={u.uomCode}>
+                                    {u.uomCode}
+                                  </option>
+                                ))}
+                              </select>
+                            </td>
+                            <td className="py-2.5 px-2 border-r border-slate-200">
+                              <div className="flex items-center gap-1 font-mono text-[10px] whitespace-nowrap">
+                                <span>1 {item.marketUnit || item.uom} =</span>
+                                <input
+                                  type="number"
+                                  min="0.001"
+                                  step="any"
+                                  value={item.conversionFactor ?? 1}
+                                  onChange={(e) => {
+                                    const factor = Math.max(0.0001, parseFloat(e.target.value) || 1);
+                                    setFormData((prev) => ({
+                                      ...prev,
+                                      items: prev.items.map((it) =>
+                                        it.id === item.id
+                                          ? {
+                                              ...it,
+                                              conversionFactor: factor,
+                                              conversion: `1 ${it.marketUnit || it.uom} = ${factor} ${it.uom}`,
+                                            }
+                                          : it
+                                      ),
+                                    }));
+                                  }}
+                                  className="w-12 h-6 px-1 text-center border border-slate-200 rounded bg-white font-bold"
+                                />
+                                <span>{item.uom}</span>
+                              </div>
+                            </td>
                             <td className="py-2.5 px-3 border-r border-slate-200 text-right font-bold text-slate-900">
                               {item.quantity}
-                            </td>
-                            <td className="py-2.5 px-3 border-r border-slate-200 text-right text-slate-600 font-medium">
-                              {item.estimatedUnitPrice.toLocaleString()}
                             </td>
 
                             {formData.suppliers.map((s) => {
@@ -2192,10 +2605,84 @@ export default function ComparativeStatementPage() {
                                       className="w-24 text-xs font-semibold px-2 py-1 border border-slate-200 rounded text-right bg-white focus:outline-none focus:ring-1 focus:ring-indigo-500"
                                     />
                                   </div>
-                                  <div className="text-[10px] text-right text-slate-500 mt-0.5">
+                                  {typeof q?.unitPrice === "number" && (
+                                    <div className="grid grid-cols-2 gap-1 mt-1.5 text-[10px]">
+                                      <div>
+                                        <span className="text-slate-400 block">Disc (৳)</span>
+                                        <input
+                                          type="number"
+                                          min="0"
+                                          value={q.discountAmount ?? 0}
+                                          onChange={(e) =>
+                                            handleItemQuoteChargeChange(
+                                              item.id,
+                                              s.supplierId,
+                                              "discountAmount",
+                                              e.target.value
+                                            )
+                                          }
+                                          className="w-full px-1 py-0.5 border border-slate-200 rounded text-right bg-white"
+                                        />
+                                      </div>
+                                      <div>
+                                        <span className="text-slate-400 block">VAT (%)</span>
+                                        <input
+                                          type="number"
+                                          min="0"
+                                          value={q.vatPercentage ?? 0}
+                                          onChange={(e) =>
+                                            handleItemQuoteChargeChange(
+                                              item.id,
+                                              s.supplierId,
+                                              "vatPercentage",
+                                              e.target.value
+                                            )
+                                          }
+                                          className="w-full px-1 py-0.5 border border-slate-200 rounded text-right bg-white"
+                                        />
+                                      </div>
+                                      <div>
+                                        <span className="text-slate-400 block">Tax (%)</span>
+                                        <input
+                                          type="number"
+                                          min="0"
+                                          value={q.taxPercentage ?? 0}
+                                          onChange={(e) =>
+                                            handleItemQuoteChargeChange(
+                                              item.id,
+                                              s.supplierId,
+                                              "taxPercentage",
+                                              e.target.value
+                                            )
+                                          }
+                                          className="w-full px-1 py-0.5 border border-slate-200 rounded text-right bg-white"
+                                        />
+                                      </div>
+                                      <div>
+                                        <span className="text-slate-400 block">Other (+)</span>
+                                        <input
+                                          type="number"
+                                          min="0"
+                                          value={q.otherCharges ?? 0}
+                                          onChange={(e) =>
+                                            handleItemQuoteChargeChange(
+                                              item.id,
+                                              s.supplierId,
+                                              "otherCharges",
+                                              e.target.value
+                                            )
+                                          }
+                                          className="w-full px-1 py-0.5 border border-slate-200 rounded text-right bg-white"
+                                        />
+                                      </div>
+                                    </div>
+                                  )}
+                                  <div className="text-[10px] text-right font-semibold text-slate-700 mt-1">
                                     Total:{" "}
                                     {typeof q?.unitPrice === "number"
-                                      ? `৳ ${(q.unitPrice * item.quantity).toLocaleString()}`
+                                      ? `৳ ${(q.totalPrice ?? q.unitPrice * item.quantity).toLocaleString("en-BD", {
+                                          minimumFractionDigits: 2,
+                                        })}`
                                       : "—"}
                                   </div>
                                 </td>
@@ -2244,16 +2731,9 @@ export default function ComparativeStatementPage() {
                           <span className="text-slate-500">Discount Amount (-):</span>
                           <input
                             type="number"
-                            min="0"
+                            readOnly
                             value={s.discountAmount}
-                            onChange={(e) =>
-                              handleSupplierChargeChange(
-                                s.supplierId,
-                                "discountAmount",
-                                Number(e.target.value)
-                              )
-                            }
-                            className="w-24 text-right px-2 py-0.5 border border-slate-200 rounded text-emerald-600 font-semibold"
+                            className="w-24 text-right px-2 py-0.5 border border-slate-200 rounded bg-slate-100 text-emerald-700 font-semibold cursor-not-allowed"
                           />
                         </div>
 
@@ -2262,17 +2742,9 @@ export default function ComparativeStatementPage() {
                           <div className="flex items-center gap-1">
                             <input
                               type="number"
-                              min="0"
-                              max="100"
+                              readOnly
                               value={s.vatPercentage}
-                              onChange={(e) =>
-                                handleSupplierChargeChange(
-                                  s.supplierId,
-                                  "vatPercentage",
-                                  Number(e.target.value)
-                                )
-                              }
-                              className="w-14 text-right px-2 py-0.5 border border-slate-200 rounded font-medium"
+                              className="w-14 text-right px-2 py-0.5 border border-slate-200 rounded bg-slate-100 font-medium cursor-not-allowed"
                             />
                             <span className="text-slate-400">%</span>
                           </div>
@@ -2283,17 +2755,9 @@ export default function ComparativeStatementPage() {
                           <div className="flex items-center gap-1">
                             <input
                               type="number"
-                              min="0"
-                              max="100"
+                              readOnly
                               value={s.taxPercentage ?? 0}
-                              onChange={(e) =>
-                                handleSupplierChargeChange(
-                                  s.supplierId,
-                                  "taxPercentage",
-                                  Number(e.target.value)
-                                )
-                              }
-                              className="w-14 text-right px-2 py-0.5 border border-slate-200 rounded font-medium"
+                              className="w-14 text-right px-2 py-0.5 border border-slate-200 rounded bg-slate-100 font-medium cursor-not-allowed"
                             />
                             <span className="text-slate-400">%</span>
                           </div>
@@ -2303,16 +2767,9 @@ export default function ComparativeStatementPage() {
                           <span className="text-slate-500">Other Charges (+):</span>
                           <input
                             type="number"
-                            min="0"
+                            readOnly
                             value={s.otherCharges}
-                            onChange={(e) =>
-                              handleSupplierChargeChange(
-                                s.supplierId,
-                                "otherCharges",
-                                Number(e.target.value)
-                              )
-                            }
-                            className="w-24 text-right px-2 py-0.5 border border-slate-200 rounded font-medium"
+                            className="w-24 text-right px-2 py-0.5 border border-slate-200 rounded bg-slate-100 font-medium cursor-not-allowed"
                           />
                         </div>
 
@@ -2459,6 +2916,65 @@ export default function ComparativeStatementPage() {
                 >
                   <Save className="w-4 h-4" />
                   Save Draft
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!(formData as any).submissionDeadline) {
+                      toast.error("Submission Deadline is required.");
+                      return;
+                    }
+                    if (formData.suppliers.length === 0) {
+                      toast.error("At least one supplier must be included.");
+                      return;
+                    }
+                    const csId = viewMode === "edit" && activeCsId ? activeCsId : generateId();
+                    const csNum = formData.csNumber || `CS-2026-${Math.floor(1000 + Math.random() * 9000)}`;
+                    const existingInvs: any[] = (formData as any).invitations || [];
+                    const generatedInvs = formData.suppliers.map((sup) => {
+                      const prevInv = existingInvs.find((x) => x.supplierId === sup.supplierId);
+                      const masterSup = suppliers.find((ms) => ms.id === sup.supplierId);
+                      const token =
+                        prevInv?.token ||
+                        `cs-${csNum}-${sup.supplierId}-${Math.random().toString(36).slice(2, 8)}`;
+                      const link =
+                        prevInv?.invitationUrl ||
+                        `${typeof window !== "undefined" ? window.location.origin : ""}/supplier-portal?cs=${encodeURIComponent(csNum)}&supplier=${encodeURIComponent(sup.supplierId)}&token=${encodeURIComponent(token)}`;
+                      return {
+                        supplierId: sup.supplierId,
+                        supplierName: sup.supplierName,
+                        email: masterSup?.emailAddress || "",
+                        phone: masterSup?.mobileNumber || "",
+                        token,
+                        invitationUrl: link,
+                        emailStatus: prevInv?.emailStatus || "Pending",
+                        whatsappStatus: prevInv?.whatsappStatus || "Pending",
+                        generatedAt: prevInv?.generatedAt || new Date().toISOString(),
+                      };
+                    });
+
+                    const savedCs: ComparativeStatement = {
+                      ...formData,
+                      id: csId,
+                      csNumber: csNum,
+                      status: formData.status || "Draft",
+                      invitations: generatedInvs,
+                    } as any;
+
+                    const updatedList =
+                      viewMode === "edit" && activeCsId
+                        ? statements.map((s) => (s.id === activeCsId ? savedCs : s))
+                        : [savedCs, ...statements];
+                    setStoredComparativeStatements(updatedList);
+                    setStatements(updatedList);
+                    setFormData((prev: any) => ({ ...prev, csNumber: csNum, invitations: generatedInvs }));
+                    setInvitationModalCs(savedCs);
+                    toast.info("CS saved and supplier invitation links generated. Dispatch via Email or WhatsApp to confirm delivery.");
+                  }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-lg hover:bg-indigo-100 transition shadow-sm cursor-pointer"
+                >
+                  <Link2 className="w-4 h-4" />
+                  Save and Invitation to Supplier
                 </button>
                 <button
                   type="button"
@@ -2792,6 +3308,278 @@ export default function ComparativeStatementPage() {
         }}
         cs={reportTargetCS}
       />
+
+      {/* CS Row-Level Item Exchange Modal */}
+      {exchangeRowId && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-4xl flex flex-col max-h-[85vh] overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+              <div className="flex items-center gap-2">
+                <span className="size-7 rounded-lg bg-indigo-100 text-indigo-800 border border-indigo-300 font-bold text-xs flex items-center justify-center">
+                  E
+                </span>
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900">Exchange Item</h3>
+                  <p className="text-[11px] text-slate-500">
+                    Select a replacement item for this row only
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setExchangeRowId(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-4 border-b border-slate-200 flex flex-col sm:flex-row gap-2">
+              <div className="relative flex-1">
+                <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  autoFocus
+                  placeholder="Search item name, code, specification, brand..."
+                  value={exchangeSearchQuery}
+                  onChange={(e) => setExchangeSearchQuery(e.target.value)}
+                  className="w-full pl-8 pr-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500"
+                />
+              </div>
+              <select
+                value={exchangeCategoryFilter}
+                onChange={(e) => setExchangeCategoryFilter(e.target.value)}
+                className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg"
+              >
+                {exchangeCategories.map((c) => (
+                  <option key={c} value={c}>
+                    {c === "All" ? "All Categories" : c}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="p-4 overflow-y-auto flex-1">
+              <table className="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr className="bg-slate-100 text-slate-600 text-[10px] uppercase border-b border-slate-200">
+                    <th className="py-2 px-3">Item Name</th>
+                    <th className="py-2 px-3">Item Code</th>
+                    <th className="py-2 px-3">Category</th>
+                    <th className="py-2 px-3">Specification</th>
+                    <th className="py-2 px-3 text-center">UOM</th>
+                    <th className="py-2 px-3 text-center">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {filteredExchangeItems.map((it, idx) => (
+                    <tr key={`${it.itemCode}-${idx}`} className="hover:bg-slate-50">
+                      <td className="py-2 px-3 font-bold text-slate-800">{it.itemName}</td>
+                      <td className="py-2 px-3 font-mono text-[11px] text-slate-500">{it.itemCode}</td>
+                      <td className="py-2 px-3 text-slate-500">{it.category || it.itemCategory || "General"}</td>
+                      <td className="py-2 px-3 text-slate-500 max-w-[180px] truncate">{it.specification || "—"}</td>
+                      <td className="py-2 px-3 text-center font-semibold">{it.uom || "PCS"}</td>
+                      <td className="py-2 px-3 text-center">
+                        <button
+                          type="button"
+                          onClick={() => handleExchangeCsItem(it)}
+                          className="px-3 py-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[11px] rounded-lg cursor-pointer"
+                        >
+                          Select
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* CS Supplier Invitation Modal */}
+      {invitationModalCs && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-3xl flex flex-col max-h-[85vh] overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                  <Link2 className="w-4 h-4 text-indigo-600" />
+                  Supplier Quotation Invitations — {invitationModalCs.csNumber}
+                </h3>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Send supplier-specific invitation links via registered Email or WhatsApp. Delivery is marked confirmed only after channel dispatch.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setInvitationModalCs(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-5 overflow-y-auto space-y-3">
+              {((invitationModalCs as any).invitations || []).length === 0 ? (
+                <div className="py-8 text-center text-xs text-slate-500">
+                  No invitation links generated yet for this CS.
+                </div>
+              ) : (
+                ((invitationModalCs as any).invitations || []).map((inv: any) => {
+                  const updateInviteStatus = (field: "emailStatus" | "whatsappStatus", value: string) => {
+                    const updatedInvs = ((invitationModalCs as any).invitations || []).map((x: any) =>
+                      x.supplierId === inv.supplierId ? { ...x, [field]: value } : x
+                    );
+                    const nextCs = { ...invitationModalCs, invitations: updatedInvs } as any;
+                    const updatedAll = statements.map((s) =>
+                      s.id === invitationModalCs.id ? nextCs : s
+                    );
+                    setStoredComparativeStatements(updatedAll);
+                    setStatements(updatedAll);
+                    setInvitationModalCs(nextCs);
+                    if ((formData as any).csNumber === invitationModalCs.csNumber) {
+                      setFormData((prev: any) => ({ ...prev, invitations: updatedInvs }));
+                    }
+                  };
+
+                  const intlPhone = formatWhatsAppPhone(inv.phone);
+                  const waText = `Pakiza Group - RFQ / Comparative Statement Invitation (${invitationModalCs.csNumber})\nSubmit your quotation here: ${inv.invitationUrl}`;
+
+                  return (
+                    <div
+                      key={inv.supplierId}
+                      className="p-4 rounded-xl border border-slate-200 bg-slate-50/60 space-y-2.5 text-xs"
+                    >
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <div className="font-bold text-slate-900">{inv.supplierName}</div>
+                          <div className="text-[11px] text-slate-500">
+                            Email: {inv.email || "Not registered"} • WhatsApp: {inv.phone || "Not registered"}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                              inv.emailStatus === "Confirmed"
+                                ? "bg-emerald-100 text-emerald-700"
+                                : "bg-amber-100 text-amber-700"
+                            }`}
+                          >
+                            Email: {inv.emailStatus}
+                          </span>
+                          <span
+                            className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                              inv.whatsappStatus === "Confirmed"
+                                ? "bg-emerald-100 text-emerald-700"
+                                : "bg-amber-100 text-amber-700"
+                            }`}
+                          >
+                            WA: {inv.whatsappStatus}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5">
+                        <input
+                          type="text"
+                          readOnly
+                          value={inv.invitationUrl}
+                          className="flex-1 text-[11px] font-mono text-slate-600 outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigator.clipboard?.writeText(inv.invitationUrl);
+                            toast.success("Invitation link copied.");
+                          }}
+                          className="inline-flex items-center gap-1 px-2 py-1 text-[10px] font-semibold bg-slate-100 hover:bg-slate-200 rounded cursor-pointer"
+                        >
+                          <Copy className="w-3 h-3" />
+                          Copy
+                        </button>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!inv.email) {
+                              toast.error(`No registered email address for ${inv.supplierName}.`);
+                              return;
+                            }
+                            window.open(
+                              `mailto:${encodeURIComponent(inv.email)}?subject=${encodeURIComponent(
+                                `Quotation Invitation - ${invitationModalCs.csNumber}`
+                              )}&body=${encodeURIComponent(waText)}`,
+                              "_blank"
+                            );
+                            updateInviteStatus("emailStatus", "Dispatched (Awaiting Confirmation)");
+                            toast.info("Email client opened. Click Confirm Email Sent once delivered.");
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-lg cursor-pointer"
+                        >
+                          <Mail className="w-3.5 h-3.5" />
+                          Send Email
+                        </button>
+                        {inv.emailStatus !== "Confirmed" && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              updateInviteStatus("emailStatus", "Confirmed");
+                              toast.success(`Email delivery confirmed for ${inv.supplierName}`);
+                            }}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg cursor-pointer"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                            Confirm Email Sent
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!intlPhone) {
+                              toast.error(`No valid WhatsApp number registered for ${inv.supplierName}.`);
+                              return;
+                            }
+                            window.open(
+                              `https://wa.me/${intlPhone}?text=${encodeURIComponent(waText)}`,
+                              "_blank"
+                            );
+                            updateInviteStatus("whatsappStatus", "Dispatched (Awaiting Confirmation)");
+                            toast.info("WhatsApp opened. Click Confirm WhatsApp Sent once delivered.");
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg cursor-pointer"
+                        >
+                          <MessageCircle className="w-3.5 h-3.5" />
+                          Send WhatsApp
+                        </button>
+                        {inv.whatsappStatus !== "Confirmed" && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              updateInviteStatus("whatsappStatus", "Confirmed");
+                              toast.success(`WhatsApp delivery confirmed for ${inv.supplierName}`);
+                            }}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg cursor-pointer"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                            Confirm WA Sent
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+            <div className="px-6 py-3 border-t border-slate-200 bg-slate-50 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setInvitationModalCs(null)}
+                className="px-4 py-1.5 text-xs font-semibold bg-slate-800 text-white rounded-lg cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

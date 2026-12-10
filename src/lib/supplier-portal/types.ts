@@ -100,7 +100,11 @@ export interface QuotationItemDetail {
   requiredQuantity: number;
   prUnitRate: number; // PR estimated unit rate
   quotedUnitRate: number; // Supplier input
-  quotedTotal: number; // Required Quantity * Quoted Unit Rate
+  discountAmount?: number; // Supplier input per item
+  vatPercent?: number; // Supplier input per item (%)
+  taxPercent?: number; // Supplier input per item (%)
+  otherCharges?: number; // Supplier input per item
+  quotedTotal: number; // Calculated item total
   remarks?: string;
 }
 
@@ -146,6 +150,7 @@ export interface TwoFormQuotationData {
   quotationDate: string; // Supplier input (YYYY-MM-DD)
   leadTimeDays: number; // Supplier input (Days)
   paymentTerms: string; // Supplier input
+  remarks?: string; // Supplier input
 
   // Section B: Item-wise Quotation Details
   items: QuotationItemDetail[];

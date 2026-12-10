@@ -45,7 +45,11 @@ import {
 import {
   DEFAULT_PURCHASE_REQUISITIONS,
   DEFAULT_COMPARATIVE_STATEMENTS,
+  DEFAULT_SERVICE_REQUISITIONS,
+  getStoredServiceRequisitions,
 } from "@/lib/procurement-requisition-data";
+import { getOrgAreaSections } from "@/components/procurement/master-data/WarehouseStorePageForm";
+import { upsertPOItemExchange } from "@/lib/po-item-exchange";
 import {
   PurchaseOrder,
   POItem,
@@ -177,7 +181,7 @@ export function PurchaseOrderWorkOrderPage() {
 
   // 4. Creation Type (Only one method active)
   const [creationMethod, setCreationMethod] = useState<
-    "Purchase Requisition" | "Comparative Statement" | "Direct Purchase Order / Work Order"
+    "Purchase Requisition" | "Comparative Statement" | "Direct Purchase Order / Work Order" | "Service Requisition"
   >("Purchase Requisition");
 
   // 2. Order Header Information (4 columns per row)
@@ -187,6 +191,7 @@ export function PurchaseOrderWorkOrderPage() {
   const [prepareBy, setPrepareBy] = useState<string>("Tahmid Afsar Shapno - Asst. Manager");
   const [department, setDepartment] = useState<string>("Information Technology");
   const [selectedPRs, setSelectedPRs] = useState<string[]>([]);
+  const [selectedSRs, setSelectedSRs] = useState<string[]>([]);
   const [selectedCS, setSelectedCS] = useState<string>("");
   const [supplierId, setSupplierId] = useState<string>("sup-bengal-02");
 
@@ -229,21 +234,82 @@ export function PurchaseOrderWorkOrderPage() {
   }, []);
 
   const areaOptions = useMemo(() => {
-    let areas: string[] = [];
-    try {
-      if (typeof window !== "undefined") {
-        const raw = localStorage.getItem("hris_areas");
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed)) {
-            areas = parsed.map((a: any) => a.nameEng || a.name || a.shortName).filter(Boolean);
-          }
-        }
-      }
-    } catch (e) {}
-    const combined = Array.from(new Set([...DEFAULT_AREAS, ...areas]));
-    return combined.map((a) => ({ value: a, label: a }));
+    const orgAreas = getOrgAreaSections(workLocation);
+    const onlyAreas = orgAreas.filter((o) => o.type === "area");
+    const list = onlyAreas.length > 0 ? onlyAreas : orgAreas;
+    if (list.length > 0) {
+      return list.map((a) => ({ value: a.value, label: a.value }));
+    }
+    return DEFAULT_AREAS.map((a) => ({ value: a, label: a }));
+  }, [workLocation]);
+
+  // Keep selected Area valid when Company changes (skip auto-fill if Service Requisition allows blank)
+  useEffect(() => {
+    if (creationMethod === "Service Requisition") return;
+    if (areaOptions.length === 0) return;
+    const exists = areaOptions.some((a) => a.value === workArea);
+    if (!exists) {
+      setWorkArea(areaOptions[0].value);
+    }
+  }, [areaOptions, workArea, creationMethod]);
+
+  // Approved Service Requisitions for Work Order tagging
+  const availableApprovedSRs = useMemo(() => {
+    const stored = getStoredServiceRequisitions();
+    const list = stored.length > 0 ? stored : DEFAULT_SERVICE_REQUISITIONS;
+    return list.filter((s) => s.status === "Approved" || s.status === "Submitted");
   }, []);
+
+  const populateItemsFromSRs = (srNumbers: string[]) => {
+    if (srNumbers.length === 0) {
+      setWoItems([]);
+      return;
+    }
+    const newWos: WOServiceItem[] = [];
+    let sl = 1;
+    srNumbers.forEach((srNo) => {
+      const sr =
+        availableApprovedSRs.find((s) => s.prNumber === srNo) ||
+        DEFAULT_SERVICE_REQUISITIONS.find((s) => s.prNumber === srNo);
+      if (sr) {
+        (sr.items || []).forEach((it: any) => {
+          const uom = it.uom || "Job";
+          const qty = it.requestedQuantity || it.requiredQuantity || it.quantity || 1;
+          const rate = it.estimatedUnitPrice || 15000;
+          const vatRate = 5;
+          const base = qty * rate;
+          const vatAmt = (base * vatRate) / 100;
+          newWos.push({
+            id: `woi-sr-${srNo}-${it.itemCode}-${Date.now()}-${sl}`,
+            sl: sl++,
+            serviceCode: it.itemCode,
+            serviceName: it.itemName,
+            workDescription: it.specification || it.remarks || "Service scope from SR",
+            specification: it.specification || "Standard commercial specification",
+            uom,
+            marketUnit: uom,
+            conversion: `1 ${uom} = 1 ${uom}`,
+            estimatedQuantity: qty,
+            workOrderQuantity: qty,
+            unitRate: rate,
+            vatRate,
+            vatAmount: vatAmt,
+            taxRate: 0,
+            taxAmount: 0,
+            otherCharges: 0,
+            lineTotal: base + vatAmt,
+            serviceStartDate: new Date().toISOString().slice(0, 10),
+            serviceEndDate: new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10),
+            remarks: `Sourced from SR: ${srNo}`,
+          } as any);
+        });
+      }
+    });
+    if (newWos.length > 0) {
+      setWoItems(newWos);
+      toast.success(`Populated ${newWos.length} service item(s) from SR (${srNumbers.join(", ")}).`);
+    }
+  };
 
   const contractPersonOptions = useMemo(() => {
     const list = [...DEFAULT_CONTRACT_PERSONS];
@@ -284,6 +350,7 @@ export function PurchaseOrderWorkOrderPage() {
 
   // Modals
   const [prSearchOpen, setPrSearchOpen] = useState(false);
+  const [srSearchOpen, setSrSearchOpen] = useState(false);
   const [csSearchOpen, setCsSearchOpen] = useState(false);
   const [supplierModalOpen, setSupplierModalOpen] = useState(false);
   const [itemSearchOpen, setItemSearchOpen] = useState(false);
@@ -296,6 +363,14 @@ export function PurchaseOrderWorkOrderPage() {
     uom?: string;
     unitPrice?: number;
   } | null>(null);
+  const [exchangeTargetRow, setExchangeTargetRow] = useState<{
+    type: "PO" | "WO";
+    rowId: string;
+    currentItemCode: string;
+    currentItemName: string;
+  } | null>(null);
+  const [exchangeSearchQuery, setExchangeSearchQuery] = useState("");
+  const [exchangeCategoryFilter, setExchangeCategoryFilter] = useState("All");
 
   // Procurement Company Configuration
   const procConfig = useMemo(() => {
@@ -311,6 +386,7 @@ export function PurchaseOrderWorkOrderPage() {
 
   // Search terms inside modals
   const [modalPrQuery, setModalPrQuery] = useState("");
+  const [modalSrQuery, setModalSrQuery] = useState("");
   const [modalCsQuery, setModalCsQuery] = useState("");
   const [modalSupplierQuery, setModalSupplierQuery] = useState("");
   const [modalItemQuery, setModalItemQuery] = useState("");
@@ -499,6 +575,7 @@ export function PurchaseOrderWorkOrderPage() {
             (existing.csId ? "Comparative Statement" : existing.prIds?.length ? "Purchase Requisition" : "Direct Purchase Order / Work Order")
         );
         setSelectedPRs(existing.prIds || []);
+        setSelectedSRs((existing as any).srIds || []);
         setSelectedCS(existing.csId || "");
         setSupplierId(existing.supplierId);
         setDeliveryWarehouse(existing.deliveryWarehouse || "");
@@ -549,20 +626,27 @@ export function PurchaseOrderWorkOrderPage() {
 
   // 4. Creation method changes control available fields & items dynamically
   const handleCreationMethodChange = (
-    method: "Purchase Requisition" | "Comparative Statement" | "Direct Purchase Order / Work Order"
+    method: "Purchase Requisition" | "Comparative Statement" | "Direct Purchase Order / Work Order" | "Service Requisition"
   ) => {
     setCreationMethod(method);
     if (method === "Purchase Requisition") {
       setSelectedCS("");
-      // Keep or prompt items
+      setSelectedSRs([]);
+    } else if (method === "Service Requisition") {
+      setSelectedPRs([]);
+      setSelectedCS("");
+      setWorkLocation("");
+      setWorkArea("");
+      setContractPerson("");
     } else if (method === "Comparative Statement") {
       setSelectedPRs([]);
-      // Select first available CS if not selected
+      setSelectedSRs([]);
       if (availableApprovedCSs.length > 0 && !selectedCS) {
         setSelectedCS(availableApprovedCSs[0].csNumber);
       }
     } else {
       setSelectedPRs([]);
+      setSelectedSRs([]);
       setSelectedCS("");
     }
     toast.info(`Creation method switched to "${method}". Available catalog items adjusted.`);
@@ -574,6 +658,7 @@ export function PurchaseOrderWorkOrderPage() {
     let disc = 0;
     let vat = 0;
     let tax = 0;
+    let other = 0;
 
     poItems.forEach((item) => {
       // 8. Order Quantity x MU Unit Price
@@ -583,11 +668,13 @@ export function PurchaseOrderWorkOrderPage() {
       // 7. VAT calculation based on editable vatRate
       const lineVat = (lineTaxable * (item.vatRate || 0)) / 100;
       const lineTax = (lineTaxable * (item.taxRate || 0)) / 100;
+      const lineOther = Number((item as any).otherCharges) || 0;
 
       sub += lineBase;
       disc += lineDisc;
       vat += lineVat;
       tax += lineTax;
+      other += lineOther;
     });
 
     return {
@@ -595,23 +682,26 @@ export function PurchaseOrderWorkOrderPage() {
       discount: disc,
       vat: vat,
       tax: tax,
-      grandTotal: sub - disc + vat + tax,
+      otherCharges: other,
+      grandTotal: sub - disc + vat + tax + other,
     };
   }, [poItems]);
 
   const woTotals = useMemo(() => {
     let sub = 0;
-    let disc = 0;
     let vat = 0;
     let tax = 0;
+    let other = 0;
 
     woItems.forEach((item) => {
       const lineBase = (item.workOrderQuantity || 0) * (item.unitRate || 0);
       const lineVat = (lineBase * (item.vatRate || 0)) / 100;
       const lineTax = (lineBase * (item.taxRate || 0)) / 100;
+      const lineOther = Number((item as any).otherCharges) || 0;
       sub += lineBase;
       vat += lineVat;
       tax += lineTax;
+      other += lineOther;
     });
 
     return {
@@ -619,7 +709,8 @@ export function PurchaseOrderWorkOrderPage() {
       discount: 0,
       vat: vat,
       tax: tax,
-      grandTotal: sub + vat + tax,
+      otherCharges: other,
+      grandTotal: sub + vat + tax + other,
     };
   }, [woItems]);
 
@@ -637,7 +728,7 @@ export function PurchaseOrderWorkOrderPage() {
       paymentMode,
       deliveryWarehouse,
       workLocation,
-      area: docType === "Work Order" ? workArea : undefined,
+      area: workArea,
       contractPerson: docType === "Work Order" ? contractPerson : undefined,
       prepareBy,
       department,
@@ -1100,6 +1191,7 @@ export function PurchaseOrderWorkOrderPage() {
           const disc = Number(updated.discount) || 0;
           const vatR = Number(updated.vatRate) || 0;
           const taxR = Number(updated.taxRate) || 0;
+          const otherC = Number((updated as any).otherCharges) || 0;
 
           const base = qty * price;
           const taxable = Math.max(0, base - disc);
@@ -1108,7 +1200,7 @@ export function PurchaseOrderWorkOrderPage() {
 
           updated.vatAmount = vatAmt;
           updated.taxAmount = taxAmt;
-          updated.lineTotal = taxable + vatAmt + taxAmt;
+          updated.lineTotal = taxable + vatAmt + taxAmt + otherC;
 
           return updated;
         }
@@ -1158,12 +1250,13 @@ export function PurchaseOrderWorkOrderPage() {
           const rate = Number(updated.unitRate) || 0;
           const vatR = Number(updated.vatRate) || 0;
           const taxR = Number(updated.taxRate) || 0;
+          const otherC = Number((updated as any).otherCharges) || 0;
           const base = qty * rate;
           const vat = (base * vatR) / 100;
           const tax = (base * taxR) / 100;
           updated.vatAmount = vat;
           updated.taxAmount = tax;
-          updated.lineTotal = base + vat + tax;
+          updated.lineTotal = base + vat + tax + otherC;
           return updated;
         }
         return item;
@@ -1174,6 +1267,175 @@ export function PurchaseOrderWorkOrderPage() {
   const handleRemoveWoItem = (id: string) => {
     setWoItems((prev) => prev.filter((it) => it.id !== id));
     toast.info("Service item removed.");
+  };
+
+  // Available master catalog items for row-level Item Exchange (E)
+  const exchangeCatalogItems = useMemo(() => {
+    const masterItems = getStoredData("cripton_master_items", DEFAULT_ITEMS) as any[];
+    const active = masterItems.filter((i) => !i.status || i.status === "Active");
+    if (exchangeTargetRow?.type === "WO") {
+      const services = active.filter((i) => i.serviceFlag === true);
+      return services.length > 0 ? services : active;
+    }
+    return active;
+  }, [exchangeTargetRow?.type]);
+
+  const exchangeCategories = useMemo(() => {
+    const cats = new Set<string>();
+    exchangeCatalogItems.forEach((it) => {
+      const cat = it.category || it.categoryName || it.itemCategory || "General Items";
+      if (cat) cats.add(cat);
+    });
+    return ["All", ...Array.from(cats).sort()];
+  }, [exchangeCatalogItems]);
+
+  const filteredExchangeItems = useMemo(() => {
+    const q = exchangeSearchQuery.trim().toLowerCase();
+    return exchangeCatalogItems.filter((it) => {
+      const cat = it.category || it.categoryName || it.itemCategory || "General Items";
+      if (exchangeCategoryFilter !== "All" && cat !== exchangeCategoryFilter) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        (it.itemName || "").toLowerCase().includes(q) ||
+        (it.itemCode || "").toLowerCase().includes(q) ||
+        (it.specification || "").toLowerCase().includes(q) ||
+        (it.brand || "").toLowerCase().includes(q) ||
+        (it.origin || "").toLowerCase().includes(q) ||
+        cat.toLowerCase().includes(q)
+      );
+    });
+  }, [exchangeCatalogItems, exchangeSearchQuery, exchangeCategoryFilter]);
+
+  const handleExchangeItemSelect = (selectedItem: any) => {
+    if (!exchangeTargetRow) return;
+
+    if (exchangeTargetRow.type === "PO") {
+      const duplicateInOtherRow = poItems.some(
+        (it) => it.id !== exchangeTargetRow.rowId && it.itemCode === selectedItem.itemCode
+      );
+      if (duplicateInOtherRow) {
+        toast.error(`"${selectedItem.itemName}" is already present in another row.`);
+        return;
+      }
+
+      const targetRow = poItems.find((it) => it.id === exchangeTargetRow.rowId);
+      const origCode = (targetRow as any)?.originalItemCode || targetRow?.itemCode || exchangeTargetRow.currentItemCode;
+      const origName = (targetRow as any)?.originalItemName || targetRow?.itemName || exchangeTargetRow.currentItemName;
+
+      upsertPOItemExchange({
+        orderNumber,
+        prNumbers: selectedPRs,
+        originalItemCode: origCode,
+        originalItemName: origName,
+        exchangedItemCode: selectedItem.itemCode,
+        exchangedItemName: selectedItem.itemName,
+      });
+
+      setPoItems((prev) =>
+        prev.map((item) => {
+          if (item.id !== exchangeTargetRow.rowId) return item;
+          const newUom = selectedItem.uom || "PCS";
+          const newPrice = Number(selectedItem.estimatedUnitPrice) || item.unitPrice || 500;
+          const qty = Number(item.orderedQuantity) || 1;
+          const factor = 1;
+          const eqBaseQty = qty * factor;
+          const disc = Number(item.discount) || 0;
+          const vatR = Number(item.vatRate) || 0;
+          const taxR = Number(item.taxRate) || 0;
+          const base = qty * newPrice;
+          const taxable = Math.max(0, base - disc);
+          const vatAmt = (taxable * vatR) / 100;
+          const taxAmt = (taxable * taxR) / 100;
+
+          return {
+            ...item,
+            originalItemCode: (item as any).originalItemCode || item.itemCode,
+            originalItemName: (item as any).originalItemName || item.itemName,
+            itemCode: selectedItem.itemCode,
+            itemName: selectedItem.itemName,
+            category:
+              selectedItem.category ||
+              selectedItem.categoryName ||
+              selectedItem.itemCategory ||
+              "General Items",
+            specification: selectedItem.specification || "Standard commercial specification",
+            brand: selectedItem.brand || "OEM",
+            origin: selectedItem.origin || "Bangladesh",
+            uom: newUom,
+            marketUnit: newUom,
+            conversion: `1 ${newUom} = ${factor} ${newUom}`,
+            conversionFactor: factor,
+            equivalentBaseQty: eqBaseQty,
+            remainingPrQuantity: item.prQuantity
+              ? Math.max(0, item.prQuantity - eqBaseQty)
+              : item.remainingPrQuantity,
+            unitPrice: newPrice,
+            vatAmount: vatAmt,
+            taxAmount: taxAmt,
+            lineTotal: taxable + vatAmt + taxAmt,
+          };
+        })
+      );
+    } else {
+      const duplicateInOtherRow = woItems.some(
+        (it) => it.id !== exchangeTargetRow.rowId && it.serviceCode === selectedItem.itemCode
+      );
+      if (duplicateInOtherRow) {
+        toast.error(`"${selectedItem.itemName}" is already present in another row.`);
+        return;
+      }
+
+      const targetRow = woItems.find((it) => it.id === exchangeTargetRow.rowId);
+      const origCode = (targetRow as any)?.originalItemCode || targetRow?.serviceCode || exchangeTargetRow.currentItemCode;
+      const origName = (targetRow as any)?.originalItemName || targetRow?.serviceName || exchangeTargetRow.currentItemName;
+
+      upsertPOItemExchange({
+        orderNumber,
+        prNumbers: selectedPRs,
+        originalItemCode: origCode,
+        originalItemName: origName,
+        exchangedItemCode: selectedItem.itemCode,
+        exchangedItemName: selectedItem.itemName,
+      });
+
+      setWoItems((prev) =>
+        prev.map((item) => {
+          if (item.id !== exchangeTargetRow.rowId) return item;
+          const newUom = selectedItem.uom || "Job";
+          const newRate = Number(selectedItem.estimatedUnitPrice) || item.unitRate || 15000;
+          const qty = Number(item.workOrderQuantity) || 1;
+          const vatR = Number(item.vatRate) || 0;
+          const taxR = Number(item.taxRate) || 0;
+          const base = qty * newRate;
+          const vat = (base * vatR) / 100;
+          const tax = (base * taxR) / 100;
+
+          return {
+            ...item,
+            originalItemCode: (item as any).originalItemCode || item.serviceCode,
+            originalItemName: (item as any).originalItemName || item.serviceName,
+            serviceCode: selectedItem.itemCode,
+            serviceName: selectedItem.itemName,
+            specification: selectedItem.specification || "Standard commercial specification",
+            workDescription: selectedItem.specification || item.workDescription,
+            uom: newUom,
+            marketUnit: newUom,
+            conversion: `1 ${newUom} = 1 ${newUom}`,
+            unitRate: newRate,
+            vatAmount: vat,
+            taxAmount: tax,
+            lineTotal: base + vat + tax,
+          };
+        })
+      );
+    }
+
+    toast.success(`Exchanged "${exchangeTargetRow.currentItemName}" with "${selectedItem.itemName}".`);
+    setExchangeTargetRow(null);
+    setExchangeSearchQuery("");
+    setExchangeCategoryFilter("All");
   };
 
   // 10. Terms & Conditions Template Selection & Maintenance
@@ -1253,11 +1515,12 @@ export function PurchaseOrderWorkOrderPage() {
       id: editId || `ord-${Date.now()}`,
       orderNumber,
       documentType: docType,
-      creationMethod,
+      creationMethod: creationMethod as any,
       orderDate,
       prepareBy,
       department,
       prIds: selectedPRs,
+      ...({ srIds: selectedSRs } as any),
       csId: selectedCS || undefined,
       supplierId: currentSupplier.id,
       supplierName: currentSupplier.vendorName,
@@ -1270,7 +1533,7 @@ export function PurchaseOrderWorkOrderPage() {
       deliveryWarehouse,
       deliveryDate,
       workLocation,
-      area: docType === "Work Order" ? workArea : undefined,
+      area: workArea,
       contractPerson: docType === "Work Order" ? contractPerson : undefined,
       currency,
       exchangeRate: typeof exchangeRate === "number" ? exchangeRate : 1.0,
@@ -1308,10 +1571,34 @@ export function PurchaseOrderWorkOrderPage() {
       const storedPo = getStoredPoItems();
       storedPo[orderNumber] = poItems;
       setStoredPoItems(storedPo);
+      poItems.forEach((it: any) => {
+        if (it.originalItemCode && it.originalItemCode !== it.itemCode) {
+          upsertPOItemExchange({
+            orderNumber,
+            prNumbers: selectedPRs,
+            originalItemCode: it.originalItemCode,
+            originalItemName: it.originalItemName || it.itemName,
+            exchangedItemCode: it.itemCode,
+            exchangedItemName: it.itemName,
+          });
+        }
+      });
     } else {
       const storedWo = getStoredWoItems();
       storedWo[orderNumber] = woItems;
       setStoredWoItems(storedWo);
+      woItems.forEach((it: any) => {
+        if (it.originalItemCode && it.originalItemCode !== it.serviceCode) {
+          upsertPOItemExchange({
+            orderNumber,
+            prNumbers: selectedPRs,
+            originalItemCode: it.originalItemCode,
+            originalItemName: it.originalItemName || it.serviceName,
+            exchangedItemCode: it.serviceCode,
+            exchangedItemName: it.serviceName,
+          });
+        }
+      });
     }
 
     if (asDraft) {
@@ -1411,7 +1698,7 @@ export function PurchaseOrderWorkOrderPage() {
                 <h2 className="text-sm font-bold text-foreground">Creation Method *</h2>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className={`grid grid-cols-1 ${docType === "Work Order" ? "sm:grid-cols-2 lg:grid-cols-4" : "sm:grid-cols-3"} gap-3`}>
                 {[
                   {
                     id: "Purchase Requisition",
@@ -1435,6 +1722,16 @@ export function PurchaseOrderWorkOrderPage() {
                     desc: "Direct procurement entry without prior PR/CS",
                     icon: Sparkles,
                   },
+                  ...(docType === "Work Order"
+                    ? [
+                        {
+                          id: "Service Requisition",
+                          title: "Service Requisition",
+                          desc: "Generate Work Order from approved Service Req",
+                          icon: Wrench,
+                        },
+                      ]
+                    : []),
                 ].map((m) => {
                   const isSelected = creationMethod === m.id;
                   const Icon = m.icon;
@@ -1564,6 +1861,44 @@ export function PurchaseOrderWorkOrderPage() {
                   )}
                 </div>
 
+                {/* Company (Searchable dropdown immediately after Supplier / Vendor) */}
+                <div>
+                  <label className="block text-xs font-bold mb-1 text-foreground">
+                    Company {creationMethod !== "Service Requisition" && "*"}
+                  </label>
+                  <SearchableSelect
+                    disabled={isViewMode}
+                    value={workLocation}
+                    onChange={setWorkLocation}
+                    options={
+                      creationMethod === "Service Requisition"
+                        ? [{ value: "", label: "— Optional / Blank —" }, ...companyOptions]
+                        : companyOptions
+                    }
+                    placeholder="Select Company..."
+                    className="h-8.5 rounded-lg text-xs font-medium"
+                  />
+                </div>
+
+                {/* Area (Dynamically populated based on selected Company) */}
+                <div>
+                  <label className="block text-xs font-bold mb-1 text-foreground">
+                    Area
+                  </label>
+                  <SearchableSelect
+                    disabled={isViewMode}
+                    value={workArea}
+                    onChange={setWorkArea}
+                    options={
+                      creationMethod === "Service Requisition"
+                        ? [{ value: "", label: "— Optional / Blank —" }, ...areaOptions]
+                        : areaOptions
+                    }
+                    placeholder="Select Area..."
+                    className="h-8.5 rounded-lg text-xs font-medium"
+                  />
+                </div>
+
                 {/* Delivery Warehouse (for Purchase Order only) */}
                 {docType === "Purchase Order" && (
                   <div>
@@ -1585,54 +1920,21 @@ export function PurchaseOrderWorkOrderPage() {
                   </div>
                 )}
 
-                {/* Conditional Fields for Work Order (Service): Work Location -> Area -> Contract Person */}
+                {/* Conditional Field for Work Order (Service): Contract Person */}
                 {docType === "Work Order" && (
-                  <>
-                    {/* Work Location (Company Name in searchable dropdown) */}
-                    <div>
-                      <label className="block text-xs font-bold mb-1 text-foreground">
-                        Work Location *
-                      </label>
-                      <SearchableSelect
-                        disabled={isViewMode}
-                        value={workLocation}
-                        onChange={setWorkLocation}
-                        options={companyOptions}
-                        placeholder="Select Company..."
-                        className="h-8.5 rounded-lg text-xs font-medium"
-                      />
-                    </div>
-
-                    {/* Area (Searchable dropdown immediately right of Work Location) */}
-                    <div>
-                      <label className="block text-xs font-bold mb-1 text-foreground">
-                        Area
-                      </label>
-                      <SearchableSelect
-                        disabled={isViewMode}
-                        value={workArea}
-                        onChange={setWorkArea}
-                        options={areaOptions}
-                        placeholder="Select Area..."
-                        className="h-8.5 rounded-lg text-xs font-medium"
-                      />
-                    </div>
-
-                    {/* Contract Person (Company employees names & mobile in searchable dropdown immediately right of Area) */}
-                    <div>
-                      <label className="block text-xs font-bold mb-1 text-foreground">
-                        Contract Person
-                      </label>
-                      <SearchableSelect
-                        disabled={isViewMode}
-                        value={contractPerson}
-                        onChange={setContractPerson}
-                        options={contractPersonOptions}
-                        placeholder="Select Contract Person..."
-                        className="h-8.5 rounded-lg text-xs font-medium"
-                      />
-                    </div>
-                  </>
+                  <div>
+                    <label className="block text-xs font-bold mb-1 text-foreground">
+                      Contract Person
+                    </label>
+                    <SearchableSelect
+                      disabled={isViewMode}
+                      value={contractPerson}
+                      onChange={setContractPerson}
+                      options={contractPersonOptions}
+                      placeholder="Select Contract Person..."
+                      className="h-8.5 rounded-lg text-xs font-medium"
+                    />
+                  </div>
                 )}
 
                 {/* Field 8: Expected Delivery Date / Expected Service Date */}
@@ -1767,7 +2069,66 @@ export function PurchaseOrderWorkOrderPage() {
                   )}
                 </div>
 
-                {/* Field 13: Job Description / Remarks (Immediately after Comparative Statement) */}
+                {/* Field 12B: Service Requisition (Immediately after Comparative Statement) */}
+                {docType === "Work Order" && (
+                  <div>
+                    <label className="block text-xs font-bold mb-1 text-foreground flex items-center justify-between">
+                      <span>Service Requisition</span>
+                      {creationMethod === "Service Requisition" && !isViewMode && (
+                        <button
+                          type="button"
+                          onClick={() => setSrSearchOpen(true)}
+                          className="text-[10px] text-blue-600 dark:text-blue-400 font-bold hover:underline cursor-pointer"
+                        >
+                          + Tag SRs
+                        </button>
+                      )}
+                    </label>
+                    {creationMethod === "Service Requisition" ? (
+                      <div
+                        onClick={() => !isViewMode && setSrSearchOpen(true)}
+                        className={`w-full min-h-[34px] px-2.5 py-1 bg-background border border-border/80 rounded-lg text-xs flex flex-wrap items-center gap-1 ${
+                          !isViewMode ? "hover:border-blue-500 cursor-pointer" : "cursor-default"
+                        }`}
+                      >
+                        {selectedSRs.length > 0 ? (
+                          selectedSRs.map((srNo) => (
+                            <span
+                              key={srNo}
+                              className="px-1.5 py-0.5 rounded bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 text-[10px] font-mono font-bold flex items-center gap-1"
+                            >
+                              {srNo}
+                              {!isViewMode && (
+                                <X
+                                  className="size-3 hover:text-rose-500 cursor-pointer"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    const next = selectedSRs.filter((s) => s !== srNo);
+                                    setSelectedSRs(next);
+                                    populateItemsFromSRs(next);
+                                  }}
+                                />
+                              )}
+                            </span>
+                          ))
+                        ) : (
+                          <span className="text-muted-foreground text-xs">
+                            Click to tag Service Requisitions...
+                          </span>
+                        )}
+                      </div>
+                    ) : (
+                      <input
+                        type="text"
+                        disabled
+                        value="Disabled (Method: Not SR)"
+                        className="w-full h-8.5 px-3 rounded-lg border border-border/80 bg-muted/50 text-xs font-medium text-muted-foreground cursor-not-allowed outline-none"
+                      />
+                    )}
+                  </div>
+                )}
+
+                {/* Field 13: Job Description / Remarks (Immediately after Service Requisition / Comparative Statement) */}
                 <div className={docType === "Work Order" ? "sm:col-span-1 lg:col-span-3" : "sm:col-span-1 lg:col-span-1"}>
                   <label className="block text-xs font-bold mb-1 text-foreground">
                     Job Description / Subject Remarks
@@ -1834,6 +2195,11 @@ export function PurchaseOrderWorkOrderPage() {
                     <thead className="bg-muted/50 border-b border-border/70 text-[11px] font-bold text-muted-foreground uppercase">
                       <tr>
                         <th className="py-2.5 px-3 w-10 text-center">SL</th>
+                        {!isViewMode && (
+                          <th className="py-2.5 px-2 w-12 text-center" title="Exchange">
+                            Exc.
+                          </th>
+                        )}
                         <th className="py-2.5 px-3 min-w-[200px]">Item Description &amp; Code</th>
                         <th className="py-2.5 px-3 min-w-[140px]">Specification</th>
                         <th className="py-2.5 px-3 w-28">Brand / Origin</th>
@@ -1846,6 +2212,7 @@ export function PurchaseOrderWorkOrderPage() {
                         <th className="py-2.5 px-3 text-right w-20">Discount (৳)</th>
                         <th className="py-2.5 px-3 text-right min-w-[90px] w-24">VAT (%)</th>
                         <th className="py-2.5 px-3 text-right min-w-[90px] w-24">Tax (%)</th>
+                        <th className="py-2.5 px-3 text-right min-w-[105px] w-28">Other Charges (৳)</th>
                         <th className="py-2.5 px-3 text-right w-28">Total (৳)</th>
                         {!isViewMode && <th className="py-2.5 px-3 text-center w-14">Action</th>}
                       </tr>
@@ -1856,6 +2223,27 @@ export function PurchaseOrderWorkOrderPage() {
                           <td className="py-2 px-3 text-center font-mono font-bold text-muted-foreground">
                             {idx + 1}
                           </td>
+                          {!isViewMode && (
+                            <td className="py-2 px-2 text-center">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setExchangeSearchQuery("");
+                                  setExchangeCategoryFilter("All");
+                                  setExchangeTargetRow({
+                                    type: "PO",
+                                    rowId: item.id,
+                                    currentItemCode: item.itemCode,
+                                    currentItemName: item.itemName,
+                                  });
+                                }}
+                                className="size-5 mx-auto rounded bg-indigo-100 hover:bg-indigo-200 text-indigo-800 text-[10px] font-bold flex items-center justify-center cursor-pointer transition border border-indigo-300 shrink-0"
+                                title={`Exchange item for ${item.itemName} (E)`}
+                              >
+                                E
+                              </button>
+                            </td>
+                          )}
                           <td className="py-2 px-3">
                             <div className="flex items-center gap-1.5">
                               <div className="font-bold text-foreground">{item.itemName}</div>
@@ -2016,6 +2404,22 @@ export function PurchaseOrderWorkOrderPage() {
                               />
                             )}
                           </td>
+                          <td className="py-2 px-2 min-w-[105px] w-28">
+                            {isViewMode ? (
+                              <div className="text-right font-mono font-semibold text-foreground">
+                                ৳{((item as any).otherCharges || 0).toLocaleString()}
+                              </div>
+                            ) : (
+                              <input
+                                type="number"
+                                min="0"
+                                step="any"
+                                value={(item as any).otherCharges ?? 0}
+                                onChange={(e) => handleUpdatePoItem(item.id, "otherCharges" as any, parseFloat(e.target.value) || 0)}
+                                className="w-full h-7 px-2 bg-background border border-border/80 rounded-md text-xs font-mono text-right font-semibold outline-none focus:border-blue-500"
+                              />
+                            )}
+                          </td>
                           <td className="py-2 px-3 text-right font-mono font-bold text-foreground whitespace-nowrap">
                             ৳{item.lineTotal.toLocaleString()}
                           </td>
@@ -2053,6 +2457,11 @@ export function PurchaseOrderWorkOrderPage() {
                     <thead className="bg-muted/50 border-b border-border/70 text-[11px] font-bold text-muted-foreground uppercase">
                       <tr>
                         <th className="py-2.5 px-3 w-10 text-center">SL</th>
+                        {!isViewMode && (
+                          <th className="py-2.5 px-2 w-12 text-center" title="Exchange">
+                            Exc.
+                          </th>
+                        )}
                         <th className="py-2.5 px-3 min-w-[200px]">Service / Work Name</th>
                         <th className="py-2.5 px-3 min-w-[220px]">Specification</th>
                         <th className="py-2.5 px-3 text-center w-20">UOM</th>
@@ -2060,6 +2469,7 @@ export function PurchaseOrderWorkOrderPage() {
                         <th className="py-2.5 px-3 text-right min-w-[110px] w-28">Unit Rate (৳)</th>
                         <th className="py-2.5 px-3 text-right min-w-[80px] w-20">VAT (%)</th>
                         <th className="py-2.5 px-3 text-right min-w-[80px] w-20">Tax (%)</th>
+                        <th className="py-2.5 px-3 text-right min-w-[100px] w-24">Other Charges (৳)</th>
                         <th className="py-2.5 px-3 text-right w-28">Total (৳)</th>
                         {!isViewMode && <th className="py-2.5 px-3 text-center w-14">Action</th>}
                       </tr>
@@ -2070,6 +2480,27 @@ export function PurchaseOrderWorkOrderPage() {
                           <td className="py-2 px-3 text-center font-mono font-bold text-muted-foreground">
                             {idx + 1}
                           </td>
+                          {!isViewMode && (
+                            <td className="py-2 px-2 text-center">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setExchangeSearchQuery("");
+                                  setExchangeCategoryFilter("All");
+                                  setExchangeTargetRow({
+                                    type: "WO",
+                                    rowId: item.id,
+                                    currentItemCode: item.serviceCode,
+                                    currentItemName: item.serviceName,
+                                  });
+                                }}
+                                className="size-5 mx-auto rounded bg-indigo-100 hover:bg-indigo-200 text-indigo-800 text-[10px] font-bold flex items-center justify-center cursor-pointer transition border border-indigo-300 shrink-0"
+                                title={`Exchange item for ${item.serviceName} (E)`}
+                              >
+                                E
+                              </button>
+                            </td>
+                          )}
                           <td className="py-2 px-3">
                             <div className="flex items-center gap-1.5">
                               {isViewMode ? (
@@ -2175,6 +2606,22 @@ export function PurchaseOrderWorkOrderPage() {
                               />
                             )}
                           </td>
+                          <td className="py-2 px-2">
+                            {isViewMode ? (
+                              <div className="text-right font-mono font-semibold text-foreground">
+                                ৳{((item as any).otherCharges || 0).toLocaleString()}
+                              </div>
+                            ) : (
+                              <input
+                                type="number"
+                                min="0"
+                                step="any"
+                                value={(item as any).otherCharges ?? 0}
+                                onChange={(e) => handleUpdateWoItem(item.id, "otherCharges" as any, parseFloat(e.target.value) || 0)}
+                                className="w-full h-7 px-2 text-right bg-background border border-border/80 rounded-md text-xs font-mono font-semibold outline-none focus:border-blue-500"
+                              />
+                            )}
+                          </td>
                           <td className="py-2 px-3 text-right font-mono font-bold text-foreground">
                             ৳{item.lineTotal.toLocaleString()}
                           </td>
@@ -2224,6 +2671,10 @@ export function PurchaseOrderWorkOrderPage() {
                   <span>•</span>
                   <span className="text-amber-600 dark:text-amber-400">
                     Applicable Tax: <strong className="font-mono">+৳{(activeTotals as any).tax?.toLocaleString() || 0}</strong>
+                  </span>
+                  <span>•</span>
+                  <span className="text-indigo-600 dark:text-indigo-400">
+                    Other Charges: <strong className="font-mono">+৳{(activeTotals as any).otherCharges?.toLocaleString() || 0}</strong>
                   </span>
                 </div>
 
@@ -3037,6 +3488,240 @@ export function PurchaseOrderWorkOrderPage() {
                 className="px-4 py-1.5 bg-secondary text-secondary-foreground rounded-lg text-xs font-semibold hover:bg-secondary/80 transition"
               >
                 Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Tag Approved Service Requisitions Modal */}
+      {srSearchOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-white dark:bg-card border border-border rounded-2xl shadow-2xl w-full max-w-3xl flex flex-col max-h-[85vh] overflow-hidden">
+            <div className="p-4 border-b border-border flex justify-between items-center bg-slate-50/70 dark:bg-slate-900/70">
+              <div>
+                <h3 className="text-sm font-bold text-foreground">Tag Service Requisitions</h3>
+                <p className="text-[11px] text-muted-foreground">
+                  Select one or more Service Requisitions to populate Work Order service items
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSrSearchOpen(false)}
+                className="size-7 rounded-lg flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted cursor-pointer"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+            <div className="p-4 border-b border-border">
+              <div className="relative">
+                <Search className="size-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                <input
+                  type="text"
+                  placeholder="Search SR number, department, purpose..."
+                  value={modalSrQuery}
+                  onChange={(e) => setModalSrQuery(e.target.value)}
+                  className="w-full pl-8 pr-3 py-2 text-xs bg-muted/40 border border-border rounded-xl outline-none focus:border-blue-500"
+                />
+              </div>
+            </div>
+            <div className="p-4 overflow-y-auto flex-1 space-y-2">
+              {availableApprovedSRs
+                .filter((sr) => {
+                  const q = modalSrQuery.trim().toLowerCase();
+                  if (!q) return true;
+                  return (
+                    (sr.prNumber || "").toLowerCase().includes(q) ||
+                    (sr.department || "").toLowerCase().includes(q) ||
+                    (sr.purpose || "").toLowerCase().includes(q)
+                  );
+                })
+                .map((sr) => {
+                  const isTagged = selectedSRs.includes(sr.prNumber);
+                  return (
+                    <div
+                      key={sr.id}
+                      onClick={() => {
+                        const next = isTagged
+                          ? selectedSRs.filter((s) => s !== sr.prNumber)
+                          : [...selectedSRs, sr.prNumber];
+                        setSelectedSRs(next);
+                        populateItemsFromSRs(next);
+                      }}
+                      className={`p-3 rounded-xl border cursor-pointer transition flex items-center justify-between text-xs ${
+                        isTagged
+                          ? "border-indigo-500 bg-indigo-50/50 dark:bg-indigo-950/30"
+                          : "border-border hover:bg-muted/30"
+                      }`}
+                    >
+                      <div>
+                        <div className="font-mono font-bold text-indigo-700 dark:text-indigo-400">
+                          {sr.prNumber} <span className="text-muted-foreground font-sans font-normal">• {sr.department}</span>
+                        </div>
+                        <div className="text-[11px] text-muted-foreground mt-0.5 line-clamp-1">
+                          {sr.purpose}
+                        </div>
+                      </div>
+                      <span
+                        className={`px-2.5 py-1 rounded-lg text-[10px] font-bold ${
+                          isTagged
+                            ? "bg-indigo-600 text-white"
+                            : "bg-muted text-muted-foreground"
+                        }`}
+                      >
+                        {isTagged ? "Tagged" : "+ Tag"}
+                      </span>
+                    </div>
+                  );
+                })}
+              {availableApprovedSRs.length === 0 && (
+                <div className="py-10 text-center text-xs text-muted-foreground">
+                  No approved or submitted Service Requisitions found.
+                </div>
+              )}
+            </div>
+            <div className="px-5 py-3 bg-muted/20 border-t border-border flex justify-end">
+              <button
+                type="button"
+                onClick={() => setSrSearchOpen(false)}
+                className="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold transition cursor-pointer"
+              >
+                Done ({selectedSRs.length} Selected)
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Row-Level Item Exchange Modal */}
+      {exchangeTargetRow && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-white dark:bg-card border border-border rounded-2xl shadow-2xl w-full max-w-4xl flex flex-col max-h-[85vh] overflow-hidden">
+            <div className="p-4 border-b border-border flex justify-between items-center bg-slate-50/70 dark:bg-slate-900/70">
+              <div className="flex items-center gap-2.5">
+                <div className="size-7 rounded-lg bg-indigo-100 text-indigo-800 border border-indigo-300 flex items-center justify-center font-bold text-xs">
+                  E
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-foreground">Exchange Item</h3>
+                  <p className="text-[11px] text-muted-foreground">
+                    Replace <strong className="text-foreground">{exchangeTargetRow.currentItemName}</strong> ({exchangeTargetRow.currentItemCode}) in this row only
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setExchangeTargetRow(null)}
+                className="size-7 rounded-lg flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted cursor-pointer"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+
+            <div className="p-4 border-b border-border flex flex-col sm:flex-row gap-2.5">
+              <div className="relative flex-1">
+                <Search className="size-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                <input
+                  type="text"
+                  autoFocus
+                  placeholder="Search item name, code, specification, brand, origin..."
+                  value={exchangeSearchQuery}
+                  onChange={(e) => setExchangeSearchQuery(e.target.value)}
+                  className="w-full pl-8 pr-3 py-2 text-xs bg-muted/40 border border-border rounded-xl outline-none focus:border-indigo-500"
+                />
+              </div>
+              <select
+                value={exchangeCategoryFilter}
+                onChange={(e) => setExchangeCategoryFilter(e.target.value)}
+                className="h-9 px-3 text-xs bg-muted/40 border border-border rounded-xl outline-none focus:border-indigo-500 min-w-[180px]"
+              >
+                {exchangeCategories.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat === "All" ? "All Categories" : cat}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="p-4 overflow-y-auto flex-1">
+              <table className="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr className="bg-muted/80 text-muted-foreground text-[10px] uppercase tracking-wider border-b border-border whitespace-nowrap">
+                    <th className="py-2.5 px-3 font-bold">Item Name</th>
+                    <th className="py-2.5 px-3 font-bold">Item Code</th>
+                    <th className="py-2.5 px-3 font-bold">Category</th>
+                    <th className="py-2.5 px-3 font-bold">Specification</th>
+                    <th className="py-2.5 px-3 font-bold">Brand</th>
+                    <th className="py-2.5 px-3 font-bold text-center">UOM</th>
+                    <th className="py-2.5 px-3 text-center font-bold">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border font-normal">
+                  {filteredExchangeItems.map((it, idx) => {
+                    const isCurrent = it.itemCode === exchangeTargetRow.currentItemCode;
+                    const inAnotherRow =
+                      exchangeTargetRow.type === "PO"
+                        ? poItems.some(
+                            (row) => row.id !== exchangeTargetRow.rowId && row.itemCode === it.itemCode
+                          )
+                        : woItems.some(
+                            (row) => row.id !== exchangeTargetRow.rowId && row.serviceCode === it.itemCode
+                          );
+                    const cat = it.category || it.categoryName || it.itemCategory || "General Items";
+                    return (
+                      <tr
+                        key={`${it.itemCode}-${idx}`}
+                        className={`transition ${isCurrent ? "bg-indigo-50/60 dark:bg-indigo-950/20" : "hover:bg-muted/20"}`}
+                      >
+                        <td className="py-2.5 px-3 font-bold text-foreground">{it.itemName}</td>
+                        <td className="py-2.5 px-3 font-mono text-[11px] text-muted-foreground">{it.itemCode}</td>
+                        <td className="py-2.5 px-3 text-[11px] text-muted-foreground">{cat}</td>
+                        <td className="py-2.5 px-3 text-[11px] text-muted-foreground max-w-[180px] truncate" title={it.specification}>
+                          {it.specification || "—"}
+                        </td>
+                        <td className="py-2.5 px-3 text-muted-foreground">{it.brand || "OEM"}</td>
+                        <td className="py-2.5 px-3 text-center font-semibold text-muted-foreground">{it.uom || "PCS"}</td>
+                        <td className="py-2.5 px-3 text-center">
+                          {isCurrent ? (
+                            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300">
+                              Current
+                            </span>
+                          ) : inAnotherRow ? (
+                            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-400 cursor-not-allowed">
+                              In Order
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => handleExchangeItemSelect(it)}
+                              className="h-7 px-3 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[11px] rounded-lg cursor-pointer transition shadow-2xs"
+                            >
+                              Select
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+
+                  {filteredExchangeItems.length === 0 && (
+                    <tr>
+                      <td colSpan={7} className="py-10 text-center text-xs text-muted-foreground">
+                        No catalog items found matching your search or category filter.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="px-5 py-3 bg-muted/20 border-t border-border flex justify-end">
+              <button
+                type="button"
+                onClick={() => setExchangeTargetRow(null)}
+                className="px-4 py-1.5 bg-secondary text-secondary-foreground rounded-lg text-xs font-semibold hover:bg-secondary/80 transition cursor-pointer"
+              >
+                Cancel
               </button>
             </div>
           </div>

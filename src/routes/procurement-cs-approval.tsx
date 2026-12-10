@@ -28,6 +28,7 @@ import {
   Printer,
   Paperclip,
   FileText,
+  X,
 } from "lucide-react";
 import {
   ComparativeStatement,
@@ -36,6 +37,37 @@ import {
   setStoredComparativeStatements,
   computeLowestPrice,
 } from "@/lib/procurement-requisition-data";
+import { resolveExchangedItemName } from "@/lib/po-item-exchange";
+
+function getCsApprovalItemPurchaseHistory(item: CSItemQuote) {
+  const basePrice = item.targetPrice || item.estimatedPrice || item.estimatedUnitPrice || 350;
+  return [
+    {
+      poNumber: "PO-2026-0042",
+      supplierName: "Dhaka Industrial Supplies Ltd.",
+      purchaseDate: "2026-01-18",
+      purchaseQty: Math.max(10, Math.round((item.quantity || 100) * 0.8)),
+      purchaseRate: Number((basePrice * 0.96).toFixed(2)),
+      purchaseAmount: Math.round(Math.max(10, Math.round((item.quantity || 100) * 0.8)) * basePrice * 0.96),
+    },
+    {
+      poNumber: "PO-2025-0891",
+      supplierName: "Bengal Poly & Paper Mills Ltd.",
+      purchaseDate: "2025-10-12",
+      purchaseQty: Math.max(15, Math.round((item.quantity || 100) * 1.2)),
+      purchaseRate: Number((basePrice * 1.02).toFixed(2)),
+      purchaseAmount: Math.round(Math.max(15, Math.round((item.quantity || 100) * 1.2)) * basePrice * 1.02),
+    },
+    {
+      poNumber: "PO-2025-0419",
+      supplierName: "Apex Materials & Packing Corp",
+      purchaseDate: "2025-06-25",
+      purchaseQty: Math.max(20, Math.round(item.quantity || 100)),
+      purchaseRate: Number((basePrice * 0.93).toFixed(2)),
+      purchaseAmount: Math.round(Math.max(20, Math.round(item.quantity || 100)) * basePrice * 0.93),
+    },
+  ];
+}
 
 interface CSApprovalSearch {
   id?: string;
@@ -65,6 +97,7 @@ export default function CSApprovalPage() {
   const [decisionType, setDecisionType] = useState<"Approve" | "Reject">("Approve");
   const [decisionRemarks, setDecisionRemarks] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [historyModalItem, setHistoryModalItem] = useState<CSItemQuote | null>(null);
 
   // Load all CS statements automatically from storage
   useEffect(() => {
@@ -617,6 +650,9 @@ export default function CSApprovalPage() {
                             <th className="py-2.5 px-3 border-r border-slate-200 min-w-[200px]">
                               Item Description & Origin
                             </th>
+                            <th className="py-2.5 px-3 border-r border-slate-200 min-w-[150px]">
+                              Exchange Item
+                            </th>
                             <th className="py-2.5 px-3 border-r border-slate-200 w-16 text-center">UOM</th>
                             <th className="py-2.5 px-3 border-r border-slate-200 w-16 text-right">Qty</th>
                             <th className="py-2.5 px-3 border-r border-slate-200 w-24 text-right">
@@ -648,13 +684,41 @@ export default function CSApprovalPage() {
                                   {idx + 1}
                                 </td>
                                 <td className="py-2.5 px-3 border-r border-slate-200">
-                                  <div className="font-semibold text-slate-900">{item.itemName}</div>
+                                  <div className="flex items-center gap-1.5">
+                                    <div className="font-semibold text-slate-900">{item.itemName}</div>
+                                    <button
+                                      type="button"
+                                      onClick={() => setHistoryModalItem(item)}
+                                      title={`View purchase price history for ${item.itemName}`}
+                                      className="size-5 rounded bg-amber-500/15 hover:bg-amber-500 text-amber-700 hover:text-white border border-amber-500/30 text-[10px] font-black inline-flex items-center justify-center transition cursor-pointer shrink-0"
+                                    >
+                                      H
+                                    </button>
+                                  </div>
                                   <div className="text-[10px] text-slate-500 mt-0.5 space-y-0.5">
                                     {item.specification && <div>Spec: {item.specification}</div>}
                                     <div className="text-slate-400">
                                       Origin: {item.origin || "Imported"} • Brand: {item.brand || "OEM"}
                                     </div>
                                   </div>
+                                </td>
+                                <td className="py-2.5 px-3 border-r border-slate-200">
+                                  {(() => {
+                                    const exName =
+                                      item.exchangedItemName ||
+                                      resolveExchangedItemName({
+                                        itemCode: item.originalItemCode || item.itemCode,
+                                        itemName: item.originalItemName || item.itemName,
+                                        prNumbers: item.prNumber ? [item.prNumber] : undefined,
+                                      });
+                                    return exName ? (
+                                      <span className="font-semibold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-200">
+                                        {exName}
+                                      </span>
+                                    ) : (
+                                      <span className="text-slate-400">—</span>
+                                    );
+                                  })()}
                                 </td>
                                 <td className="py-2.5 px-3 border-r border-slate-200 text-center font-medium text-slate-600">
                                   {item.uom}
@@ -823,6 +887,66 @@ export default function CSApprovalPage() {
                       {isSubmitting ? "Processing..." : `Confirm ${decisionType}`}
                     </button>
                   </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Purchase History Modal */}
+          {historyModalItem && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
+              <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-2xl overflow-hidden">
+                <div className="px-5 py-3.5 bg-amber-50/70 border-b border-slate-200 flex items-center justify-between">
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-900">Purchase Price History</h3>
+                    <p className="text-[11px] text-slate-500">
+                      {historyModalItem.itemName} ({historyModalItem.itemCode})
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setHistoryModalItem(null)}
+                    className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                <div className="p-5">
+                  <table className="w-full text-xs border border-slate-200 rounded-lg overflow-hidden">
+                    <thead>
+                      <tr className="bg-slate-100 border-b border-slate-200 text-[11px] font-semibold text-slate-600">
+                        <th className="py-2 px-3 text-left">Supplier Name</th>
+                        <th className="py-2 px-3 text-left">Purchase Date</th>
+                        <th className="py-2 px-3 text-right">Qty</th>
+                        <th className="py-2 px-3 text-right">Purchase Rate (৳)</th>
+                        <th className="py-2 px-3 text-right">Amount (৳)</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {getCsApprovalItemPurchaseHistory(historyModalItem).map((h, i) => (
+                        <tr key={i} className="hover:bg-slate-50">
+                          <td className="py-2 px-3 font-medium text-slate-800">{h.supplierName}</td>
+                          <td className="py-2 px-3 font-mono text-slate-500">{h.purchaseDate}</td>
+                          <td className="py-2 px-3 text-right font-mono">{h.purchaseQty} {historyModalItem.uom}</td>
+                          <td className="py-2 px-3 text-right font-mono font-bold text-emerald-700">
+                            ৳{h.purchaseRate.toLocaleString()}
+                          </td>
+                          <td className="py-2 px-3 text-right font-mono font-bold text-slate-900">
+                            ৳{h.purchaseAmount.toLocaleString()}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setHistoryModalItem(null)}
+                    className="px-4 py-1.5 text-xs font-semibold bg-slate-800 text-white rounded-lg cursor-pointer"
+                  >
+                    Close
+                  </button>
                 </div>
               </div>
             </div>

@@ -73,7 +73,7 @@ export default function PurchaseRequisitionApprovalPage() {
     itemName: string;
     stockQty: number;
     uom: string;
-    stores: { name: string; qty: number }[];
+    stores: { companyName: string; area: string; name: string; qty: number }[];
   } | null>(null);
 
   useEffect(() => {
@@ -701,15 +701,16 @@ export default function PurchaseRequisitionApprovalPage() {
                                     const storeA = Math.round(currentStockQty * 0.53);
                                     const storeB = Math.round(currentStockQty * 0.33);
                                     const storeC = Math.max(0, currentStockQty - storeA - storeB);
+                                    const company = (selectedPr as any)?.companyName || (selectedPr as any)?.company || "Pakiza Knit Composite Ltd";
                                     setStockModal({
                                       open: true,
                                       itemName: item.itemName,
                                       stockQty: currentStockQty,
                                       uom: item.uom || "Units",
                                       stores: [
-                                        { name: "Store A", qty: storeA },
-                                        { name: "Store B", qty: storeB },
-                                        { name: "Store C", qty: storeC },
+                                        { companyName: company, area: "PAL-Fabric Dyeing", name: "Store A", qty: storeA },
+                                        { companyName: company, area: "Savar Cutting Unit", name: "Store B", qty: storeB },
+                                        { companyName: company, area: "Head Office", name: "Store C", qty: storeC },
                                       ],
                                     });
                                   }}
@@ -959,11 +960,11 @@ export default function PurchaseRequisitionApprovalPage() {
           {/* Stock Quantity Breakdown Modal */}
           {stockModal && stockModal.open && (
             <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
-              <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-sm p-5 overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+              <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-2xl p-5 overflow-hidden animate-in fade-in zoom-in-95 duration-200">
                 <div className="flex items-center justify-between pb-3 border-b border-slate-200">
                   <div>
                     <h3 className="text-sm font-bold text-slate-900">Stock Quantity Breakdown</h3>
-                    <p className="text-xs text-slate-500 truncate max-w-[240px]">{stockModal.itemName}</p>
+                    <p className="text-xs text-slate-500 truncate max-w-[360px]">{stockModal.itemName}</p>
                   </div>
                   <button
                     onClick={() => setStockModal(null)}
@@ -981,16 +982,29 @@ export default function PurchaseRequisitionApprovalPage() {
                     </span>
                   </div>
 
-                  <div className="space-y-2">
-                    {stockModal.stores.map((st) => (
-                      <div
-                        key={st.name}
-                        className="flex items-center justify-between p-2.5 rounded-lg border border-slate-100 bg-white hover:bg-slate-50 transition text-xs"
-                      >
-                        <span className="font-medium text-slate-700">{st.name}</span>
-                        <span className="font-bold text-slate-900">→ {st.qty.toLocaleString()} {stockModal.uom}</span>
-                      </div>
-                    ))}
+                  <div className="border border-slate-200 rounded-xl overflow-hidden">
+                    <table className="w-full text-left text-xs border-collapse">
+                      <thead>
+                        <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold text-slate-500 uppercase tracking-wider">
+                          <th className="py-2.5 px-3">Company Name</th>
+                          <th className="py-2.5 px-3">Area</th>
+                          <th className="py-2.5 px-3">Store Name</th>
+                          <th className="py-2.5 px-3 text-right">Quantity</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {stockModal.stores.map((st) => (
+                          <tr key={st.name} className="hover:bg-slate-50 transition">
+                            <td className="py-2.5 px-3 font-medium text-slate-700">{st.companyName}</td>
+                            <td className="py-2.5 px-3 text-slate-600">{st.area}</td>
+                            <td className="py-2.5 px-3 font-semibold text-slate-800">{st.name}</td>
+                            <td className="py-2.5 px-3 text-right font-bold text-slate-900">
+                              {st.qty.toLocaleString()} {stockModal.uom}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
                   </div>
                 </div>
 

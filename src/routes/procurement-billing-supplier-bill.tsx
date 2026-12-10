@@ -1000,12 +1000,13 @@ export function SupplierBillPage() {
           const tRate = item.taxRate ?? 0;
           const vat = (afterDisc * vRate) / 100;
           const tax = (afterDisc * tRate) / 100;
+          const otherC = Math.max(0, Number((item as any).otherCharges) || 0);
           return {
             ...item,
             discount: disc,
             vatAmount: vat,
             taxAmount: tax,
-            lineAmount: afterDisc + vat + tax,
+            lineAmount: afterDisc + vat + tax + otherC,
           };
         }
         return item;
@@ -1022,11 +1023,12 @@ export function SupplierBillPage() {
           const base = item.currentBillQty * item.unitPrice;
           const afterDisc = Math.max(0, base - item.discount);
           const vat = (afterDisc * vRate) / 100;
+          const otherC = Math.max(0, Number((item as any).otherCharges) || 0);
           return {
             ...item,
             vatRate: vRate,
             vatAmount: vat,
-            lineAmount: afterDisc + vat + (item.taxAmount ?? 0),
+            lineAmount: afterDisc + vat + (item.taxAmount ?? 0) + otherC,
           };
         }
         return item;
@@ -1056,12 +1058,13 @@ export function SupplierBillPage() {
           const taxRate = item.taxRate ?? 0;
           const vat = (afterDisc * vatRate) / 100;
           const tax = (afterDisc * taxRate) / 100;
+          const otherC = Math.max(0, Number((item as any).otherCharges) || 0);
           return {
             ...item,
             currentBillQty: newQty,
             vatAmount: vat,
             taxAmount: tax,
-            lineAmount: afterDisc + vat + tax,
+            lineAmount: afterDisc + vat + tax + otherC,
           };
         }
         return item;
@@ -1079,11 +1082,32 @@ export function SupplierBillPage() {
           const afterDisc = Math.max(0, base - item.discount);
           const taxRate = Math.max(0, newTaxRate);
           const tax = (afterDisc * taxRate) / 100;
+          const otherC = Math.max(0, Number((item as any).otherCharges) || 0);
           return {
             ...item,
             taxRate,
             taxAmount: tax,
-            lineAmount: afterDisc + item.vatAmount + tax,
+            lineAmount: afterDisc + item.vatAmount + tax + otherC,
+          };
+        }
+        return item;
+      })
+    );
+  };
+
+  const handleUpdateItemOtherCharges = (id: string, newOtherCharges: number) => {
+    if (formMode === "view") return;
+    setBillItems((prev) =>
+      prev.map((item) => {
+        if (item.id === id) {
+          const otherC = Math.max(0, Number(newOtherCharges) || 0);
+          const base = item.currentBillQty * item.unitPrice;
+          const afterDisc = Math.max(0, base - item.discount);
+          const tax = item.taxAmount ?? 0;
+          return {
+            ...item,
+            otherCharges: otherC,
+            lineAmount: afterDisc + item.vatAmount + tax + otherC,
           };
         }
         return item;
@@ -1092,17 +1116,19 @@ export function SupplierBillPage() {
   };
 
   // Financial Summary Totals:
-  // Item-level Tax carried forward + any manual tax adjustments
+  // Item-level Tax & Other Charges carried forward + any manual adjustments
   const summary = useMemo(() => {
     let sub = 0;
     let autoItemsDisc = 0;
     let autoItemsVat = 0;
     let autoItemsTax = 0;
+    let autoItemsOther = 0;
     billItems.forEach((i) => {
       sub += i.currentBillQty * i.unitPrice;
       autoItemsDisc += i.discount;
       autoItemsVat += i.vatAmount;
       autoItemsTax += i.taxAmount ?? 0;
+      autoItemsOther += Number((i as any).otherCharges) || 0;
     });
 
     const extraDisc = manualDiscount !== "" ? Math.max(0, Number(manualDiscount)) : 0;
@@ -1110,7 +1136,7 @@ export function SupplierBillPage() {
     const extraVat = manualVatAmount !== "" ? Math.max(0, Number(manualVatAmount)) : 0;
     const vat = autoItemsVat + extraVat;
     const tax = autoItemsTax + (taxAmount !== "" ? Math.max(0, Number(taxAmount)) : 0);
-    const others = Math.max(0, Number(otherCharges) || 0);
+    const others = autoItemsOther + Math.max(0, Number(otherCharges) || 0);
     const adj = Number(adjustment) || 0;
     const exchangeDeduction = exchangeItems.reduce(
       (sum, item) => sum + Math.max(0, Number(item.value) || 0),
@@ -1870,6 +1896,7 @@ export function SupplierBillPage() {
                         <th className="py-2.5 px-3 text-right font-bold w-24">Discount (৳)</th>
                         <th className="py-2.5 px-3 text-right font-bold">VAT</th>
                         <th className="py-2.5 px-3 text-right font-bold text-amber-600">Tax</th>
+                        <th className="py-2.5 px-3 text-right font-bold">Other Charges (৳)</th>
                         <th className="py-2.5 px-3 text-right font-bold">Line Total (৳)</th>
                         {!isReadOnly && (
                           <th className="py-2.5 px-2 text-center w-12 font-bold">Action</th>
@@ -2015,6 +2042,25 @@ export function SupplierBillPage() {
                               </div>
                             )}
                           </td>
+                          <td className="py-2 px-3 text-right">
+                            {isReadOnly ? (
+                              <span className="font-mono text-foreground text-xs">
+                                ৳ {((item as any).otherCharges || 0).toLocaleString()}
+                              </span>
+                            ) : (
+                              <input
+                                type="number"
+                                min="0"
+                                step="any"
+                                value={(item as any).otherCharges ?? ""}
+                                placeholder="0"
+                                onChange={(e) =>
+                                  handleUpdateItemOtherCharges(item.id, Number(e.target.value))
+                                }
+                                className="w-20 text-right font-mono px-2 py-1 bg-background border border-border rounded focus:border-amber-500 outline-none text-xs"
+                              />
+                            )}
+                          </td>
                           <td className="py-2 px-3 text-right font-mono font-bold text-foreground">
                             ৳ {item.lineAmount.toLocaleString()}
                           </td>
@@ -2074,6 +2120,7 @@ export function SupplierBillPage() {
                         <th className="py-2.5 px-3 text-right font-bold">Discount (৳)</th>
                         <th className="py-2.5 px-3 text-right font-bold">VAT</th>
                         <th className="py-2.5 px-3 text-right font-bold text-amber-600">Tax</th>
+                        <th className="py-2.5 px-3 text-right font-bold">Other Charges (৳)</th>
                         <th className="py-2.5 px-3 text-right font-bold">Line Total (৳)</th>
                         {!isReadOnly && (
                           <th className="py-2.5 px-3 text-center w-12 font-bold">Action</th>
@@ -2201,6 +2248,25 @@ export function SupplierBillPage() {
                                   ৳ {(item.taxAmount ?? 0).toLocaleString()}
                                 </div>
                               </div>
+                            )}
+                          </td>
+                          <td className="py-2 px-3 text-right">
+                            {isReadOnly ? (
+                              <span className="font-mono text-foreground text-xs">
+                                ৳ {((item as any).otherCharges || 0).toLocaleString()}
+                              </span>
+                            ) : (
+                              <input
+                                type="number"
+                                min="0"
+                                step="any"
+                                value={(item as any).otherCharges ?? ""}
+                                placeholder="0"
+                                onChange={(e) =>
+                                  handleUpdateItemOtherCharges(item.id, Number(e.target.value))
+                                }
+                                className="w-20 text-right font-mono px-2 py-1 bg-background border border-border rounded focus:border-amber-500 outline-none text-xs"
+                              />
                             )}
                           </td>
                           <td className="py-2 px-3 text-right font-mono font-bold text-foreground">

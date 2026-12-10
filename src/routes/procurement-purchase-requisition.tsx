@@ -56,6 +56,7 @@ import {
   DEFAULT_ITEM_CATEGORIES,
 } from "@/lib/procurement-master-data";
 import { employeesData } from "@/routes/personnel-list";
+import { resolveExchangedItemName } from "@/lib/po-item-exchange";
 
 interface PRSearch {
   action?: "list" | "create" | "edit" | "view";
@@ -1234,6 +1235,9 @@ function PurchaseRequisitionPage() {
                       <tr>
                         <th className="py-2.5 px-3 w-10">SL</th>
                         <th className="py-2.5 px-3 w-64">Item *</th>
+                        {pageMode === "view" && (
+                          <th className="py-2.5 px-3 min-w-[160px]">Exchange Item</th>
+                        )}
                         <th className="py-2.5 px-3">Specification</th>
                         <th className="py-2.5 px-3 w-28">Brand</th>
                         <th className="py-2.5 px-3 w-28">Origin</th>
@@ -1286,6 +1290,25 @@ function PurchaseRequisitionPage() {
                               </div>
                             )}
                           </td>
+                          {pageMode === "view" && (
+                            <td className="py-2 px-3">
+                              {(() => {
+                                const prNo = selectedRecord?.prNumber || formData.prNumber;
+                                const exName = resolveExchangedItemName({
+                                  itemCode: item.itemCode,
+                                  itemName: item.itemName,
+                                  prNumbers: prNo ? [prNo] : undefined,
+                                });
+                                return exName ? (
+                                  <span className="font-semibold text-indigo-700 bg-indigo-50 dark:bg-indigo-950/50 dark:text-indigo-300 px-2 py-0.5 rounded border border-indigo-200 dark:border-indigo-800">
+                                    {exName}
+                                  </span>
+                                ) : (
+                                  <span className="text-muted-foreground">—</span>
+                                );
+                              })()}
+                            </td>
+                          )}
                           <td className="py-2 px-3">
                             <input
                               type="text"

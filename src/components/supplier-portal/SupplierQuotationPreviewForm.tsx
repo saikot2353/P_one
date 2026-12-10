@@ -196,6 +196,14 @@ export function SupplierQuotationPreviewForm({
                 <span className="text-muted-foreground">Currency:</span>
                 <span className="font-bold text-foreground">{data.currency}</span>
               </div>
+              {data.remarks && (
+                <div className="flex justify-between pt-1 border-t border-border/60">
+                  <span className="text-muted-foreground">Remarks:</span>
+                  <span className="text-foreground text-right font-medium max-w-xs">
+                    {data.remarks}
+                  </span>
+                </div>
+              )}
               <div className="flex justify-between pt-1 border-t border-border/60">
                 <span className="text-muted-foreground">Delivery Location:</span>
                 <span className="text-foreground text-right font-medium max-w-xs">
@@ -224,12 +232,15 @@ export function SupplierQuotationPreviewForm({
                   <th className="py-3 px-3 min-w-[220px]">Specification</th>
                   <th className="py-3 px-3 min-w-[110px]">Brand</th>
                   <th className="py-3 px-3 min-w-[100px]">Origin</th>
-                  <th className="py-3 px-3 text-center w-16">UOM</th>
+                  <th className="py-3 px-3 text-center w-16">MKT UoM</th>
                   <th className="py-3 px-3 text-right min-w-[90px]">Req. Qty</th>
-                  <th className="py-3 px-3 text-right min-w-[110px]">PR Unit Rate</th>
-                  <th className="py-3 px-3 text-right min-w-[130px] bg-primary/10 text-primary">
+                  <th className="py-3 px-3 text-right min-w-[125px] bg-primary/10 text-primary">
                     Quoted Unit Rate (৳)
                   </th>
+                  <th className="py-3 px-3 text-right min-w-[100px]">Discount (৳)</th>
+                  <th className="py-3 px-3 text-right min-w-[80px]">VAT (%)</th>
+                  <th className="py-3 px-3 text-right min-w-[80px]">Tax (%)</th>
+                  <th className="py-3 px-3 text-right min-w-[100px]">Other (৳)</th>
                   <th className="py-3 px-3 text-right min-w-[130px] bg-primary/5 text-primary">
                     Quoted Total (৳)
                   </th>
@@ -264,11 +275,20 @@ export function SupplierQuotationPreviewForm({
                     <td className="py-3 px-3 text-right font-mono font-bold text-foreground">
                       {item.requiredQuantity.toLocaleString()}
                     </td>
-                    <td className="py-3 px-3 text-right font-mono text-muted-foreground">
-                      ৳ {item.prUnitRate.toLocaleString()}
-                    </td>
                     <td className="py-3 px-3 text-right font-mono font-bold text-primary bg-primary/5">
                       ৳ {item.quotedUnitRate.toLocaleString("en-BD", { minimumFractionDigits: 2 })}
+                    </td>
+                    <td className="py-3 px-3 text-right font-mono text-amber-700">
+                      ৳ {(item.discountAmount || 0).toLocaleString("en-BD", { minimumFractionDigits: 2 })}
+                    </td>
+                    <td className="py-3 px-3 text-right font-mono text-muted-foreground">
+                      {item.vatPercent || 0}%
+                    </td>
+                    <td className="py-3 px-3 text-right font-mono text-muted-foreground">
+                      {item.taxPercent || 0}%
+                    </td>
+                    <td className="py-3 px-3 text-right font-mono text-muted-foreground">
+                      ৳ {(item.otherCharges || 0).toLocaleString("en-BD", { minimumFractionDigits: 2 })}
                     </td>
                     <td className="py-3 px-3 text-right font-mono font-bold text-primary bg-primary/5 text-sm">
                       ৳ {item.quotedTotal.toLocaleString("en-BD", { minimumFractionDigits: 2 })}
@@ -284,11 +304,11 @@ export function SupplierQuotationPreviewForm({
                   <td className="py-3 px-3 text-right font-mono text-foreground">
                     {data.items.reduce((s, it) => s + it.requiredQuantity, 0).toLocaleString()}
                   </td>
-                  <td colSpan={2} className="py-3 px-3 text-right text-xs text-muted-foreground">
-                    Gross Quoted Total:
+                  <td colSpan={5} className="py-3 px-3 text-right text-xs text-muted-foreground">
+                    Net Quoted Total:
                   </td>
                   <td className="py-3 px-3 text-right font-mono text-sm font-black text-primary">
-                    ৳ {formattedGross}
+                    ৳ {data.financialSummary.netPayableTotal.toLocaleString("en-BD", { minimumFractionDigits: 2 })}
                   </td>
                 </tr>
               </tfoot>

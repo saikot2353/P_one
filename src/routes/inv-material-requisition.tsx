@@ -45,6 +45,7 @@ import {
   getStoredData,
 } from "@/lib/procurement-master-data";
 import { getItemTrackingMode } from "@/lib/item-tracking-utils";
+import { resolveExchangedItemName } from "@/lib/po-item-exchange";
 import {
   LocationAllocationModal,
   BatchAllocationModal,
@@ -995,6 +996,7 @@ function MaterialRequisitionPage() {
                   <tr className="bg-slate-50/75 border-b border-slate-200 text-[10px] font-bold text-slate-500 uppercase tracking-wider whitespace-nowrap">
                     <th className="py-3 px-3 text-center w-10">SL</th>
                     <th className="py-3 px-3">Item Description</th>
+                    {mode === "view" && <th className="py-3 px-3">Exchange Item</th>}
                     <th className="py-3 px-3">Specification</th>
                     <th className="py-3 px-3">Brand / Origin</th>
                     <th className="py-3 px-3 text-center w-16">UOM</th>
@@ -1013,6 +1015,7 @@ function MaterialRequisitionPage() {
                           4 +
                           1 +
                           1 +
+                          (mode === "view" ? 1 : 0) +
                           ((mode === "approve" || currentMR?.status === "Approved") ? 1 : 0) +
                           (!isReadOnly ? 1 : 0)
                         }
@@ -1035,6 +1038,24 @@ function MaterialRequisitionPage() {
                             <div className="font-bold text-slate-800">{item.itemName}</div>
                             <div className="font-mono text-[10px] text-blue-600">{item.itemCode}</div>
                           </td>
+                          {mode === "view" && (
+                            <td className="py-3 px-3">
+                              {(() => {
+                                const exName = resolveExchangedItemName({
+                                  itemCode: item.itemCode,
+                                  itemName: item.itemName,
+                                  materialReqNo: currentMR?.requisitionNo || currentMR?.id,
+                                });
+                                return exName ? (
+                                  <span className="font-semibold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-200">
+                                    {exName}
+                                  </span>
+                                ) : (
+                                  <span className="text-slate-400">—</span>
+                                );
+                              })()}
+                            </td>
+                          )}
                           <td className="py-3 px-3 text-slate-500 max-w-[200px] truncate" title={item.specification}>
                             {item.specification || "-"}
                           </td>

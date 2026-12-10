@@ -32,6 +32,8 @@ import {
   DollarSign,
   AlertTriangle,
   RotateCcw,
+  Download,
+  ExternalLink,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -44,6 +46,7 @@ import {
   getStoredMaterialReceipts,
   getStoredPurchaseOrders,
 } from "@/lib/procurement-order-inventory-data";
+import { getStoredPurchaseRequisitions } from "@/lib/procurement-requisition-data";
 import {
   StandardPreviewReportModal,
   StandardReportData,
@@ -119,6 +122,54 @@ export function SupplierBillApprovalPage() {
     type: "Approve" | "Return" | "Reject" | null;
   }>({ open: false, type: null });
   const [actionRemarks, setActionRemarks] = useState("");
+  const [mrrAttachmentModalOpen, setMrrAttachmentModalOpen] = useState(false);
+  const [activeMrrForAttachments, setActiveMrrForAttachments] = useState<string | null>(null);
+  const [sourceDocModal, setSourceDocModal] = useState<{
+    type: "PR" | "PO_WO";
+    docNumber: string;
+    data: any;
+  } | null>(null);
+
+  const materialReceipts = useMemo(() => getStoredMaterialReceipts(), []);
+  const purchaseRequisitions = useMemo(() => getStoredPurchaseRequisitions(), []);
+
+  const activeMrrAttachments = useMemo(() => {
+    if (!activeMrrForAttachments) return [];
+    const mrr = materialReceipts.find((m) => m.receiveNumber === activeMrrForAttachments);
+    if (mrr && Array.isArray((mrr as any).attachments)) {
+      return (mrr as any).attachments as any[];
+    }
+    try {
+      const raw = localStorage.getItem("inv_mrr_direct_receipts_v1");
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          const dmrr = parsed.find((d: any) => d.mrrNumber === activeMrrForAttachments);
+          if (dmrr && Array.isArray(dmrr.attachments)) return dmrr.attachments;
+        }
+      }
+    } catch {}
+    return [];
+  }, [activeMrrForAttachments, materialReceipts]);
+
+  const handleDownloadMrrAttachment = (att: any) => {
+    try {
+      const link = document.createElement("a");
+      if (att.dataUrl && (att.dataUrl.startsWith("data:") || att.dataUrl.startsWith("blob:"))) {
+        link.href = att.dataUrl;
+      } else {
+        const textContent = `CRIPTON Material Receive Document\nMRR: ${activeMrrForAttachments || ""}\nFilename: ${att.fileName || ""}\nTitle: ${att.title || ""}\nUploaded By: ${att.uploadedBy || ""}\nUpload Time: ${att.uploadTime || ""}\nNote: ${att.note || "N/A"}`;
+        const blob = new Blob([textContent], { type: "text/plain;charset=utf-8" });
+        link.href = URL.createObjectURL(blob);
+      }
+      link.download = att.fileName || `${att.title || "attachment"}.pdf`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    } catch {
+      toast.error("Failed to download attachment.");
+    }
+  };
   const [previewReportOpen, setPreviewReportOpen] = useState(false);
 
   const handleOpenActionModal = (type: "Approve" | "Return" | "Reject") => {
@@ -507,6 +558,18 @@ export function SupplierBillApprovalPage() {
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-400 font-mono font-bold text-xs"
                       >
                         {mrrNo}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActiveMrrForAttachments(mrrNo);
+                            setMrrAttachmentModalOpen(true);
+                          }}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 ml-1 rounded-md bg-teal-500/15 hover:bg-teal-500/25 border border-teal-500/30 text-teal-700 dark:text-teal-300 font-sans font-semibold text-[10.5px] transition-colors cursor-pointer"
+                          title={`View attachments for ${mrrNo}`}
+                        >
+                          <Paperclip className="size-3" />
+                          Attachment
+                        </button>
                       </span>
                     ))}
                   </div>
@@ -515,6 +578,73 @@ export function SupplierBillApprovalPage() {
                   </div>
                 </div>
               )}
+
+              {/* Source Document References (Purchase Requisition & Work Order / Purchase Order) */}
+              <div className="bg-muted/20 p-4 rounded-xl border border-border space-y-3">
+                <h3 className="text-xs font-bold text-foreground uppercase tracking-wider flex items-center gap-2">
+                  <FileText className="size-3.5 text-amber-600" />
+                  Source Document References
+                </h3>
+                <div className="flex flex-wrap items-center gap-2.5 text-xs">
+                  {selectedBill.poNumber && selectedBill.poNumber !== "DIRECT-SERVICE" && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSourceDocModal({
+                          type: "PO_WO",
+                          docNumber: selectedBill.poNumber,
+                          data: currentPo,
+                        })
+                      }
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/30 text-blue-700 dark:text-blue-300 font-semibold transition cursor-pointer"
+                    >
+                      <Eye className="size-3.5" />
+                      <span>
+                        View {selectedBill.poNumber.startsWith("WO-") ? "Work Order" : "Purchase Order"}:{" "}
+                        <strong className="font-mono">{selectedBill.poNumber}</strong>
+                      </span>
+                    </button>
+                  )}
+
+                  {(() => {
+                    const prNos: string[] = Array.from(
+                      new Set([
+                        ...((currentPo as any)?.prIds || []),
+                        ...((selectedBill as any)?.prNumbers || []),
+                      ])
+                    ).filter(Boolean);
+                    if (prNos.length === 0) {
+                      return (
+                        <span className="text-[11px] text-muted-foreground italic">
+                          No linked Purchase Requisition reference
+                        </span>
+                      );
+                    }
+                    return prNos.map((prNo) => {
+                      const prObj = purchaseRequisitions.find((p) => p.prNumber === prNo);
+                      return (
+                        <button
+                          key={prNo}
+                          type="button"
+                          onClick={() =>
+                            setSourceDocModal({
+                              type: "PR",
+                              docNumber: prNo,
+                              data: prObj || { prNumber: prNo, department: (currentPo as any)?.department || "Procurement" },
+                            })
+                          }
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-500/10 hover:bg-indigo-500/20 border border-indigo-500/30 text-indigo-700 dark:text-indigo-300 font-semibold transition cursor-pointer"
+                        >
+                          <Eye className="size-3.5" />
+                          <span>
+                            View Purchase Requisition: <strong className="font-mono">{prNo}</strong>
+                          </span>
+                        </button>
+                      );
+                    });
+                  })()}
+                </div>
+              </div>
 
               {/* Bill Item Details */}
               <div className="space-y-3">
@@ -553,6 +683,7 @@ export function SupplierBillApprovalPage() {
                         <th className="py-2.5 px-3 text-right font-bold">Discount (৳)</th>
                         <th className="py-2.5 px-3 text-right font-bold">VAT</th>
                         <th className="py-2.5 px-3 text-right font-bold text-amber-600">Tax</th>
+                        <th className="py-2.5 px-3 text-right font-bold">Other Charges (৳)</th>
                         <th className="py-2.5 px-3 text-right font-bold">Line Total (৳)</th>
                       </tr>
                     </thead>
@@ -605,6 +736,9 @@ export function SupplierBillApprovalPage() {
                                 ({item.taxRate}%)
                               </span>
                             )}
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-mono text-muted-foreground">
+                            ৳ {((item as any).otherCharges || 0).toLocaleString()}
                           </td>
                           <td className="py-2.5 px-3 text-right font-mono font-bold text-foreground">
                             ৳ {item.lineAmount.toLocaleString()}
@@ -902,6 +1036,199 @@ export function SupplierBillApprovalPage() {
         onClose={() => setPreviewReportOpen(false)}
         data={billReportData}
       />
+
+      {/* Read-Only MRR Document Storage — Material Receive Attachments Modal */}
+      {mrrAttachmentModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+          <div className="bg-card border border-border rounded-2xl w-full max-w-4xl shadow-2xl p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-xl bg-teal-500/10 text-teal-600 dark:text-teal-400 border border-teal-500/20">
+                  <Paperclip className="size-4" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-foreground">
+                    Document Storage — Material Receive Attachments
+                  </h3>
+                  <p className="text-xs text-muted-foreground">
+                    MRR Reference:{" "}
+                    <span className="font-mono font-bold text-foreground">
+                      {activeMrrForAttachments}
+                    </span>{" "}
+                    • Read-Only View
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setMrrAttachmentModalOpen(false);
+                  setActiveMrrForAttachments(null);
+                }}
+                className="p-1.5 rounded-lg hover:bg-muted text-muted-foreground cursor-pointer"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+
+            <div className="max-h-80 overflow-y-auto rounded-xl border border-border">
+              <table className="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr className="bg-muted/70 text-muted-foreground text-[10px] uppercase tracking-wider border-b border-border sticky top-0">
+                    <th className="py-2.5 px-3 w-10 text-center font-bold">SL</th>
+                    <th className="py-2.5 px-3 font-bold">Document Title</th>
+                    <th className="py-2.5 px-3 font-bold">Note</th>
+                    <th className="py-2.5 px-3 font-bold">Uploaded By</th>
+                    <th className="py-2.5 px-3 font-bold text-center w-28">Upload Time</th>
+                    <th className="py-2.5 px-3 font-bold text-right w-20">Size</th>
+                    <th className="py-2.5 px-3 font-bold text-center w-24">Download</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {activeMrrAttachments.length > 0 ? (
+                    activeMrrAttachments.map((att: any, idx: number) => (
+                      <tr key={att.id || idx} className="hover:bg-muted/30">
+                        <td className="py-2 px-3 text-center text-muted-foreground font-bold">{idx + 1}</td>
+                        <td className="py-2 px-3 font-semibold text-foreground">{att.title || att.fileName || "Document"}</td>
+                        <td className="py-2 px-3 text-muted-foreground">{att.note || "—"}</td>
+                        <td className="py-2 px-3 text-muted-foreground">{att.uploadedBy || "Store Officer"}</td>
+                        <td className="py-2 px-3 text-center font-mono text-[10px] text-muted-foreground">{att.uploadTime || "—"}</td>
+                        <td className="py-2 px-3 text-right font-mono text-muted-foreground">{att.fileSize || "—"}</td>
+                        <td className="py-2 px-3 text-center">
+                          <button
+                            type="button"
+                            onClick={() => handleDownloadMrrAttachment(att)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-teal-500/10 hover:bg-teal-500/20 text-teal-700 dark:text-teal-300 font-semibold text-[11px] cursor-pointer"
+                          >
+                            <Download className="size-3" />
+                            Download
+                          </button>
+                        </td>
+                      </tr>
+                    ))
+                  ) : (
+                    <tr>
+                      <td colSpan={7} className="py-8 text-center text-xs text-muted-foreground">
+                        No attachments found for MRR {activeMrrForAttachments}.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="flex justify-end pt-2 border-t border-border">
+              <button
+                type="button"
+                onClick={() => {
+                  setMrrAttachmentModalOpen(false);
+                  setActiveMrrForAttachments(null);
+                }}
+                className="px-4 py-1.5 bg-muted hover:bg-muted/80 text-foreground rounded-lg text-xs font-semibold cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Source Document Independent Review Modal (Purchase Requisition / Work Order / PO) */}
+      {sourceDocModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+          <div className="bg-card border border-border rounded-2xl w-full max-w-3xl shadow-2xl p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <div>
+                <h3 className="text-base font-bold text-foreground">
+                  {sourceDocModal.type === "PR"
+                    ? "Purchase Requisition Reference"
+                    : sourceDocModal.docNumber.startsWith("WO-")
+                    ? "Work Order Reference"
+                    : "Purchase Order Reference"}{" "}
+                  — <span className="font-mono text-amber-600">{sourceDocModal.docNumber}</span>
+                </h3>
+                <p className="text-xs text-muted-foreground">
+                  Independent read-only source document review
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSourceDocModal(null)}
+                className="p-1.5 rounded-lg hover:bg-muted text-muted-foreground cursor-pointer"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs bg-muted/30 p-4 rounded-xl border border-border">
+              <div>
+                <span className="text-muted-foreground block">Document No.</span>
+                <span className="font-mono font-bold text-foreground">{sourceDocModal.docNumber}</span>
+              </div>
+              <div>
+                <span className="text-muted-foreground block">Date</span>
+                <span className="font-semibold text-foreground">
+                  {sourceDocModal.data?.prDate || sourceDocModal.data?.orderDate || selectedBill.poDate || "—"}
+                </span>
+              </div>
+              <div>
+                <span className="text-muted-foreground block">Department</span>
+                <span className="font-semibold text-foreground">
+                  {sourceDocModal.data?.department || "Procurement"}
+                </span>
+              </div>
+              {sourceDocModal.data?.supplierName && (
+                <div>
+                  <span className="text-muted-foreground block">Supplier / Vendor</span>
+                  <span className="font-semibold text-foreground">{sourceDocModal.data.supplierName}</span>
+                </div>
+              )}
+              {sourceDocModal.data?.requestedBy && (
+                <div>
+                  <span className="text-muted-foreground block">Requested By</span>
+                  <span className="font-semibold text-foreground">{sourceDocModal.data.requestedBy}</span>
+                </div>
+              )}
+              {sourceDocModal.data?.grandTotal !== undefined && (
+                <div>
+                  <span className="text-muted-foreground block">Order Total</span>
+                  <span className="font-mono font-bold text-emerald-600">
+                    ৳{Number(sourceDocModal.data.grandTotal || 0).toLocaleString()}
+                  </span>
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center justify-between pt-2 border-t border-border">
+              <button
+                type="button"
+                onClick={() => {
+                  const url =
+                    sourceDocModal.type === "PR" && sourceDocModal.data?.id
+                      ? `/procurement-purchase-requisition?action=view&id=${encodeURIComponent(sourceDocModal.data.id)}`
+                      : sourceDocModal.type === "PO_WO" && sourceDocModal.data?.id
+                      ? `/procurement-po-new?editId=${encodeURIComponent(sourceDocModal.data.id)}&mode=view`
+                      : sourceDocModal.type === "PR"
+                      ? "/procurement-purchase-requisition"
+                      : "/procurement-po-list";
+                  window.open(url, "_blank");
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 text-xs font-semibold cursor-pointer"
+              >
+                <ExternalLink className="size-3.5" />
+                Open Full Document in New Tab
+              </button>
+              <button
+                type="button"
+                onClick={() => setSourceDocModal(null)}
+                className="px-4 py-1.5 bg-muted hover:bg-muted/80 text-foreground rounded-lg text-xs font-semibold cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
