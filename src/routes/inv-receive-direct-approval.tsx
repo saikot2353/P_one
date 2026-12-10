@@ -27,6 +27,7 @@ import {
   getStoredDirectMRRs,
   setStoredDirectMRRs,
 } from "@/lib/procurement-order-inventory-data";
+import { DocumentStorageAttachmentControl } from "@/components/shared/DocumentStorageAttachmentControl";
 
 export const Route = createFileRoute("/inv-receive-direct-approval")({
   component: MaterialDirectReceiptApprovalPage,
@@ -399,15 +400,41 @@ export function MaterialDirectReceiptApprovalPage() {
                     </span>
                   </div>
                   <div>
-                    <span className="text-slate-400 block">Total Value</span>
-                    <span className="font-bold text-indigo-700 mt-0.5 block font-mono">
-                      ৳{(selectedRecord.totalAmount || 0).toLocaleString()}
+                    <span className="text-slate-400 block">Department</span>
+                    <span className="font-semibold text-slate-800 mt-0.5 block">
+                      {selectedRecord.department}
                     </span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block">Challan No.</span>
+                    <span className="font-mono font-semibold text-slate-800 mt-0.5 block">
+                      {selectedRecord.challanNumber || "—"}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block">Received By</span>
+                    <span className="font-semibold text-slate-800 mt-0.5 block">
+                      {(selectedRecord as any).receivedBy || "Store Officer"}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block">Remarks</span>
+                    <span className="text-slate-700 mt-0.5 block">
+                      {(selectedRecord as any).remarks || "—"}
+                    </span>
+                  </div>
+                  <div className="flex items-end">
+                    <DocumentStorageAttachmentControl
+                      attachments={((selectedRecord as any).attachments || []) as any}
+                      readOnly
+                      modalTitle="Document Storage — Material Receive Attachments"
+                      referenceText={`Direct MRR: ${selectedRecord.mrrNumber} • Supplier: ${selectedRecord.supplierName}`}
+                    />
                   </div>
                 </div>
               </div>
 
-              {/* Direct Receipt Items Table */}
+              {/* Direct Receipt Items Table (No Unit Rate) */}
               <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
                 <div className="p-4 border-b border-slate-200 bg-slate-50/70">
                   <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
@@ -421,10 +448,10 @@ export function MaterialDirectReceiptApprovalPage() {
                       <tr className="border-b border-slate-200 bg-slate-100/75 text-[11px] font-bold text-slate-600 uppercase">
                         <th className="py-2.5 px-3 w-10">#</th>
                         <th className="py-2.5 px-3">Item Description</th>
+                        <th className="py-2.5 px-3">Specification</th>
                         <th className="py-2.5 px-3 text-center">UOM</th>
                         <th className="py-2.5 px-3 text-right">Received Qty</th>
-                        <th className="py-2.5 px-3 text-right">Unit Rate (৳)</th>
-                        <th className="py-2.5 px-3 text-right">Total (৳)</th>
+                        <th className="py-2.5 px-3">Batch No.</th>
                         <th className="py-2.5 px-3">Remarks</th>
                       </tr>
                     </thead>
@@ -436,16 +463,12 @@ export function MaterialDirectReceiptApprovalPage() {
                             <div className="font-semibold text-slate-900">{it.itemName}</div>
                             <div className="text-[10px] font-mono text-slate-500">{it.itemCode}</div>
                           </td>
+                          <td className="py-3 px-3 text-slate-600">{it.specification || "—"}</td>
                           <td className="py-3 px-3 text-center font-mono font-bold">{it.uom}</td>
                           <td className="py-3 px-3 text-right font-mono font-bold text-emerald-700">
                             {it.receiveQty ?? it.receivingQty ?? 0}
                           </td>
-                          <td className="py-3 px-3 text-right font-mono">
-                            ৳{(it.unitPrice ?? it.unitRate ?? 0).toLocaleString()}
-                          </td>
-                          <td className="py-3 px-3 text-right font-mono font-bold text-slate-900">
-                            ৳{(it.totalAmount ?? it.lineTotal ?? 0).toLocaleString()}
-                          </td>
+                          <td className="py-3 px-3 font-mono text-slate-600">{it.batchNo || "—"}</td>
                           <td className="py-3 px-3 text-slate-500">{it.remarks || "—"}</td>
                         </tr>
                       ))}

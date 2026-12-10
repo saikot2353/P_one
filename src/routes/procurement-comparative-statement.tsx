@@ -1165,10 +1165,6 @@ export default function ComparativeStatementPage() {
       toast.error("At least one supplier must be included.");
       return;
     }
-    if (!formData.recommendedSupplierId) {
-      toast.error("Please designate a recommended supplier.");
-      return;
-    }
 
     const newStatus = submitForApproval ? "Under Review" : formData.status || "Draft";
     const now = new Date().toISOString().replace("T", " ").substring(0, 19);
@@ -2861,35 +2857,6 @@ export default function ComparativeStatementPage() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
                   <div className="col-span-1 sm:col-span-2">
                     <label className="block font-semibold text-slate-700 mb-1">
-                      Recommended Supplier*
-                    </label>
-                    <select
-                      value={formData.recommendedSupplierId}
-                      onChange={(e) => {
-                        const sup = formData.suppliers.find((s) => s.supplierId === e.target.value);
-                        setFormData((prev) => ({
-                          ...prev,
-                          recommendedSupplierId: e.target.value,
-                          recommendedSupplierName: sup?.supplierName || "",
-                          originalLowestTotal: sup?.finalPayableAmount || 0,
-                          negotiatedTotal: sup?.finalPayableAmount || 0,
-                          estimatedSavings:
-                            (prev.prTotalEstimatedCost || 0) - (sup?.finalPayableAmount || 0),
-                        }));
-                      }}
-                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 font-bold text-indigo-700"
-                    >
-                      <option value="">-- Choose Recommended Supplier --</option>
-                      {formData.suppliers.map((s) => (
-                        <option key={s.supplierId} value={s.supplierId}>
-                          {s.supplierName} (Rank #{s.rank} - ৳ {s.finalPayableAmount.toLocaleString()})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="col-span-1 sm:col-span-2">
-                    <label className="block font-semibold text-slate-700 mb-1">
                       Justification for Recommendation*
                     </label>
                     <textarea
@@ -2905,60 +2872,46 @@ export default function ComparativeStatementPage() {
                 </div>
               </div>
 
-              {/* Attachments (Optional) */}
+              {/* Supplier-Wise Attachments (Optional) */}
               <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div>
-                    <h2 className="text-sm font-bold text-slate-900 uppercase tracking-wider flex items-center gap-2">
-                      <Paperclip className="w-4 h-4 text-indigo-600" />
-                      Attachments (Optional)
-                    </h2>
-                    <p className="text-xs text-slate-500 mt-0.5">
-                      Attach supporting vendor quotations, comparative analysis sheets, or technical documents
-                    </p>
-                  </div>
-                  <DocumentStorageAttachmentControl
-                    attachments={(formData.attachments || []) as any}
-                    onChange={(nextAtts) =>
-                      setFormData((prev) => ({ ...prev, attachments: nextAtts as any }))
-                    }
-                    modalTitle="Document Storage — Material Receive Attachments"
-                    referenceText={`Comparative Statement: ${formData.csNumber || "Draft"}`}
-                    uploadedByDefault={formData.preparedBy}
-                    buttonLabel="Attachment"
-                  />
+                <div>
+                  <h2 className="text-sm font-bold text-slate-900 uppercase tracking-wider flex items-center gap-2">
+                    <Paperclip className="w-4 h-4 text-indigo-600" />
+                    Attachments (Optional)
+                  </h2>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Upload supplier-specific quotations, technical brochures, and supporting documents per participating bidder
+                  </p>
                 </div>
 
-                {(!formData.attachments || formData.attachments.length === 0) ? (
-                  <div className="text-center py-6 border-2 border-dashed border-slate-200 rounded-xl bg-slate-50/50">
-                    <Paperclip className="w-6 h-6 text-slate-300 mx-auto mb-1.5" />
-                    <p className="text-xs text-slate-500">No documents attached yet (Optional).</p>
-                    <p className="text-[11px] text-slate-400 mt-0.5">Click the button above to attach quotation files.</p>
+                {formData.suppliers.length === 0 ? (
+                  <div className="text-center py-6 border-2 border-dashed border-slate-200 rounded-xl bg-slate-50/50 text-xs text-slate-500">
+                    Add participating suppliers above to attach supplier-wise documents.
                   </div>
                 ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-                    {formData.attachments.map((att: any, idx: number) => (
+                  <div className="space-y-3">
+                    {formData.suppliers.map((sup) => (
                       <div
-                        key={att.id || idx}
-                        className="p-3 rounded-xl border border-slate-200 bg-slate-50/80 flex items-center justify-between gap-2 text-xs"
+                        key={sup.supplierId}
+                        className="p-4 rounded-xl border border-slate-200 bg-slate-50/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                       >
-                        <div className="flex items-center gap-2.5 overflow-hidden">
-                          <div className="p-1.5 rounded-lg bg-indigo-100 text-indigo-600 shrink-0">
-                            <FileText className="w-4 h-4" />
-                          </div>
-                          <div className="truncate">
-                            <div className="font-semibold text-slate-900 truncate">{att.documentName || att.fileName}</div>
-                            <div className="text-[10px] text-slate-500">{att.fileSize || "750 KB"} • {att.uploadedBy}</div>
-                          </div>
+                        <div>
+                          <h3 className="text-xs font-bold text-slate-900">{sup.supplierName}</h3>
+                          <p className="text-[11px] text-slate-500 mt-0.5">
+                            Quotation Ref: <span className="font-mono font-semibold">{sup.quotationRef}</span> •{" "}
+                            {(sup.attachments || []).length} file(s) attached
+                          </p>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveAttachment(att.id || att.documentName || att.fileName)}
-                          className="p-1 text-slate-400 hover:text-rose-600 hover:bg-white rounded transition cursor-pointer shrink-0"
-                          title="Remove Attachment"
-                        >
-                          <X className="w-3.5 h-3.5" />
-                        </button>
+                        <DocumentStorageAttachmentControl
+                          attachments={(sup.attachments || []) as any}
+                          onChange={(nextAtts) =>
+                            handleSupplierChargeChange(sup.supplierId, "attachments", nextAtts)
+                          }
+                          modalTitle="Document Storage — Material Receive Attachments"
+                          referenceText={`CS: ${formData.csNumber || "Draft"} • Supplier: ${sup.supplierName}`}
+                          uploadedByDefault={formData.preparedBy}
+                          buttonLabel="Attachment"
+                        />
                       </div>
                     ))}
                   </div>

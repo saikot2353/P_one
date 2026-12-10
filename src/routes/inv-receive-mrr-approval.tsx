@@ -28,6 +28,7 @@ import {
   getStoredMaterialReceipts,
   setStoredMaterialReceipts,
 } from "@/lib/procurement-order-inventory-data";
+import { DocumentStorageAttachmentControl } from "@/components/shared/DocumentStorageAttachmentControl";
 
 export const Route = createFileRoute("/inv-receive-mrr-approval")({
   component: MaterialReceiveApprovalPage,
@@ -404,16 +405,42 @@ export function MaterialReceiveApprovalPage() {
                     </span>
                   </div>
                   <div>
-                    <span className="text-slate-400 block">Vehicle / Received By</span>
+                    <span className="text-slate-400 block">Received By</span>
                     <span className="font-semibold text-slate-800 flex items-center gap-1 mt-0.5">
                       <Truck className="w-3.5 h-3.5 text-indigo-500" />
                       {selectedReceipt.receivedBy || "Store Officer"}
                     </span>
                   </div>
+                  <div>
+                    <span className="text-slate-400 block">Challan No.</span>
+                    <span className="font-mono font-semibold text-slate-800 mt-0.5 block">
+                      {selectedReceipt.challanNo || "—"}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block">Challan Date</span>
+                    <span className="font-semibold text-slate-800 mt-0.5 block">
+                      {(selectedReceipt as any).challanDate || selectedReceipt.receiveDate}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block">Remarks</span>
+                    <span className="text-slate-700 mt-0.5 block">
+                      {(selectedReceipt as any).remarks || "—"}
+                    </span>
+                  </div>
+                  <div className="flex items-end">
+                    <DocumentStorageAttachmentControl
+                      attachments={((selectedReceipt as any).attachments || []) as any}
+                      readOnly
+                      modalTitle="Document Storage — Material Receive Attachments"
+                      referenceText={`MRR: ${selectedReceipt.receiveNumber} • Supplier: ${selectedReceipt.supplierName}`}
+                    />
+                  </div>
                 </div>
               </div>
 
-              {/* Received Items Table */}
+              {/* Received Items Table (No Unit Rate) */}
               <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
                 <div className="p-4 border-b border-slate-200 bg-slate-50/70">
                   <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
@@ -427,12 +454,13 @@ export function MaterialReceiveApprovalPage() {
                       <tr className="border-b border-slate-200 bg-slate-100/75 text-[11px] font-bold text-slate-600 uppercase">
                         <th className="py-2.5 px-3 w-10">#</th>
                         <th className="py-2.5 px-3">Item Description</th>
+                        <th className="py-2.5 px-3">Specification</th>
                         <th className="py-2.5 px-3 text-center">UOM</th>
                         <th className="py-2.5 px-3 text-right">PO Qty</th>
+                        <th className="py-2.5 px-3 text-right">Prev Recv Qty</th>
                         <th className="py-2.5 px-3 text-right">Receiving Qty</th>
                         <th className="py-2.5 px-3 text-right">FOC Qty</th>
-                        <th className="py-2.5 px-3 text-right">Unit Rate (৳)</th>
-                        <th className="py-2.5 px-3 text-right">Line Total (৳)</th>
+                        <th className="py-2.5 px-3">Remarks</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
@@ -443,20 +471,21 @@ export function MaterialReceiveApprovalPage() {
                             <div className="font-semibold text-slate-900">{it.itemName}</div>
                             <div className="text-[10px] font-mono text-slate-500">{it.itemCode}</div>
                           </td>
+                          <td className="py-3 px-3 text-slate-600">
+                            {(it as any).specification || "—"}
+                          </td>
                           <td className="py-3 px-3 text-center font-mono font-bold">{it.uom}</td>
                           <td className="py-3 px-3 text-right font-mono">{it.orderedQty ?? it.receivingQty}</td>
+                          <td className="py-3 px-3 text-right font-mono text-slate-500">
+                            {(it as any).previouslyReceivedQty ?? 0}
+                          </td>
                           <td className="py-3 px-3 text-right font-mono font-bold text-emerald-700">
                             {it.receivingQty}
                           </td>
                           <td className="py-3 px-3 text-right font-mono text-indigo-600">
                             {(it as any).focQty || 0}
                           </td>
-                          <td className="py-3 px-3 text-right font-mono">
-                            ৳{(it.unitPrice || 0).toLocaleString()}
-                          </td>
-                          <td className="py-3 px-3 text-right font-mono font-bold text-slate-900">
-                            ৳{((it.receivingQty || 0) * (it.unitPrice || 0)).toLocaleString()}
-                          </td>
+                          <td className="py-3 px-3 text-slate-500">{(it as any).remarks || "—"}</td>
                         </tr>
                       ))}
                     </tbody>
