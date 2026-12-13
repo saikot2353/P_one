@@ -596,15 +596,6 @@ function StockLoanIssueFormPage() {
                 <>
                   <button
                     type="button"
-                    onClick={() => handleSaveLoan("Draft")}
-                    className="flex items-center gap-1.5 px-4 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold shadow-sm transition-colors cursor-pointer"
-                  >
-                    <Save className="size-3.5" />
-                    Save Draft
-                  </button>
-
-                  <button
-                    type="button"
                     onClick={() => handleSaveLoan("Submitted")}
                     disabled={validationErrors.length > 0}
                     className="flex items-center gap-2 px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white text-xs font-bold shadow-md shadow-indigo-500/20 active:scale-95 transition-all cursor-pointer"
@@ -669,10 +660,10 @@ function StockLoanIssueFormPage() {
                 </label>
                 <input
                   type="date"
-                  disabled={isViewMode}
+                  readOnly
+                  disabled
                   value={loanDate}
-                  onChange={(e) => setLoanDate(e.target.value)}
-                  className="w-full h-9 rounded-lg border border-slate-200 bg-slate-50/50 px-3 text-xs font-medium focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 outline-none disabled:bg-slate-50 disabled:cursor-not-allowed"
+                  className="w-full h-9 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-medium text-slate-700 outline-none cursor-not-allowed"
                 />
               </div>
 
@@ -737,10 +728,10 @@ function StockLoanIssueFormPage() {
                       From Company / Organization *
                     </label>
                     <select
-                      disabled={isViewMode}
+                      disabled
                       value={fromCompany}
                       onChange={(e) => setFromCompany(e.target.value)}
-                      className="w-full h-9 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-800 outline-none focus:ring-2 focus:ring-indigo-500/20 disabled:bg-slate-100"
+                      className="w-full h-9 rounded-lg border border-slate-200 bg-slate-100 px-3 text-xs font-medium text-slate-700 outline-none cursor-not-allowed"
                     >
                       {MASTER_COMPANIES.map((c) => (
                         <option key={c.id} value={c.name}>
@@ -754,10 +745,10 @@ function StockLoanIssueFormPage() {
                       From Warehouse / Store *
                     </label>
                     <select
-                      disabled={isViewMode}
+                      disabled
                       value={fromStore}
                       onChange={(e) => setFromStore(e.target.value)}
-                      className="w-full h-9 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-800 outline-none focus:ring-2 focus:ring-indigo-500/20 disabled:bg-slate-100"
+                      className="w-full h-9 rounded-lg border border-slate-200 bg-slate-100 px-3 text-xs font-medium text-slate-700 outline-none cursor-not-allowed"
                     >
                       {availableFromStores.map((w) => {
                         const sName = w.storeName || w.name;
@@ -784,10 +775,10 @@ function StockLoanIssueFormPage() {
                       To Company / Organization *
                     </label>
                     <select
-                      disabled={isViewMode}
+                      disabled
                       value={toCompany}
                       onChange={(e) => setToCompany(e.target.value)}
-                      className="w-full h-9 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-800 outline-none focus:ring-2 focus:ring-indigo-500/20 disabled:bg-slate-100"
+                      className="w-full h-9 rounded-lg border border-slate-200 bg-slate-100 px-3 text-xs font-medium text-slate-700 outline-none cursor-not-allowed"
                     >
                       {MASTER_COMPANIES.map((c) => (
                         <option key={c.id} value={c.name}>
@@ -801,10 +792,10 @@ function StockLoanIssueFormPage() {
                       To Warehouse / Store *
                     </label>
                     <select
-                      disabled={isViewMode}
+                      disabled
                       value={toStore}
                       onChange={(e) => setToStore(e.target.value)}
-                      className="w-full h-9 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-800 outline-none focus:ring-2 focus:ring-indigo-500/20 disabled:bg-slate-100"
+                      className="w-full h-9 rounded-lg border border-slate-200 bg-slate-100 px-3 text-xs font-medium text-slate-700 outline-none cursor-not-allowed"
                     >
                       {availableToStores.map((w) => {
                         const sName = w.storeName || w.name;
@@ -844,22 +835,6 @@ function StockLoanIssueFormPage() {
                 <h3 className="text-sm font-bold text-slate-800 uppercase tracking-wider">
                   Loan Items & Batch / Location Matrix
                 </h3>
-              </div>
-            </div>
-
-            {/* Section 4.1 Valuation Summary Cards */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">Total Issued Items</span>
-                <span className="text-xl font-black text-slate-800 font-mono mt-0.5 block">{items.length} items</span>
-              </div>
-              <div className="p-3.5 rounded-xl bg-indigo-50/70 border border-indigo-200">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-700 block">Total Issue Quantity</span>
-                <span className="text-xl font-black text-indigo-900 font-mono mt-0.5 block">{totalLoanQty.toLocaleString()} units</span>
-              </div>
-              <div className="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 block">Total Loan Value (Issue Valuation)</span>
-                <span className="text-xl font-black text-emerald-900 font-mono mt-0.5 block">৳{totalLoanValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
               </div>
             </div>
 
@@ -982,9 +957,6 @@ function StockLoanIssueFormPage() {
                                 <div>
                                   <span className="font-mono font-bold text-slate-800 block">
                                     ৳{row.issueAvgCostRate.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                                  </span>
-                                  <span className="text-[9px] font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200 inline-block mt-0.5" title={row.valuationSource || "Inventory Weighted Average Cost"}>
-                                    Snapshot
                                   </span>
                                 </div>
                               ) : (

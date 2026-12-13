@@ -19,6 +19,8 @@ import {
   CheckCircle2,
   Clock,
   AlertTriangle,
+  Edit,
+  Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -136,6 +138,8 @@ function StockLoanReceiveListPage() {
   // Dedicated View Details Modal State
   const [detailsModalOpen, setDetailsModalOpen] = useState(false);
   const [detailsTargetReceive, setDetailsTargetReceive] = useState<StockLoanReceipt | null>(null);
+  const [txModalOpen, setTxModalOpen] = useState(false);
+  const [txTargetReceive, setTxTargetReceive] = useState<StockLoanReceipt | null>(null);
 
   // Filtered
   const filteredReceives = useMemo(() => {
@@ -418,6 +422,7 @@ function StockLoanReceiveListPage() {
                   <tr>
                     <th className="py-3 px-3 text-center w-10">SL</th>
                     <th className="py-3 px-3">Receive ID</th>
+                    <th className="py-3 px-3 text-center w-20">Details</th>
                     <th className="py-3 px-3">Receive Date</th>
                     <th className="py-3 px-3">Loan Ref</th>
                     <th className="py-3 px-3">From Company & Store</th>
@@ -431,22 +436,35 @@ function StockLoanReceiveListPage() {
                 </thead>
                 <tbody className="divide-y divide-slate-100 font-medium text-slate-700">
                   {filteredReceives.length === 0 ? (
-                    <tr>
-                      <td colSpan={11} className="py-12 text-center text-slate-400">
-                        <Inbox className="size-8 mx-auto text-slate-300 stroke-[1.5] mb-2" />
-                        <p className="text-xs font-semibold text-slate-600">No loan receives recorded</p>
-                      </td>
-                    </tr>
-                  ) : (
-                    filteredReceives.map((r, idx) => (
-                      <tr key={r.id} className="hover:bg-slate-50/70 transition-colors whitespace-nowrap">
-                        <td className="py-3 px-3 text-center text-slate-400 font-mono text-[10px]">
-                          {idx + 1}
+                      <tr>
+                        <td colSpan={12} className="py-12 text-center text-slate-400">
+                          <Inbox className="size-8 mx-auto text-slate-300 stroke-[1.5] mb-2" />
+                          <p className="text-xs font-semibold text-slate-600">No loan receives recorded</p>
                         </td>
-                        <td className="py-3 px-3 font-bold font-mono text-emerald-700">
-                          {r.receiveId}
-                        </td>
-                        <td className="py-3 px-3 text-slate-600 font-mono text-[11px]">
+                      </tr>
+                    ) : (
+                      filteredReceives.map((r, idx) => (
+                        <tr key={r.id} className="hover:bg-slate-50/70 transition-colors whitespace-nowrap">
+                          <td className="py-3 px-3 text-center text-slate-400 font-mono text-[10px]">
+                            {idx + 1}
+                          </td>
+                          <td className="py-3 px-3 font-bold font-mono text-emerald-700">
+                            {r.receiveId}
+                          </td>
+                          <td className="py-3 px-3 text-center">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setTxTargetReceive(r);
+                                setTxModalOpen(true);
+                              }}
+                              className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white border border-emerald-200 font-black text-xs transition cursor-pointer"
+                              title="View receive transactions"
+                            >
+                              D
+                            </button>
+                          </td>
+                          <td className="py-3 px-3 text-slate-600 font-mono text-[11px]">
                           {r.receiveDate}
                         </td>
                         <td className="py-3 px-3 font-bold font-mono text-indigo-600">
@@ -654,6 +672,169 @@ function StockLoanReceiveListPage() {
                     </div>
                   </div>
                 </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Receive Transactions (D) Modal */}
+        {txModalOpen && txTargetReceive && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
+            <div className="bg-white rounded-2xl border border-slate-200 w-full max-w-3xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh] animate-in fade-in zoom-in-95 duration-150">
+              <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-slate-50/70">
+                <div>
+                  <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                    <Inbox className="size-4 text-emerald-600" />
+                    Receive Transactions — {txTargetReceive.receiveId}
+                  </h2>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    All loan receive transactions against this Receive ID.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTxModalOpen(false);
+                    setTxTargetReceive(null);
+                  }}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer"
+                >
+                  <X className="size-4" />
+                </button>
+              </div>
+
+              <div className="p-5 overflow-y-auto">
+                {(() => {
+                  const matchingReceives = receives.filter(
+                    (rec) =>
+                      rec.receiveId === txTargetReceive.receiveId ||
+                      (txTargetReceive.loanIssueId && rec.loanIssueId === txTargetReceive.loanIssueId) ||
+                      (txTargetReceive.loanReferenceId && rec.loanReferenceId === txTargetReceive.loanReferenceId)
+                  );
+
+                  if (matchingReceives.length === 0) {
+                    return (
+                      <div className="py-10 text-center text-xs text-slate-400">
+                        No receive transactions found for {txTargetReceive.receiveId}.
+                      </div>
+                    );
+                  }
+
+                  return (
+                    <div className="border border-slate-200 rounded-xl overflow-hidden">
+                      <table className="w-full text-left border-collapse text-xs">
+                        <thead className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-600 uppercase">
+                          <tr>
+                            <th className="py-2.5 px-3">Receive ID</th>
+                            <th className="py-2.5 px-3">Date</th>
+                            <th className="py-2.5 px-3 text-right">Received Qty</th>
+                            <th className="py-2.5 px-3 text-right">Accepted Qty</th>
+                            <th className="py-2.5 px-3 text-center">Status</th>
+                            <th className="py-2.5 px-3 text-center">Action</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {matchingReceives.map((rec) => (
+                            <tr key={rec.id} className="hover:bg-slate-50/70">
+                              <td className="py-2.5 px-3 font-mono font-bold text-emerald-700">
+                                {rec.receiveId}
+                              </td>
+                              <td className="py-2.5 px-3 text-slate-600">{rec.receiveDate}</td>
+                              <td className="py-2.5 px-3 text-right font-mono font-semibold text-slate-800">
+                                {rec.totalReceivedQty.toLocaleString()}
+                              </td>
+                              <td className="py-2.5 px-3 text-right font-mono font-bold text-emerald-700">
+                                {rec.totalAcceptedQty.toLocaleString()}
+                              </td>
+                              <td className="py-2.5 px-3 text-center">
+                                <span
+                                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${getStatusBadge(
+                                    rec.status
+                                  )}`}
+                                >
+                                  {rec.status}
+                                </span>
+                              </td>
+                              <td className="py-2.5 px-3 text-center">
+                                <div className="flex items-center justify-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setTxModalOpen(false);
+                                      navigate({
+                                        to: "/inv-loan-receive",
+                                        search: {
+                                          receiveId: rec.receiveId,
+                                          loanIssueId: rec.loanIssueId || rec.loanReferenceId || rec.loanId,
+                                          mode: "view",
+                                        },
+                                      });
+                                    }}
+                                    className="inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer"
+                                    title="View"
+                                  >
+                                    <Eye className="size-3" />
+                                    View
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setTxModalOpen(false);
+                                      navigate({
+                                        to: "/inv-loan-receive",
+                                        search: {
+                                          receiveId: rec.receiveId,
+                                          loanIssueId: rec.loanIssueId || rec.loanReferenceId || rec.loanId,
+                                          mode: "edit",
+                                        },
+                                      });
+                                    }}
+                                    className="inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] font-semibold bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 cursor-pointer"
+                                    title="Edit"
+                                  >
+                                    <Edit className="size-3" />
+                                    Edit
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const updated = receives.filter((item) => item.id !== rec.id);
+                                      setReceives(updated);
+                                      saveStoredStockLoanReceipts(updated);
+                                      toast.success(`Deleted loan receive ${rec.receiveId}`);
+                                      if (updated.filter((item) => item.id === txTargetReceive.id).length === 0) {
+                                        setTxModalOpen(false);
+                                        setTxTargetReceive(null);
+                                      }
+                                    }}
+                                    className="inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] font-semibold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 cursor-pointer"
+                                    title="Delete"
+                                  >
+                                    <Trash2 className="size-3" />
+                                    Delete
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  );
+                })()}
+              </div>
+
+              <div className="px-6 py-3 border-t border-slate-100 bg-slate-50 flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTxModalOpen(false);
+                    setTxTargetReceive(null);
+                  }}
+                  className="px-4 py-1.5 text-xs font-semibold bg-slate-800 text-white rounded-lg cursor-pointer"
+                >
+                  Close
+                </button>
               </div>
             </div>
           </div>

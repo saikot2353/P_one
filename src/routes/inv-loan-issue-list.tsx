@@ -27,6 +27,7 @@ import {
   AlertCircle,
   Tag,
   ArrowRight,
+  Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -75,23 +76,36 @@ function LoanIssueListPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [fromCompanyFilter, setFromCompanyFilter] = useState("All");
   const [toCompanyFilter, setToCompanyFilter] = useState("All");
+  const [issueStatusFilter, setIssueStatusFilter] = useState<"All" | "Pending" | "Partial" | "Fully Issued">("All");
+
+  // Requisition Details (D) Modal
+  const [detailsReqModalOpen, setDetailsReqModalOpen] = useState(false);
+  const [detailsTargetReqNumber, setDetailsTargetReqNumber] = useState<string | null>(null);
+  const [detailsTargetReqId, setDetailsTargetReqId] = useState<string | null>(null);
 
   // Report Modal
   const [previewReportOpen, setPreviewReportOpen] = useState(false);
   const [reportTargetLoan, setReportTargetLoan] = useState<StockLoanIssue | null>(null);
 
-  // Pending Loan Issues: Approved Requisitions that have not been issued yet
+  const getRequisitionIssueStatus = (req: StockLoanRequisition): "Pending" | "Partial" | "Fully Issued" => {
+    const matchingLoans = loans.filter(
+      (t) =>
+        (t.loanRequisitionNumber === req.requisitionNumber || t.loanRequisitionId === req.id) &&
+        (t.status === "Submitted" || t.status === "Dispatched" || t.status === "Received")
+    );
+    const issuedQty = matchingLoans.reduce((sum, l) => sum + (Number(l.totalLoanQty) || 0), 0);
+    if (issuedQty <= 0) return "Pending";
+    if (issuedQty < (Number(req.totalRequiredQty) || 0)) return "Partial";
+    return "Fully Issued";
+  };
+
+  // Pending Loan Issues: Approved Requisitions that are not fully issued yet
   const pendingRequisitions = useMemo(() => {
     return requisitions.filter((r) => {
-      // Must be approved and not fully issued
       if (r.status !== "Approved") return false;
-      // Check if a loan already fulfilled this requisition
-      const isFulfilled = loans.some(
-        (t) =>
-          (t.loanRequisitionNumber === r.requisitionNumber || t.loanRequisitionId === r.id) &&
-          (t.status === "Submitted" || t.status === "Dispatched" || t.status === "Received")
-      );
-      if (isFulfilled) return false;
+      const reqIssueStatus = getRequisitionIssueStatus(r);
+      if (reqIssueStatus === "Fully Issued" && issueStatusFilter !== "Fully Issued") return false;
+      if (issueStatusFilter !== "All" && reqIssueStatus !== issueStatusFilter) return false;
 
       if (fromCompanyFilter !== "All" && r.requestedFromCompany !== fromCompanyFilter) return false;
       if (toCompanyFilter !== "All" && r.requisitioningCompany !== toCompanyFilter) return false;
@@ -108,13 +122,25 @@ function LoanIssueListPage() {
 
       return true;
     });
-  }, [requisitions, loans, fromCompanyFilter, toCompanyFilter, searchQuery]);
+  }, [requisitions, loans, fromCompanyFilter, toCompanyFilter, searchQuery, issueStatusFilter]);
 
   // Processed Loan Issues
   const filteredLoans = useMemo(() => {
     return loans.filter((t) => {
       if (fromCompanyFilter !== "All" && t.fromCompany !== fromCompanyFilter) return false;
       if (toCompanyFilter !== "All" && t.toCompany !== toCompanyFilter) return false;
+
+      if (issueStatusFilter !== "All") {
+        const linkedReq = requisitions.find(
+          (r) => r.requisitionNumber === t.loanRequisitionNumber || r.id === t.loanRequisitionId
+        );
+        const computedStatus = linkedReq
+          ? getRequisitionIssueStatus(linkedReq)
+          : t.status === "Draft"
+            ? "Pending"
+            : "Fully Issued";
+        if (computedStatus !== issueStatusFilter) return false;
+      }
 
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
@@ -273,7 +299,7 @@ function LoanIssueListPage() {
 
           {/* Filters Bar */}
           <div className="p-4 bg-white rounded-2xl border border-slate-200 shadow-xs">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="relative">
                 <Search className="size-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                 <input
@@ -297,6 +323,19 @@ function LoanIssueListPage() {
                       {c.name}
                     </option>
                   ))}
+                </select>
+              </div>
+
+              <div>
+                <select
+                  value={issueStatusFilter}
+                  onChange={(e) => setIssueStatusFilter(e.target.value as any)}
+                  className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-medium focus:border-indigo-500 outline-none"
+                >
+                  <option value="All">All Issue Statuses</option>
+                  <option value="Pending">Pending</option>
+                  <option value="Partial">Partial</option>
+                  <option value="Fully Issued">Fully Issued</option>
                 </select>
               </div>
             </div>
@@ -323,6 +362,7 @@ function LoanIssueListPage() {
                     <tr className="border-b border-slate-200 bg-slate-50 font-semibold text-slate-700 text-[11px]">
                       <th className="py-2.5 px-3 w-10 text-center">#</th>
                       <th className="py-2.5 px-3 min-w-[130px]">Requisition No</th>
+                      <th className="py-2.5 px-3 w-20 text-center">Details</th>
                       <th className="py-2.5 px-3 w-24">Date</th>
                       <th className="py-2.5 px-3 min-w-[200px]">Source Company & Store</th>
                       <th className="py-2.5 px-3 min-w-[200px]">Recipient (Requester)</th>
@@ -334,7 +374,7 @@ function LoanIssueListPage() {
                   <tbody className="divide-y divide-slate-100">
                     {pendingRequisitions.length === 0 ? (
                       <tr>
-                        <td colSpan={8} className="py-10 text-center text-slate-400">
+                        <td colSpan={9} className="py-10 text-center text-slate-400">
                           <CheckCircle2 className="size-6 text-emerald-500 mx-auto mb-1.5" />
                           No pending loan issues awaiting fulfillment.
                         </td>
@@ -352,6 +392,20 @@ function LoanIssueListPage() {
                             <span className="text-[10px] text-slate-400">
                               By {req.requestedBy.split("(")[0]}
                             </span>
+                          </td>
+                          <td className="py-3 px-3 text-center">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setDetailsTargetReqNumber(req.requisitionNumber);
+                                setDetailsTargetReqId(req.id);
+                                setDetailsReqModalOpen(true);
+                              }}
+                              className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-indigo-50 hover:bg-indigo-600 text-indigo-700 hover:text-white border border-indigo-200 font-black text-xs transition cursor-pointer"
+                              title="View issue transactions for this requisition"
+                            >
+                              D
+                            </button>
                           </td>
                           <td className="py-3 px-3 text-slate-600">{req.requisitionDate}</td>
                           <td className="py-3 px-3">
@@ -418,6 +472,7 @@ function LoanIssueListPage() {
                       <th className="py-2.5 px-3 w-10 text-center">#</th>
                       <th className="py-2.5 px-3 min-w-[130px]">Loan ID</th>
                       <th className="py-2.5 px-3 min-w-[140px]">Tagged Requisition</th>
+                      <th className="py-2.5 px-3 w-20 text-center">Details</th>
                       <th className="py-2.5 px-3 w-24">Date</th>
                       <th className="py-2.5 px-3 min-w-[200px]">Source Store</th>
                       <th className="py-2.5 px-3 min-w-[200px]">Destination Store</th>
@@ -430,7 +485,7 @@ function LoanIssueListPage() {
                   <tbody className="divide-y divide-slate-100">
                     {filteredLoans.length === 0 ? (
                       <tr>
-                        <td colSpan={10} className="py-10 text-center text-slate-400">
+                        <td colSpan={11} className="py-10 text-center text-slate-400">
                           No processed loan issues recorded.
                         </td>
                       </tr>
@@ -452,6 +507,20 @@ function LoanIssueListPage() {
                             ) : (
                               <span className="text-slate-400 text-[10.5px]">Direct Loan</span>
                             )}
+                          </td>
+                          <td className="py-3 px-3 text-center">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setDetailsTargetReqNumber(t.loanRequisitionNumber || t.loanIssueId || t.id);
+                                setDetailsTargetReqId(t.loanRequisitionId || t.id);
+                                setDetailsReqModalOpen(true);
+                              }}
+                              className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-indigo-50 hover:bg-indigo-600 text-indigo-700 hover:text-white border border-indigo-200 font-black text-xs transition cursor-pointer"
+                              title="View issue transactions"
+                            >
+                              D
+                            </button>
                           </td>
                           <td className="py-3 px-3 text-slate-600">{t.loanDate}</td>
                           <td className="py-3 px-3">
@@ -526,6 +595,155 @@ function LoanIssueListPage() {
           onOpenChange={setPreviewReportOpen}
           reportData={previewReportData}
         />
+      )}
+
+      {/* Requisition Issue Transactions Details (D) Modal */}
+      {detailsReqModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
+          <div className="bg-white rounded-2xl border border-slate-200 w-full max-w-3xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh] animate-in fade-in zoom-in-95 duration-150">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-slate-50/70">
+              <div>
+                <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                  <Truck className="size-4 text-indigo-600" />
+                  Issue Transactions — {detailsTargetReqNumber}
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  All loan issue transactions recorded against this requisition.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setDetailsReqModalOpen(false);
+                  setDetailsTargetReqNumber(null);
+                  setDetailsTargetReqId(null);
+                }}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+
+            <div className="p-5 overflow-y-auto">
+              {(() => {
+                const matchingIssues = loans.filter(
+                  (t) =>
+                    (detailsTargetReqNumber && t.loanRequisitionNumber === detailsTargetReqNumber) ||
+                    (detailsTargetReqId && t.loanRequisitionId === detailsTargetReqId) ||
+                    (detailsTargetReqId && t.id === detailsTargetReqId)
+                );
+
+                if (matchingIssues.length === 0) {
+                  return (
+                    <div className="py-10 text-center text-xs text-slate-400">
+                      No issue transactions recorded yet for {detailsTargetReqNumber}.
+                    </div>
+                  );
+                }
+
+                return (
+                  <div className="border border-slate-200 rounded-xl overflow-hidden">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-600 uppercase">
+                        <tr>
+                          <th className="py-2.5 px-3">Issue No.</th>
+                          <th className="py-2.5 px-3">Date</th>
+                          <th className="py-2.5 px-3 text-right">Issue Qty</th>
+                          <th className="py-2.5 px-3 text-right">Total Value (৳)</th>
+                          <th className="py-2.5 px-3 text-center">Status</th>
+                          <th className="py-2.5 px-3 text-center">Action</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {matchingIssues.map((iss) => (
+                          <tr key={iss.id} className="hover:bg-slate-50/70">
+                            <td className="py-2.5 px-3 font-mono font-bold text-indigo-600">
+                              {iss.loanIssueId || iss.loanId || iss.id}
+                            </td>
+                            <td className="py-2.5 px-3 text-slate-600">{iss.loanDate}</td>
+                            <td className="py-2.5 px-3 text-right font-mono font-bold text-slate-900">
+                              {iss.totalLoanQty.toLocaleString()}
+                            </td>
+                            <td className="py-2.5 px-3 text-right font-mono font-semibold text-slate-800">
+                              ৳ {(iss.totalLoanValue ?? iss.totalValue ?? 0).toLocaleString()}
+                            </td>
+                            <td className="py-2.5 px-3 text-center">
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                {iss.status}
+                              </span>
+                            </td>
+                            <td className="py-2.5 px-3 text-center">
+                              <div className="flex items-center justify-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setDetailsReqModalOpen(false);
+                                    navigate({
+                                      to: "/inv-loan-issue",
+                                      search: { loanIssueId: iss.loanIssueId || iss.id, mode: "view" },
+                                    });
+                                  }}
+                                  className="inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer"
+                                  title="View"
+                                >
+                                  <Eye className="size-3" />
+                                  View
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setDetailsReqModalOpen(false);
+                                    navigate({
+                                      to: "/inv-loan-issue",
+                                      search: { loanIssueId: iss.loanIssueId || iss.id, mode: "edit" },
+                                    });
+                                  }}
+                                  className="inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] font-semibold bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 cursor-pointer"
+                                  title="Edit"
+                                >
+                                  <Edit className="size-3" />
+                                  Edit
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const updated = loans.filter((l) => l.id !== iss.id);
+                                    setLoans(updated);
+                                    saveStoredStockLoanIssues(updated);
+                                    toast.success(`Deleted loan issue ${iss.loanIssueId || iss.id}`);
+                                  }}
+                                  className="inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] font-semibold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 cursor-pointer"
+                                  title="Delete"
+                                >
+                                  <Trash2 className="size-3" />
+                                  Delete
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                );
+              })()}
+            </div>
+
+            <div className="px-6 py-3 border-t border-slate-100 bg-slate-50 flex justify-end">
+              <button
+                type="button"
+                onClick={() => {
+                  setDetailsReqModalOpen(false);
+                  setDetailsTargetReqNumber(null);
+                  setDetailsTargetReqId(null);
+                }}
+                className="px-4 py-1.5 text-xs font-semibold bg-slate-800 text-white rounded-lg cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

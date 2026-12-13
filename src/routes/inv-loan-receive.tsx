@@ -311,7 +311,7 @@ function StockLoanReceiptFormPage() {
     const receiveStatus = isFull ? "Fully Received" : "Partially Received";
 
     const payload: StockLoanReceipt = {
-      id: `ictr-${Date.now()}`,
+      id: existingReceive?.id || `ictr-${Date.now()}`,
       receiveId,
       receiveDate,
       loanIssueId: activeLoan.id,
