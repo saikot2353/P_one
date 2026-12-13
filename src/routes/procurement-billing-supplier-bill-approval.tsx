@@ -364,9 +364,6 @@ export function SupplierBillApprovalPage() {
                 <ShieldCheck className="size-7 text-amber-500" />
                 Supplier Bill Approval
               </h1>
-              <p className="text-xs text-muted-foreground mt-0.5 font-medium">
-                Review submitted supplier invoices with matching creation form structure, verify MRR quantities, and execute approval actions.
-              </p>
             </div>
 
             <div className="flex items-center gap-2.5">
@@ -398,9 +395,6 @@ export function SupplierBillApprovalPage() {
                     <h2 className="text-base font-bold text-foreground">
                       Supplier Bill Review Dossier — {selectedBill.billNumber}
                     </h2>
-                    <p className="text-[11px] text-muted-foreground">
-                      Review all submitted vendor invoice fields, MRR quantities, and financial adjustments before authorization.
-                    </p>
                   </div>
                 </div>
 
@@ -915,12 +909,7 @@ export function SupplierBillApprovalPage() {
               </div>
 
               {/* Approval Actions Bar */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-4 border-t border-border/70">
-                <div className="text-[11px] text-muted-foreground flex items-center gap-1.5">
-                  <ShieldCheck className="size-4 text-amber-500" />
-                  <span>Execute authorization decision. You will be prompted for comments/remarks in the confirmation window.</span>
-                </div>
-
+              <div className="flex flex-col sm:flex-row sm:items-center justify-end gap-3 pt-4 border-t border-border/70">
                 <div className="flex items-center gap-2.5">
                   <button
                     type="button"

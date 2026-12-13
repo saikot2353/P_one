@@ -28,7 +28,7 @@ import {
   getStoredMaterialReceipts,
   setStoredMaterialReceipts,
 } from "@/lib/procurement-order-inventory-data";
-import { DocumentStorageAttachmentControl } from "@/components/shared/DocumentStorageAttachmentControl";
+import { MaterialReceiveMRRPage } from "@/routes/inv-receive-mrr";
 
 export const Route = createFileRoute("/inv-receive-mrr-approval")({
   component: MaterialReceiveApprovalPage,
@@ -65,7 +65,76 @@ export function MaterialReceiveApprovalPage() {
       const appStatus = getAppStatus(r);
       if (statusFilter !== "All" && appStatus !== statusFilter) return false;
       if (!q) return true;
-      return (
+      if (selectedReceipt) {
+    return (
+      <>
+        <MaterialReceiveMRRPage
+          approvalProps={{
+            receiveNo: selectedReceipt.receiveNumber,
+            poNumber: selectedReceipt.poNumber,
+            approvalStatus: getAppStatus(selectedReceipt),
+            onBack: () => setSelectedId(null),
+            onApprove: () => handleOpenDecision("Approve"),
+            onReturn: () => handleOpenDecision("Return"),
+            onReject: () => handleOpenDecision("Reject"),
+          }}
+        />
+        {decisionModalOpen && (
+          <div className="fixed inset-0 z-[999] flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
+            <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md p-6 space-y-4">
+              <div className="flex items-center gap-3">
+                <div className="p-2 rounded-xl bg-indigo-100 text-indigo-700">
+                  <AlertTriangle className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900">
+                    {decisionType} Material Receive
+                  </h3>
+                  <p className="text-xs text-slate-500">{selectedReceipt.receiveNumber}</p>
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Remarks {decisionType !== "Approve" && <span className="text-rose-500">*</span>}
+                </label>
+                <textarea
+                  rows={3}
+                  value={decisionRemarks}
+                  onChange={(e) => setDecisionRemarks(e.target.value)}
+                  className="w-full p-2.5 text-xs border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  placeholder={`Enter remarks for ${decisionType.toLowerCase()}ing...`}
+                />
+              </div>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setDecisionModalOpen(false)}
+                  className="px-4 py-2 text-xs font-semibold text-slate-600 bg-slate-100 rounded-lg cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleProcessDecision}
+                  className={`px-4 py-2 text-xs font-semibold text-white rounded-lg cursor-pointer ${
+                    decisionType === "Approve"
+                      ? "bg-emerald-600 hover:bg-emerald-700"
+                      : decisionType === "Reject"
+                        ? "bg-rose-600 hover:bg-rose-700"
+                        : "bg-amber-600 hover:bg-amber-700"
+                  }`}
+                >
+                  Confirm {decisionType}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </>
+    );
+  }
+
+  return (
         (r.receiveNumber || "").toLowerCase().includes(q) ||
         (r.poNumber || "").toLowerCase().includes(q) ||
         (r.supplierName || "").toLowerCase().includes(q) ||
@@ -118,6 +187,75 @@ export function MaterialReceiveApprovalPage() {
     setDecisionModalOpen(false);
     toast.success(`Material Receive ${selectedReceipt.receiveNumber} marked as ${nextAppStatus}.`);
   };
+
+  if (selectedReceipt) {
+    return (
+      <>
+        <MaterialReceiveMRRPage
+          approvalProps={{
+            receiveNo: selectedReceipt.receiveNumber,
+            poNumber: selectedReceipt.poNumber,
+            approvalStatus: getAppStatus(selectedReceipt),
+            onBack: () => setSelectedId(null),
+            onApprove: () => handleOpenDecision("Approve"),
+            onReturn: () => handleOpenDecision("Return"),
+            onReject: () => handleOpenDecision("Reject"),
+          }}
+        />
+        {decisionModalOpen && (
+          <div className="fixed inset-0 z-[999] flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
+            <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md p-6 space-y-4">
+              <div className="flex items-center gap-3">
+                <div className="p-2 rounded-xl bg-indigo-100 text-indigo-700">
+                  <AlertTriangle className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900">
+                    {decisionType} Material Receive
+                  </h3>
+                  <p className="text-xs text-slate-500">{selectedReceipt.receiveNumber}</p>
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Remarks {decisionType !== "Approve" && <span className="text-rose-500">*</span>}
+                </label>
+                <textarea
+                  rows={3}
+                  value={decisionRemarks}
+                  onChange={(e) => setDecisionRemarks(e.target.value)}
+                  className="w-full p-2.5 text-xs border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  placeholder={`Enter remarks for ${decisionType.toLowerCase()}ing...`}
+                />
+              </div>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setDecisionModalOpen(false)}
+                  className="px-4 py-2 text-xs font-semibold text-slate-600 bg-slate-100 rounded-lg cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleProcessDecision}
+                  className={`px-4 py-2 text-xs font-semibold text-white rounded-lg cursor-pointer ${
+                    decisionType === "Approve"
+                      ? "bg-emerald-600 hover:bg-emerald-700"
+                      : decisionType === "Reject"
+                        ? "bg-rose-600 hover:bg-rose-700"
+                        : "bg-amber-600 hover:bg-amber-700"
+                  }`}
+                >
+                  Confirm {decisionType}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </>
+    );
+  }
 
   return (
     <div className="flex h-screen bg-slate-50 font-sans antialiased text-slate-800">
@@ -211,8 +349,7 @@ export function MaterialReceiveApprovalPage() {
             </button>
           </div>
 
-          {!selectedReceipt ? (
-            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
               <div className="p-4 border-b border-slate-200 flex flex-col sm:flex-row gap-3 justify-between items-center bg-slate-50/50">
                 <div className="relative w-full sm:w-80">
                   <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -257,7 +394,76 @@ export function MaterialReceiveApprovalPage() {
                   <tbody className="divide-y divide-slate-100">
                     {filteredList.map((r) => {
                       const appStatus = getAppStatus(r);
-                      return (
+                      if (selectedReceipt) {
+    return (
+      <>
+        <MaterialReceiveMRRPage
+          approvalProps={{
+            receiveNo: selectedReceipt.receiveNumber,
+            poNumber: selectedReceipt.poNumber,
+            approvalStatus: getAppStatus(selectedReceipt),
+            onBack: () => setSelectedId(null),
+            onApprove: () => handleOpenDecision("Approve"),
+            onReturn: () => handleOpenDecision("Return"),
+            onReject: () => handleOpenDecision("Reject"),
+          }}
+        />
+        {decisionModalOpen && (
+          <div className="fixed inset-0 z-[999] flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
+            <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md p-6 space-y-4">
+              <div className="flex items-center gap-3">
+                <div className="p-2 rounded-xl bg-indigo-100 text-indigo-700">
+                  <AlertTriangle className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900">
+                    {decisionType} Material Receive
+                  </h3>
+                  <p className="text-xs text-slate-500">{selectedReceipt.receiveNumber}</p>
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Remarks {decisionType !== "Approve" && <span className="text-rose-500">*</span>}
+                </label>
+                <textarea
+                  rows={3}
+                  value={decisionRemarks}
+                  onChange={(e) => setDecisionRemarks(e.target.value)}
+                  className="w-full p-2.5 text-xs border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  placeholder={`Enter remarks for ${decisionType.toLowerCase()}ing...`}
+                />
+              </div>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setDecisionModalOpen(false)}
+                  className="px-4 py-2 text-xs font-semibold text-slate-600 bg-slate-100 rounded-lg cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleProcessDecision}
+                  className={`px-4 py-2 text-xs font-semibold text-white rounded-lg cursor-pointer ${
+                    decisionType === "Approve"
+                      ? "bg-emerald-600 hover:bg-emerald-700"
+                      : decisionType === "Reject"
+                        ? "bg-rose-600 hover:bg-rose-700"
+                        : "bg-amber-600 hover:bg-amber-700"
+                  }`}
+                >
+                  Confirm {decisionType}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </>
+    );
+  }
+
+  return (
                         <tr key={r.id} className="hover:bg-slate-50/70 transition">
                           <td className="py-3 px-4 font-mono font-bold text-indigo-700">
                             {r.receiveNumber}
@@ -310,190 +516,6 @@ export function MaterialReceiveApprovalPage() {
                 </table>
               </div>
             </div>
-          ) : (
-            <div className="space-y-6">
-              {/* Material Receive View Header */}
-              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-100">
-                  <div>
-                    <div className="flex items-center gap-2.5">
-                      <span className="text-lg font-bold font-mono text-indigo-700">
-                        {selectedReceipt.receiveNumber}
-                      </span>
-                      <span
-                        className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${
-                          getAppStatus(selectedReceipt) === "Approved"
-                            ? "bg-emerald-100 text-emerald-800"
-                            : getAppStatus(selectedReceipt) === "Rejected"
-                              ? "bg-rose-100 text-rose-800"
-                              : "bg-amber-100 text-amber-800"
-                        }`}
-                      >
-                        {getAppStatus(selectedReceipt)}
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-500 mt-1">
-                      PO Reference: <strong className="font-mono">{selectedReceipt.poNumber}</strong> • Challan: {selectedReceipt.challanNo || "—"}
-                    </p>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        navigate({
-                          to: "/inv-receive-mrr",
-                          search: { mode: "view", mrrId: selectedReceipt.id } as any,
-                        })
-                      }
-                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-lg hover:bg-indigo-100 transition cursor-pointer"
-                    >
-                      <ExternalLink className="w-3.5 h-3.5" />
-                      Open Full MRR View
-                    </button>
-                    {getAppStatus(selectedReceipt) !== "Approved" && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => handleOpenDecision("Return")}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-lg hover:bg-amber-100 transition cursor-pointer"
-                        >
-                          <RotateCcw className="w-4 h-4" />
-                          Return
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleOpenDecision("Reject")}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-lg hover:bg-rose-100 transition cursor-pointer"
-                        >
-                          <XCircle className="w-4 h-4" />
-                          Reject
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleOpenDecision("Approve")}
-                          className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg shadow-sm transition cursor-pointer"
-                        >
-                          <Check className="w-4 h-4" />
-                          Approve MRR
-                        </button>
-                      </>
-                    )}
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-4 text-xs">
-                  <div>
-                    <span className="text-slate-400 block">Supplier / Vendor</span>
-                    <span className="font-semibold text-slate-800 flex items-center gap-1 mt-0.5">
-                      <Building2 className="w-3.5 h-3.5 text-indigo-500" />
-                      {selectedReceipt.supplierName}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-slate-400 block">Warehouse / Store</span>
-                    <span className="font-semibold text-slate-800 flex items-center gap-1 mt-0.5">
-                      <Warehouse className="w-3.5 h-3.5 text-indigo-500" />
-                      {selectedReceipt.warehouse}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-slate-400 block">Receive Date</span>
-                    <span className="font-semibold text-slate-800 flex items-center gap-1 mt-0.5">
-                      <Calendar className="w-3.5 h-3.5 text-indigo-500" />
-                      {selectedReceipt.receiveDate}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-slate-400 block">Received By</span>
-                    <span className="font-semibold text-slate-800 flex items-center gap-1 mt-0.5">
-                      <Truck className="w-3.5 h-3.5 text-indigo-500" />
-                      {selectedReceipt.receivedBy || "Store Officer"}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-slate-400 block">Challan No.</span>
-                    <span className="font-mono font-semibold text-slate-800 mt-0.5 block">
-                      {selectedReceipt.challanNo || "—"}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-slate-400 block">Challan Date</span>
-                    <span className="font-semibold text-slate-800 mt-0.5 block">
-                      {(selectedReceipt as any).challanDate || selectedReceipt.receiveDate}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-slate-400 block">Remarks</span>
-                    <span className="text-slate-700 mt-0.5 block">
-                      {(selectedReceipt as any).remarks || "—"}
-                    </span>
-                  </div>
-                  <div className="flex items-end">
-                    <DocumentStorageAttachmentControl
-                      attachments={((selectedReceipt as any).attachments || []) as any}
-                      readOnly
-                      modalTitle="Document Storage — Material Receive Attachments"
-                      referenceText={`MRR: ${selectedReceipt.receiveNumber} • Supplier: ${selectedReceipt.supplierName}`}
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {/* Received Items Table (No Unit Rate) */}
-              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-                <div className="p-4 border-b border-slate-200 bg-slate-50/70">
-                  <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                    <Package className="w-4 h-4 text-indigo-600" />
-                    Received Line Items ({(selectedReceipt.items || []).length})
-                  </h2>
-                </div>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse text-xs">
-                    <thead>
-                      <tr className="border-b border-slate-200 bg-slate-100/75 text-[11px] font-bold text-slate-600 uppercase">
-                        <th className="py-2.5 px-3 w-10">#</th>
-                        <th className="py-2.5 px-3">Item Description</th>
-                        <th className="py-2.5 px-3">Specification</th>
-                        <th className="py-2.5 px-3 text-center">UOM</th>
-                        <th className="py-2.5 px-3 text-right">PO Qty</th>
-                        <th className="py-2.5 px-3 text-right">Prev Recv Qty</th>
-                        <th className="py-2.5 px-3 text-right">Receiving Qty</th>
-                        <th className="py-2.5 px-3 text-right">FOC Qty</th>
-                        <th className="py-2.5 px-3">Remarks</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {(selectedReceipt.items || []).map((it, idx) => (
-                        <tr key={it.id || idx} className="hover:bg-slate-50/70">
-                          <td className="py-3 px-3 text-slate-400 font-mono">{idx + 1}</td>
-                          <td className="py-3 px-3">
-                            <div className="font-semibold text-slate-900">{it.itemName}</div>
-                            <div className="text-[10px] font-mono text-slate-500">{it.itemCode}</div>
-                          </td>
-                          <td className="py-3 px-3 text-slate-600">
-                            {(it as any).specification || "—"}
-                          </td>
-                          <td className="py-3 px-3 text-center font-mono font-bold">{it.uom}</td>
-                          <td className="py-3 px-3 text-right font-mono">{it.orderedQty ?? it.receivingQty}</td>
-                          <td className="py-3 px-3 text-right font-mono text-slate-500">
-                            {(it as any).previouslyReceivedQty ?? 0}
-                          </td>
-                          <td className="py-3 px-3 text-right font-mono font-bold text-emerald-700">
-                            {it.receivingQty}
-                          </td>
-                          <td className="py-3 px-3 text-right font-mono text-indigo-600">
-                            {(it as any).focQty || 0}
-                          </td>
-                          <td className="py-3 px-3 text-slate-500">{(it as any).remarks || "—"}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </div>
-          )}
 
           {decisionModalOpen && selectedReceipt && (
             <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">

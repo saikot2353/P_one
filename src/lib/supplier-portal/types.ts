@@ -148,6 +148,7 @@ export interface TwoFormQuotationData {
   // Section A: Quotation Information
   quotationRef: string; // Supplier input
   quotationDate: string; // Supplier input (YYYY-MM-DD)
+  quotationValidUntil?: string; // Supplier input (YYYY-MM-DD)
   leadTimeDays: number; // Supplier input (Days)
   paymentTerms: string; // Supplier input
   remarks?: string; // Supplier input

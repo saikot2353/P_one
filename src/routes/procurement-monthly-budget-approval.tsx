@@ -218,9 +218,6 @@ export default function MonthlyBudgetApprovalPage() {
                 <ShieldCheck className="w-7 h-7 text-indigo-600" />
                 Monthly Budget Requisition Approval
               </h1>
-              <p className="text-sm text-slate-500 mt-1">
-                Verify department monthly planned material quotas, validate budget caps, and sanction requisitions.
-              </p>
             </div>
             {selectedReq && (
               <button
@@ -233,8 +230,9 @@ export default function MonthlyBudgetApprovalPage() {
             )}
           </div>
 
-          {/* Quick Metrics */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+          {/* Quick Metrics (List Queue Only) */}
+          {!selectedReq && (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
             <button
               onClick={() => {
                 setStatusFilter("Submitted");
@@ -294,6 +292,7 @@ export default function MonthlyBudgetApprovalPage() {
               <p className="text-xs text-rose-600 mt-1">Disapproved budgets</p>
             </button>
           </div>
+          )}
 
           {!selectedReq ? (
             /* Queue List */

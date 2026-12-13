@@ -80,18 +80,44 @@ export const Route = createFileRoute("/inv-receive-mrr")({
       },
     ],
   }),
-  component: MaterialReceiveMRRPage,
+  component: MaterialReceiveMRRRouteWrapper,
 });
 
-export function MaterialReceiveMRRPage() {
+function MaterialReceiveMRRRouteWrapper() {
+  const search = Route.useSearch();
+  return <MaterialReceiveMRRPage searchParams={search} />;
+}
+
+export interface MaterialReceiveApprovalProps {
+  receiveNo: string;
+  poNumber?: string;
+  approvalStatus?: string;
+  onBack: () => void;
+  onApprove: () => void;
+  onReturn: () => void;
+  onReject: () => void;
+}
+
+export function MaterialReceiveMRRPage({
+  searchParams: propSearchParams,
+  approvalProps,
+}: {
+  searchParams?: {
+    poNumber?: string;
+    warehouse?: string;
+    mode?: string;
+    receiveNo?: string;
+  };
+  approvalProps?: MaterialReceiveApprovalProps;
+} = {}) {
   const navigate = useNavigate();
-  const searchParams =
-    (Route.useSearch() as {
-      poNumber?: string;
-      warehouse?: string;
-      mode?: string;
-      receiveNo?: string;
-    }) || {};
+  const searchParams = approvalProps
+    ? {
+        mode: "view",
+        receiveNo: approvalProps.receiveNo,
+        poNumber: approvalProps.poNumber,
+      }
+    : propSearchParams || {};
 
   const isViewMode = searchParams.mode === "view";
   const isEditMode = searchParams.mode === "edit";
@@ -1017,13 +1043,15 @@ export function MaterialReceiveMRRPage() {
                 <Package className="size-7 text-primary" />
                 Material Receive / MRR Transaction
               </h1>
-              <p className="text-xs text-muted-foreground mt-0.5 font-medium">
-                Record physical store goods receipt against approved Purchase Orders with batch tracking and inspection sign-off.
-              </p>
+              {!approvalProps && (
+                <p className="text-xs text-muted-foreground mt-0.5 font-medium">
+                  Record physical store goods receipt against approved Purchase Orders with batch tracking and inspection sign-off.
+                </p>
+              )}
             </div>
 
             <div className="flex items-center gap-3">
-              {isViewMode && (
+              {isViewMode && !approvalProps && (
                 <span className="text-[11px] font-bold px-3 py-1.5 rounded-xl bg-blue-500/10 text-blue-600 border border-blue-500/20 flex items-center gap-1.5">
                   <Eye className="size-3.5" /> Read-Only Mode
                 </span>
@@ -1033,14 +1061,16 @@ export function MaterialReceiveMRRPage() {
                   <Save className="size-3.5" /> Edit Mode: {receiveNumber}
                 </span>
               )}
-              <button
-                type="button"
-                onClick={() => setAttachmentModalOpen(true)}
-                className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-border text-xs font-semibold hover:bg-muted transition-colors cursor-pointer"
-              >
-                <Paperclip className="size-3.5 text-teal-600" />
-                <span>Attachment ({attachments.length})</span>
-              </button>
+              {!approvalProps && (
+                <button
+                  type="button"
+                  onClick={() => setAttachmentModalOpen(true)}
+                  className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-border text-xs font-semibold hover:bg-muted transition-colors cursor-pointer"
+                >
+                  <Paperclip className="size-3.5 text-teal-600" />
+                  <span>Attachment ({attachments.length})</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setDeleteConfirmOpen(true)}
@@ -1057,16 +1087,55 @@ export function MaterialReceiveMRRPage() {
               >
                 <Printer className="size-3.5" /> Preview Report
               </button>
-              <button
-                type="button"
-                onClick={() => navigate({ to: "/procurement-material-receive-list" })}
-                className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-border text-xs font-semibold hover:bg-muted transition-colors cursor-pointer"
-              >
-                <ArrowLeft className="size-3.5" /> Back to Receive List
-              </button>
-              <span className="font-mono font-bold text-xs bg-primary/10 text-primary px-3 py-1.5 rounded-xl border border-primary/20">
-                {receiveNumber}
-              </span>
+              {approvalProps ? (
+                <>
+                  {approvalProps.approvalStatus !== "Approved" && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={approvalProps.onReturn}
+                        className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-700 text-xs font-semibold transition-colors cursor-pointer"
+                      >
+                        Return
+                      </button>
+                      <button
+                        type="button"
+                        onClick={approvalProps.onReject}
+                        className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold transition-colors cursor-pointer"
+                      >
+                        Reject
+                      </button>
+                      <button
+                        type="button"
+                        onClick={approvalProps.onApprove}
+                        className="flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors cursor-pointer"
+                      >
+                        Approve MRR
+                      </button>
+                    </>
+                  )}
+                  <button
+                    type="button"
+                    onClick={approvalProps.onBack}
+                    className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-border text-xs font-semibold hover:bg-muted transition-colors cursor-pointer"
+                  >
+                    <ArrowLeft className="size-3.5" /> Back to Approval List
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => navigate({ to: "/procurement-material-receive-list" })}
+                  className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-border text-xs font-semibold hover:bg-muted transition-colors cursor-pointer"
+                >
+                  <ArrowLeft className="size-3.5" /> Back to Receive List
+                </button>
+              )}
+              {!approvalProps && (
+                <span className="font-mono font-bold text-xs bg-primary/10 text-primary px-3 py-1.5 rounded-xl border border-primary/20">
+                  {receiveNumber}
+                </span>
+              )}
             </div>
           </div>
 
@@ -1079,6 +1148,19 @@ export function MaterialReceiveMRRPage() {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 text-xs">
+              {approvalProps && (
+                <div>
+                  <label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider block mb-1">
+                    MRR Number
+                  </label>
+                  <input
+                    type="text"
+                    readOnly
+                    value={receiveNumber}
+                    className="w-full px-3 py-2 font-mono font-bold bg-muted/50 border border-border rounded-lg cursor-not-allowed select-all"
+                  />
+                </div>
+              )}
               <div>
                 <label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider block mb-1">
                   Receive Date*
@@ -1374,20 +1456,8 @@ export function MaterialReceiveMRRPage() {
                                 mode={getItemTrackingMode(item.itemCode)}
                                 batchCount={itemBatches[item.id]?.length || (item.batchNumber ? 1 : 0)}
                                 locationCount={itemLocations[item.id]?.length || (item.location ? 1 : 0)}
-                                onOpenBatch={() => {
-                                  if (isViewMode) {
-                                    toast.info("Batch allocations are read-only in View Mode.");
-                                    return;
-                                  }
-                                  handleOpenBatchModal(item);
-                                }}
-                                onOpenLocation={() => {
-                                  if (isViewMode) {
-                                    toast.info("Location allocations are read-only in View Mode.");
-                                    return;
-                                  }
-                                  handleOpenLocationModal(item);
-                                }}
+                                onOpenBatch={() => handleOpenBatchModal(item)}
+                                onOpenLocation={() => handleOpenLocationModal(item)}
                               />
                             </td>
                           </>
@@ -1439,9 +1509,11 @@ export function MaterialReceiveMRRPage() {
                   <span className="text-xs font-bold text-foreground block">
                     Total Received: <span className="text-primary font-mono">{totalReceived} Units</span> | Accepted Stock: <span className="text-emerald-600 font-mono font-bold">{totalAccepted} Units</span> | Total Value: <span className="text-foreground font-mono font-black">৳{totalAmount.toLocaleString()}</span>
                   </span>
-                  <p className="text-[11px] text-muted-foreground">
-                    Upon submitting, stock in warehouse &ldquo;{selectedStore}&rdquo; will automatically increment.
-                  </p>
+                  {!approvalProps && (
+                    <p className="text-[11px] text-muted-foreground">
+                      Upon submitting, stock in warehouse &ldquo;{selectedStore}&rdquo; will automatically increment.
+                    </p>
+                  )}
                 </>
               )}
             </div>
@@ -1465,9 +1537,11 @@ export function MaterialReceiveMRRPage() {
                 <span>Delete</span>
               </button>
               {isViewMode ? (
-                <div className="flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold bg-muted text-muted-foreground border border-border">
-                  <Lock className="size-3.5" /> Read-Only Mode (Viewing Saved Receipt)
-                </div>
+                !approvalProps ? (
+                  <div className="flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold bg-muted text-muted-foreground border border-border">
+                    <Lock className="size-3.5" /> Read-Only Mode (Viewing Saved Receipt)
+                  </div>
+                ) : null
               ) : isEditMode ? (
                 <button
                   type="button"

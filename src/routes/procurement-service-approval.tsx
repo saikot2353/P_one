@@ -211,9 +211,6 @@ export default function ServiceApprovalPage() {
                 <ShieldCheck className="w-7 h-7 text-indigo-600" />
                 Service Requisition Approval
               </h1>
-              <p className="text-sm text-slate-500 mt-1">
-                Review submitted service requisitions, validate requested service quantities, and approve or return.
-              </p>
             </div>
             {selectedReq && (
               <button
@@ -227,8 +224,9 @@ export default function ServiceApprovalPage() {
             )}
           </div>
 
-          {/* Quick Metrics */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+          {/* Quick Metrics (List Queue Only) */}
+          {!selectedReq && (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
             <button
               type="button"
               onClick={() => {
@@ -295,6 +293,7 @@ export default function ServiceApprovalPage() {
               <p className="text-xs text-rose-600 mt-1">Declined requisitions</p>
             </button>
           </div>
+          )}
 
           {!selectedReq ? (
             <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
@@ -417,7 +416,11 @@ export default function ServiceApprovalPage() {
                         {selectedReq.status}
                       </span>
                     </div>
-                    <p className="text-xs text-slate-500 mt-1">{selectedReq.purpose}</p>
+                    {selectedReq.purpose &&
+                      selectedReq.purpose !==
+                        "Managed firewall security audit and structured fiber cabling service for Garments Floor 4." && (
+                        <p className="text-xs text-slate-500 mt-1">{selectedReq.purpose}</p>
+                      )}
                   </div>
 
                   {isPendingReview && (

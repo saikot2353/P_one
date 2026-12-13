@@ -174,6 +174,8 @@ export default function ComparativeStatementPage() {
   const [exchangeSearchQuery, setExchangeSearchQuery] = useState("");
   const [exchangeCategoryFilter, setExchangeCategoryFilter] = useState("All");
   const [invitationModalCs, setInvitationModalCs] = useState<ComparativeStatement | null>(null);
+  const [addingWaSupplierId, setAddingWaSupplierId] = useState<string | null>(null);
+  const [newWaNumber, setNewWaNumber] = useState("");
 
   const companyOptions = useMemo(() => {
     const defaults = [
@@ -2398,7 +2400,20 @@ export default function ComparativeStatementPage() {
                             ))}
                           </select>
                         </div>
-                        <div className="col-span-2">
+                        <div>
+                          <label className="block text-slate-500 text-[10px] mb-0.5">
+                            Quotation Valid Until
+                          </label>
+                          <input
+                            type="date"
+                            value={(s as any).quotationValidUntil || ""}
+                            onChange={(e) =>
+                              handleSupplierChargeChange(s.supplierId, "quotationValidUntil", e.target.value)
+                            }
+                            className="w-full text-xs px-2 py-1 bg-white border border-slate-200 rounded"
+                          />
+                        </div>
+                        <div>
                           <label className="block text-slate-500 text-[10px] mb-0.5">Remarks</label>
                           <input
                             type="text"
@@ -2889,29 +2904,33 @@ export default function ComparativeStatementPage() {
                     Add participating suppliers above to attach supplier-wise documents.
                   </div>
                 ) : (
-                  <div className="space-y-3">
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                     {formData.suppliers.map((sup) => (
                       <div
                         key={sup.supplierId}
-                        className="p-4 rounded-xl border border-slate-200 bg-slate-50/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                        className="p-4 rounded-xl border border-slate-200 bg-slate-50/60 flex flex-col justify-between gap-3"
                       >
                         <div>
-                          <h3 className="text-xs font-bold text-slate-900">{sup.supplierName}</h3>
+                          <h3 className="text-xs font-bold text-slate-900 truncate" title={sup.supplierName}>
+                            {sup.supplierName}
+                          </h3>
                           <p className="text-[11px] text-slate-500 mt-0.5">
                             Quotation Ref: <span className="font-mono font-semibold">{sup.quotationRef}</span> •{" "}
                             {(sup.attachments || []).length} file(s) attached
                           </p>
                         </div>
-                        <DocumentStorageAttachmentControl
-                          attachments={(sup.attachments || []) as any}
-                          onChange={(nextAtts) =>
-                            handleSupplierChargeChange(sup.supplierId, "attachments", nextAtts)
-                          }
-                          modalTitle="Document Storage — Material Receive Attachments"
-                          referenceText={`CS: ${formData.csNumber || "Draft"} • Supplier: ${sup.supplierName}`}
-                          uploadedByDefault={formData.preparedBy}
-                          buttonLabel="Attachment"
-                        />
+                        <div className="pt-2 border-t border-slate-200/70 flex justify-end">
+                          <DocumentStorageAttachmentControl
+                            attachments={(sup.attachments || []) as any}
+                            onChange={(nextAtts) =>
+                              handleSupplierChargeChange(sup.supplierId, "attachments", nextAtts)
+                            }
+                            modalTitle="Document Storage — Material Receive Attachments"
+                            referenceText={`CS: ${formData.csNumber || "Draft"} • Supplier: ${sup.supplierName}`}
+                            uploadedByDefault={formData.preparedBy}
+                            buttonLabel="Attachment"
+                          />
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -3221,12 +3240,22 @@ export default function ComparativeStatementPage() {
                       </p>
                     </div>
                   </div>
-                  <button
-                    onClick={() => setSupplierModalOpen(false)}
-                    className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition cursor-pointer"
-                  >
-                    <X className="w-5 h-5" />
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => window.open("/procurement-master-data?tab=supplier-vendor", "_blank")}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition cursor-pointer shadow-2xs"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      Add New Supplier
+                    </button>
+                    <button
+                      onClick={() => setSupplierModalOpen(false)}
+                      className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition cursor-pointer"
+                    >
+                      <X className="w-5 h-5" />
+                    </button>
+                  </div>
                 </div>
 
                 <div className="p-4 border-b border-slate-200 bg-slate-50/60">
@@ -3584,7 +3613,115 @@ export default function ComparativeStatementPage() {
                             Confirm WA Sent
                           </button>
                         )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (addingWaSupplierId === inv.supplierId) {
+                              setAddingWaSupplierId(null);
+                              setNewWaNumber("");
+                            } else {
+                              setAddingWaSupplierId(inv.supplierId);
+                              setNewWaNumber("");
+                            }
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold text-sky-700 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-lg cursor-pointer"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          Add New WhatsApp No.
+                        </button>
                       </div>
+
+                      {addingWaSupplierId === inv.supplierId && (
+                        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-200/80">
+                          <input
+                            type="text"
+                            value={newWaNumber}
+                            onChange={(e) => setNewWaNumber(e.target.value)}
+                            placeholder="Enter WhatsApp number (e.g. +88017...)"
+                            className="flex-1 min-w-[200px] px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const trimmed = newWaNumber.trim();
+                              if (!trimmed) {
+                                toast.error("Please enter a WhatsApp number.");
+                                return;
+                              }
+                              const updatedInvs = ((invitationModalCs as any).invitations || []).map((x: any) => {
+                                if (x.supplierId !== inv.supplierId) return x;
+                                const existingExtra: string[] = Array.isArray(x.extraWhatsAppNumbers)
+                                  ? x.extraWhatsAppNumbers
+                                  : [];
+                                const nextExtra = existingExtra.includes(trimmed)
+                                  ? existingExtra
+                                  : [...existingExtra, trimmed];
+                                return {
+                                  ...x,
+                                  phone: x.phone || trimmed,
+                                  extraWhatsAppNumbers: nextExtra,
+                                };
+                              });
+                              const nextCs = { ...invitationModalCs, invitations: updatedInvs } as any;
+                              const updatedAll = statements.map((s) =>
+                                s.id === invitationModalCs.id ? nextCs : s
+                              );
+                              setStoredComparativeStatements(updatedAll);
+                              setStatements(updatedAll);
+                              setInvitationModalCs(nextCs);
+                              if ((formData as any).csNumber === invitationModalCs.csNumber) {
+                                setFormData((prev: any) => ({ ...prev, invitations: updatedInvs }));
+                              }
+                              setNewWaNumber("");
+                              setAddingWaSupplierId(null);
+                              toast.success(`Saved WhatsApp number ${trimmed} for ${inv.supplierName}`);
+                            }}
+                            className="px-3 py-1.5 text-[11px] font-semibold bg-sky-600 hover:bg-sky-700 text-white rounded-lg cursor-pointer"
+                          >
+                            Save
+                          </button>
+                        </div>
+                      )}
+
+                      {Array.isArray(inv.extraWhatsAppNumbers) && inv.extraWhatsAppNumbers.length > 0 && (
+                        <div className="pt-2 border-t border-slate-200/70 space-y-1.5">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
+                            Additional Saved WhatsApp Numbers
+                          </span>
+                          <div className="flex flex-wrap gap-2">
+                            {inv.extraWhatsAppNumbers.map((waNum: string) => {
+                              const formattedExtra = formatWhatsAppPhone(waNum);
+                              return (
+                                <div
+                                  key={waNum}
+                                  className="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[11px]"
+                                >
+                                  <span className="font-mono font-semibold text-slate-800">{waNum}</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      if (!formattedExtra) {
+                                        toast.error(`Invalid WhatsApp number: ${waNum}`);
+                                        return;
+                                      }
+                                      window.open(
+                                        `https://wa.me/${formattedExtra}?text=${encodeURIComponent(waText)}`,
+                                        "_blank"
+                                      );
+                                      updateInviteStatus("whatsappStatus", "Dispatched (Awaiting Confirmation)");
+                                      toast.info(`WhatsApp opened for ${waNum}. Click Confirm WA Sent once delivered.`);
+                                    }}
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded cursor-pointer"
+                                  >
+                                    <MessageCircle className="w-3 h-3" />
+                                    Send WA
+                                  </button>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
                     </div>
                   );
                 })

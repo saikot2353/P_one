@@ -247,6 +247,7 @@ export interface CSSupplierQuotation {
   supplierName: string;
   quotationNo: string;
   quotationDate: string;
+  quotationValidUntil?: string;
   submissionDate?: string;
   quotationValidity: string;
   contactPerson: string;

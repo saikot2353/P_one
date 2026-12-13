@@ -95,7 +95,7 @@ export default function CSApprovalPage() {
 
   // Decision Modal
   const [decisionModalOpen, setDecisionModalOpen] = useState(false);
-  const [decisionType, setDecisionType] = useState<"Approve" | "Reject">("Approve");
+  const [decisionType, setDecisionType] = useState<"Approve" | "Reject" | "Return">("Approve");
   const [decisionRemarks, setDecisionRemarks] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [historyModalItem, setHistoryModalItem] = useState<CSItemQuote | null>(null);
@@ -186,24 +186,58 @@ export default function CSApprovalPage() {
     return Object.values(map);
   }, [selectedCS]);
 
-  const handleOpenDecision = (type: "Approve" | "Reject") => {
+  const handleOpenDecision = (type: "Approve" | "Reject" | "Return") => {
     setDecisionType(type);
     setDecisionRemarks("");
     setDecisionModalOpen(true);
   };
 
+  const handleRecommendedSupplierChange = (itemId: string, supplierId: string) => {
+    if (!selectedCS) return;
+    const sup = (selectedCS.suppliers || []).find((s) => s.supplierId === supplierId);
+    const updated = statements.map((cs) => {
+      if (cs.id !== selectedCS.id) return cs;
+      return {
+        ...cs,
+        items: (cs.items || []).map((it) =>
+          it.id === itemId
+            ? {
+                ...it,
+                assignedSupplierId: supplierId || undefined,
+                assignedSupplierName: sup?.supplierName || undefined,
+              }
+            : it
+        ),
+      };
+    });
+    setStatements(updated);
+    setStoredComparativeStatements(updated);
+    if (sup) {
+      toast.success(`Recommended supplier updated to ${sup.supplierName}`);
+    }
+  };
+
   const handleProcessDecision = () => {
     if (!selectedCS) return;
 
-    if (decisionType === "Reject" && !decisionRemarks.trim()) {
-      toast.error("Please provide a justification remark for rejection.");
+    if ((decisionType === "Reject" || decisionType === "Return") && !decisionRemarks.trim()) {
+      toast.error(
+        decisionType === "Reject"
+          ? "Please provide a justification remark for rejection."
+          : "Please provide remarks for returning the Comparative Statement."
+      );
       return;
     }
 
     setIsSubmitting(true);
     setTimeout(() => {
       const now = new Date().toISOString().replace("T", " ").substring(0, 19);
-      const newStatus = decisionType === "Approve" ? "Approved" : "Rejected";
+      const newStatus =
+        decisionType === "Approve"
+          ? "Approved"
+          : decisionType === "Return"
+          ? "Returned"
+          : "Rejected";
 
       const updatedWorkflow = (selectedCS.approvalWorkflow || []).map((w) => ({
         ...w,
@@ -281,9 +315,6 @@ export default function CSApprovalPage() {
                 <ShieldCheck className="w-7 h-7 text-indigo-600" />
                 Comparative Statement (CS) Approval
               </h1>
-              <p className="text-sm text-slate-500 mt-1">
-                Review consolidated supplier quotations, multi-PR coverage, item-wise vendor awards, and sanction or reject comparative statements.
-              </p>
             </div>
 
             {selectedCS && (
@@ -295,69 +326,6 @@ export default function CSApprovalPage() {
                 Back to CS Queue
               </button>
             )}
-          </div>
-
-          {/* Quick Metrics */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
-            <button
-              onClick={() => {
-                setStatusFilter("Under Review");
-                setSelectedCsId(null);
-              }}
-              className={`p-4 rounded-xl border text-left transition shadow-xs cursor-pointer ${statusFilter === "Under Review" && !selectedCsId
-                  ? "bg-amber-50/80 border-amber-300 ring-2 ring-amber-500/20"
-                  : "bg-white border-slate-200 hover:border-slate-300"
-                }`}
-            >
-              <div className="flex items-center justify-between mb-1">
-                <span className="text-xs font-semibold text-amber-700 uppercase tracking-wider">
-                  Pending Approval
-                </span>
-                <Clock className="w-4 h-4 text-amber-600" />
-              </div>
-              <div className="text-2xl font-bold text-amber-900">{counts.underReview}</div>
-              <p className="text-xs text-amber-600 mt-1">Awaiting executive sanction</p>
-            </button>
-
-            <button
-              onClick={() => {
-                setStatusFilter("Approved");
-                setSelectedCsId(null);
-              }}
-              className={`p-4 rounded-xl border text-left transition shadow-xs cursor-pointer ${statusFilter === "Approved" && !selectedCsId
-                  ? "bg-emerald-50/80 border-emerald-300 ring-2 ring-emerald-500/20"
-                  : "bg-white border-slate-200 hover:border-slate-300"
-                }`}
-            >
-              <div className="flex items-center justify-between mb-1">
-                <span className="text-xs font-semibold text-emerald-700 uppercase tracking-wider">
-                  Approved
-                </span>
-                <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-              </div>
-              <div className="text-2xl font-bold text-emerald-900">{counts.approved}</div>
-              <p className="text-xs text-emerald-600 mt-1">Sanctioned & ready for PO/WO</p>
-            </button>
-
-            <button
-              onClick={() => {
-                setStatusFilter("Rejected");
-                setSelectedCsId(null);
-              }}
-              className={`p-4 rounded-xl border text-left transition shadow-xs cursor-pointer ${statusFilter === "Rejected" && !selectedCsId
-                  ? "bg-rose-50/80 border-rose-300 ring-2 ring-rose-500/20"
-                  : "bg-white border-slate-200 hover:border-slate-300"
-                }`}
-            >
-              <div className="flex items-center justify-between mb-1">
-                <span className="text-xs font-semibold text-rose-700 uppercase tracking-wider">
-                  Rejected
-                </span>
-                <XCircle className="w-4 h-4 text-rose-600" />
-              </div>
-              <div className="text-2xl font-bold text-rose-900">{counts.rejected}</div>
-              <p className="text-xs text-rose-600 mt-1">Declined comparative statements</p>
-            </button>
           </div>
 
           {!selectedCS ? (
@@ -386,6 +354,7 @@ export default function CSApprovalPage() {
                       <option value="All">All Statuses</option>
                       <option value="Under Review">Pending Approval / Under Review</option>
                       <option value="Approved">Approved</option>
+                      <option value="Returned">Returned</option>
                       <option value="Rejected">Rejected</option>
                     </select>
                   </div>
@@ -543,11 +512,8 @@ export default function CSApprovalPage() {
                         >
                           {selectedCS.status}
                         </span>
-                        <span className="px-2 py-0.5 rounded text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-100">
-                          {selectedCS.procurementType}
-                        </span>
                       </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-y-1 gap-x-6 text-xs text-slate-500 mt-2">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-y-1 gap-x-6 text-xs text-slate-500 mt-2">
                         <div>
                           <span className="text-slate-400">Prepared By: </span>
                           <strong className="text-slate-800 font-semibold">{selectedCS.preparedBy}</strong>
@@ -555,12 +521,6 @@ export default function CSApprovalPage() {
                         <div>
                           <span className="text-slate-400">Department: </span>
                           <strong className="text-slate-800">{selectedCS.department}</strong>
-                        </div>
-                        <div>
-                          <span className="text-slate-400">Contract Total: </span>
-                          <strong className="text-indigo-700 font-bold">
-                            BDT {viewNegTotal.toLocaleString("en-BD", { minimumFractionDigits: 2 })}
-                          </strong>
                         </div>
                       </div>
                     </div>
@@ -572,6 +532,13 @@ export default function CSApprovalPage() {
                       >
                         <XCircle className="w-3.5 h-3.5" />
                         Reject CS
+                      </button>
+                      <button
+                        onClick={() => handleOpenDecision("Return")}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-lg hover:bg-amber-100 transition shadow-xs cursor-pointer"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        Return
                       </button>
                       <button
                         onClick={() => handleOpenDecision("Approve")}
@@ -689,8 +656,19 @@ export default function CSApprovalPage() {
                                 <td className="py-2.5 px-3 border-r border-slate-200 text-right font-mono font-bold text-indigo-700 whitespace-nowrap">
                                   {((item.quantity || 0) * (item.conversionFactor ?? 1)).toLocaleString()} {item.uom}
                                 </td>
-                                <td className="py-2.5 px-3 border-r border-slate-200 font-semibold text-slate-800">
-                                  {item.assignedSupplierName || selectedCS.recommendedSupplierName || "—"}
+                                <td className="py-2.5 px-3 border-r border-slate-200">
+                                  <select
+                                    value={item.assignedSupplierId || ""}
+                                    onChange={(e) => handleRecommendedSupplierChange(item.id, e.target.value)}
+                                    className="w-full min-w-[160px] text-xs font-semibold text-slate-800 bg-white border border-slate-200 rounded-lg px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 cursor-pointer"
+                                  >
+                                    <option value="">Select Supplier...</option>
+                                    {viewSuppliers.map((sup) => (
+                                      <option key={sup.supplierId} value={sup.supplierId}>
+                                        {sup.supplierName}
+                                      </option>
+                                    ))}
+                                  </select>
                                 </td>
 
                                 {viewSuppliers.map((s) => {
@@ -842,7 +820,7 @@ export default function CSApprovalPage() {
                 <div className="space-y-4">
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                      Decision Remarks & Notes {decisionType === "Reject" ? "*" : "(Optional)"}
+                      Decision Remarks &amp; Notes {decisionType === "Reject" || decisionType === "Return" ? "*" : "(Optional)"}
                     </label>
                     <textarea
                       rows={3}
@@ -851,6 +829,8 @@ export default function CSApprovalPage() {
                       placeholder={
                         decisionType === "Approve"
                           ? "e.g. Approved by Purchase Committee as recommended. Authorize PO issuance."
+                          : decisionType === "Return"
+                          ? "e.g. Please re-verify supplier quotations or update item-wise recommendations."
                           : "e.g. Pricing variance exceeds allowable ceiling or specification mismatch."
                       }
                       className="w-full text-xs p-3 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
@@ -870,10 +850,13 @@ export default function CSApprovalPage() {
                       type="button"
                       disabled={isSubmitting}
                       onClick={handleProcessDecision}
-                      className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white rounded-lg transition shadow-sm ${decisionType === "Approve"
+                      className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white rounded-lg transition shadow-sm cursor-pointer ${
+                        decisionType === "Approve"
                           ? "bg-emerald-600 hover:bg-emerald-700"
+                          : decisionType === "Return"
+                          ? "bg-amber-600 hover:bg-amber-700"
                           : "bg-rose-600 hover:bg-rose-700"
-                        }`}
+                      }`}
                     >
                       {isSubmitting ? "Processing..." : `Confirm ${decisionType}`}
                     </button>

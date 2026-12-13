@@ -372,7 +372,7 @@ export function MaterialRequisitionViewModal({
                     <th className="py-2.5 px-3.5">SPECIFICATION</th>
                     <th className="py-2.5 px-3.5">BRAND / ORIGIN</th>
                     <th className="py-2.5 px-3 text-center w-16">UOM</th>
-                    <th className="py-2.5 px-3.5 text-right">STOCK</th>
+                    {!isApprovalMode && <th className="py-2.5 px-3.5 text-right">STOCK</th>}
                     <th className="py-2.5 px-3.5 text-right">REQ QTY</th>
                     <th className="py-2.5 px-3.5 text-right text-emerald-700 dark:text-emerald-400">APPROVE QTY</th>
                   </tr>
@@ -437,9 +437,11 @@ export function MaterialRequisitionViewModal({
                           </td>
 
                           {/* Available Stock (Before REQ QTY) */}
-                          <td className="py-3 px-3.5 text-right font-mono text-slate-600 dark:text-slate-400">
-                            {(item.availableStock ?? 0).toLocaleString()}
-                          </td>
+                          {!isApprovalMode && (
+                            <td className="py-3 px-3.5 text-right font-mono text-slate-600 dark:text-slate-400">
+                              {(item.availableStock ?? 0).toLocaleString()}
+                            </td>
+                          )}
 
                           {/* Requested Qty */}
                           <td className="py-3 px-3.5 text-right font-mono font-bold text-slate-900 dark:text-slate-100">

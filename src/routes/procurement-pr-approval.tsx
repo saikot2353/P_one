@@ -33,6 +33,7 @@ import {
   getStoredPurchaseRequisitions,
   setStoredPurchaseRequisitions,
 } from "@/lib/procurement-requisition-data";
+import { DocumentStorageAttachmentControl } from "@/components/shared/DocumentStorageAttachmentControl";
 
 interface PRApprovalSearch {
   id?: string;
@@ -291,9 +292,6 @@ export default function PurchaseRequisitionApprovalPage() {
                 <ShieldCheck className="w-7 h-7 text-indigo-600" />
                 Purchase Requisition Approval
               </h1>
-              <p className="text-sm text-slate-500 mt-1">
-                Review, verify budgets, and make authorized approval decisions on pending purchase requisitions.
-              </p>
             </div>
             {selectedPR && (
               <button
@@ -306,8 +304,9 @@ export default function PurchaseRequisitionApprovalPage() {
             )}
           </div>
 
-          {/* Quick Metrics */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
+          {/* Quick Metrics (List Queue Only) */}
+          {!selectedPR && (
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
             <button
               onClick={() => {
                 setStatusFilter("Pending Approval");
@@ -384,6 +383,7 @@ export default function PurchaseRequisitionApprovalPage() {
               <p className="text-xs text-rose-600 mt-1">Declined requisitions</p>
             </button>
           </div>
+          )}
 
           {!selectedPR ? (
             /* Queue List View */
@@ -873,6 +873,25 @@ export default function PurchaseRequisitionApprovalPage() {
                       ))}
                     </div>
                   </div>
+                </div>
+
+                {/* Form Footer */}
+                <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4 flex flex-wrap items-center justify-between gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedPrId(null)}
+                    className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg transition cursor-pointer"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5" />
+                    Back to Approval Queue
+                  </button>
+                  <DocumentStorageAttachmentControl
+                    attachments={(selectedPR.attachments || []) as any}
+                    readOnly
+                    modalTitle="Document Storage — Material Receive Attachments"
+                    referenceText={`PR: ${selectedPR.prNumber}`}
+                    buttonLabel="Attachment"
+                  />
                 </div>
               </div>
             </div>

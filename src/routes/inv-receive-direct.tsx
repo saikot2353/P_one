@@ -59,6 +59,7 @@ import {
   StandardPreviewReportModal,
   StandardReportData,
 } from "@/components/reports/StandardPreviewReportModal";
+import { DocumentStorageAttachmentControl } from "@/components/shared/DocumentStorageAttachmentControl";
 
 export const Route = createFileRoute("/inv-receive-direct")({
   validateSearch: (search: Record<string, unknown>): { mode?: string; id?: string } => ({
@@ -75,8 +76,22 @@ export const Route = createFileRoute("/inv-receive-direct")({
       },
     ],
   }),
-  component: DirectMRRPage,
+  component: DirectMRRRouteWrapper,
 });
+
+function DirectMRRRouteWrapper() {
+  const search = Route.useSearch();
+  return <DirectMRRPage searchParams={search} />;
+}
+
+export interface DirectMRRApprovalProps {
+  id: string;
+  approvalStatus?: string;
+  onBack: () => void;
+  onApprove: () => void;
+  onReturn: () => void;
+  onReject: () => void;
+}
 
 interface DirectMRRRow {
   id: string;
@@ -99,9 +114,17 @@ interface DirectMRRRow {
   warranties?: ItemWarrantyDetail[];
 }
 
-export function DirectMRRPage() {
+export function DirectMRRPage({
+  searchParams: propSearchParams,
+  approvalProps,
+}: {
+  searchParams?: { mode?: string; id?: string };
+  approvalProps?: DirectMRRApprovalProps;
+} = {}) {
   const navigate = useNavigate();
-  const searchParams = Route.useSearch();
+  const searchParams = approvalProps
+    ? { mode: "view", id: approvalProps.id }
+    : propSearchParams || {};
   const isViewMode = searchParams.mode === "view";
   const isEditMode = searchParams.mode === "edit";
 
@@ -722,19 +745,58 @@ export function DirectMRRPage() {
                 <Truck className="size-7 text-primary" />
                 Direct MRR (Material Receive Report)
               </h1>
-              <p className="text-xs text-muted-foreground mt-0.5 font-medium">
-                Receive spot or emergency stock directly into warehouse inventory without a Purchase Order reference.
-              </p>
+              {!approvalProps && (
+                <p className="text-xs text-muted-foreground mt-0.5 font-medium">
+                  Receive spot or emergency stock directly into warehouse inventory without a Purchase Order reference.
+                </p>
+              )}
             </div>
 
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={() => navigate({ to: "/inv-direct-mrr-list" })}
-                className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-border text-xs font-semibold hover:bg-muted transition-colors cursor-pointer"
-              >
-                <ArrowLeft className="size-3.5" /> Direct MRR List
-              </button>
+            <div className="flex items-center gap-3 flex-wrap">
+              {approvalProps ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={approvalProps.onBack}
+                    className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-border text-xs font-semibold hover:bg-muted transition-colors cursor-pointer"
+                  >
+                    <ArrowLeft className="size-3.5" /> Back to Approval List
+                  </button>
+                  {approvalProps.approvalStatus !== "Approved" && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={approvalProps.onReturn}
+                        className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-700 text-xs font-semibold transition-colors cursor-pointer"
+                      >
+                        Return
+                      </button>
+                      <button
+                        type="button"
+                        onClick={approvalProps.onReject}
+                        className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold transition-colors cursor-pointer"
+                      >
+                        Reject
+                      </button>
+                      <button
+                        type="button"
+                        onClick={approvalProps.onApprove}
+                        className="flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors cursor-pointer"
+                      >
+                        Approve Receipt
+                      </button>
+                    </>
+                  )}
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => navigate({ to: "/inv-direct-mrr-list" })}
+                  className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-border text-xs font-semibold hover:bg-muted transition-colors cursor-pointer"
+                >
+                  <ArrowLeft className="size-3.5" /> Direct MRR List
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setPreviewReportOpen(true)}
@@ -742,14 +804,16 @@ export function DirectMRRPage() {
               >
                 <Printer className="size-3.5" /> Preview Report
               </button>
-              {isViewMode && (
+              {isViewMode && !approvalProps && (
                 <span className="text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-full bg-blue-500/10 text-blue-600 border border-blue-500/20">
                   View Mode
                 </span>
               )}
-              <span className="font-mono font-bold text-xs bg-primary/10 text-primary px-3 py-1.5 rounded-xl border border-primary/20">
-                {mrrNumber}
-              </span>
+              {!approvalProps && (
+                <span className="font-mono font-bold text-xs bg-primary/10 text-primary px-3 py-1.5 rounded-xl border border-primary/20">
+                  {mrrNumber}
+                </span>
+              )}
             </div>
           </div>
 
@@ -1086,25 +1150,36 @@ export function DirectMRRPage() {
               <span className="text-xs font-bold text-foreground block">
                 Total Direct Received: <span className="text-primary font-mono">{totalReceivedQty} Units</span> | Accepted into Stock: <span className="text-emerald-600 font-mono font-bold">{totalAcceptedQty} Units</span>
               </span>
-              <p className="text-[11px] text-muted-foreground">
-                Only accepted quantity will be incremented in inventory under {selectedStoreConfig.storeName}.
-              </p>
+              {!approvalProps && (
+                <p className="text-[11px] text-muted-foreground">
+                  Only accepted quantity will be incremented in inventory under {selectedStoreConfig.storeName}.
+                </p>
+              )}
             </div>
 
             <div className="flex items-center gap-3">
+              <DocumentStorageAttachmentControl
+                attachments={(loadedDirectMRR?.attachments || []) as any}
+                readOnly
+                modalTitle="Document Storage — Material Receive Attachments"
+                referenceText={`Direct MRR: ${mrrNumber}`}
+                buttonLabel="Attachment"
+              />
               {isViewMode ? (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => navigate({ to: "/inv-direct-mrr-list" })}
-                    className="px-4 py-2.5 rounded-xl text-xs font-semibold bg-muted hover:bg-muted/80 text-foreground cursor-pointer"
-                  >
-                    Back to Direct MRR List
-                  </button>
-                  <span className="px-4 py-2 rounded-xl text-xs font-bold bg-muted text-muted-foreground border border-border">
-                    Viewing Direct MRR (Read Only)
-                  </span>
-                </>
+                !approvalProps ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => navigate({ to: "/inv-direct-mrr-list" })}
+                      className="px-4 py-2.5 rounded-xl text-xs font-semibold bg-muted hover:bg-muted/80 text-foreground cursor-pointer"
+                    >
+                      Back to Direct MRR List
+                    </button>
+                    <span className="px-4 py-2 rounded-xl text-xs font-bold bg-muted text-muted-foreground border border-border">
+                      Viewing Direct MRR (Read Only)
+                    </span>
+                  </>
+                ) : null
               ) : (
                 <>
                   <button
