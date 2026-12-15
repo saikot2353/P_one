@@ -25,7 +25,12 @@ import {
   Layers,
   ArrowLeft,
   Printer,
+  Tag,
 } from "lucide-react";
+import {
+  ItemIdentificationTagModal,
+  ItemIdentificationTagData,
+} from "@/components/inventory/ItemIdentificationTagModal";
 import { toast } from "sonner";
 import {
   DEFAULT_WAREHOUSES,
@@ -497,6 +502,38 @@ export function DirectMRRPage({
   }, [items]);
 
   const [previewReportOpen, setPreviewReportOpen] = useState(false);
+  const [tagReportOpen, setTagReportOpen] = useState(false);
+
+  const identificationTags: ItemIdentificationTagData[] = useMemo(() => {
+    return items.map((item) => {
+      const batchList = itemBatches[item.id] || [];
+      const batchQtySum =
+        batchList.length > 0
+          ? batchList.reduce((sum, b) => sum + (Number(b.qty) || 0), 0)
+          : Number((item as any).batchQty ?? (item.batchNumber ? item.receivedQty : 0));
+      const qtyVal = Number(item.acceptedQty || item.receivedQty || 0);
+      const originLower = (item.origin || "").toLowerCase();
+      const isLocal =
+        originLower.includes("local") ||
+        originLower.includes("bangladesh") ||
+        originLower === "bd";
+
+      return {
+        id: item.id,
+        itemCode: item.itemCode || "—",
+        itemDescription: item.itemName || "—",
+        purpose: item.remarks || remarks || "Production / Store Use",
+        supplier: selectedSupplier?.vendorName || "—",
+        importOrLocal: isLocal ? "Local" : "Import",
+        receiptDate: mrrDate || "—",
+        quantity: `${qtyVal.toLocaleString()} ${item.uom || ""}`.trim(),
+        lotQuantity:
+          batchQtySum > 0
+            ? `${batchQtySum.toLocaleString()} ${item.uom || ""}`.trim()
+            : "—",
+      };
+    });
+  }, [items, itemBatches, remarks, selectedSupplier, mrrDate]);
 
   const previewReportData: StandardReportData = useMemo(() => {
     return {
@@ -803,6 +840,14 @@ export function DirectMRRPage({
                 className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-primary/30 text-xs font-semibold bg-primary/10 hover:bg-primary/20 text-primary transition-colors cursor-pointer"
               >
                 <Printer className="size-3.5" /> Preview Report
+              </button>
+              <button
+                type="button"
+                onClick={() => setTagReportOpen(true)}
+                className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs font-semibold transition-colors cursor-pointer"
+                title="Preview & Print Item Identification Tags"
+              >
+                <Tag className="size-3.5 text-amber-700" /> Item Identification Tag
               </button>
               {isViewMode && !approvalProps && (
                 <span className="text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-full bg-blue-500/10 text-blue-600 border border-blue-500/20">
@@ -1443,6 +1488,14 @@ export function DirectMRRPage({
         isOpen={previewReportOpen}
         onClose={() => setPreviewReportOpen(false)}
         data={previewReportData}
+      />
+
+      {/* Item Identification Tag Report Modal */}
+      <ItemIdentificationTagModal
+        open={tagReportOpen}
+        onClose={() => setTagReportOpen(false)}
+        mrrNumber={mrrNumber}
+        tags={identificationTags}
       />
 
       {/* ── Warranty Details Modal ─────────────────────────────── */}

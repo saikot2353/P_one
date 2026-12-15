@@ -1613,7 +1613,12 @@ export function getLoanIssueSettlementRows(
 // SETTLEMENT-LINKED LOAN RECOVERY (Against Submitted Loan Settlements)
 // ---------------------------------------------------------------------------
 
-export type SettlementLoanRecoveryStatus = "Draft" | "Submitted";
+export type SettlementLoanRecoveryStatus =
+  | "Draft"
+  | "Submitted"
+  | "Approved"
+  | "Rejected"
+  | "Returned";
 
 export interface SettlementLoanRecoveryItem {
   itemCode: string;
@@ -1649,6 +1654,9 @@ export interface SettlementLoanRecoveryRecord {
   receivedBy: string;
   remarks?: string;
   status: SettlementLoanRecoveryStatus;
+  approvalStatus?: "Pending Approval" | "Approved" | "Rejected" | "Returned";
+  approvalRemarks?: string;
+  approvalDate?: string;
   createdAt: string;
   updatedAt: string;
 }

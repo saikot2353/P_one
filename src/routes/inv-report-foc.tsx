@@ -522,44 +522,36 @@ export function FOCReportPage() {
       "SL",
       "Receive Date",
       "MRR No.",
+      "FOC Receive Qty",
       "PO / WO No.",
-      "Company",
-      "Area",
       "Warehouse / Store",
       "Supplier / Vendor",
       "Item Code",
       "Item Name",
-      "Item Category",
       "Specification",
       "Brand",
       "Origin",
       "UOM",
-      "FOC Receive Qty",
       "Batch No.",
       "Location",
-      "Received By",
     ];
 
     const rows = filteredRows.map((r, idx) => [
       idx + 1,
       r.receiveDate,
       r.mrrNo,
+      r.focReceiveQty,
       r.poWoNo,
-      r.company,
-      r.area,
       r.warehouseStore,
       r.supplier,
       r.itemCode,
       r.itemName,
-      r.itemCategory,
       r.specification,
       r.brand,
       r.origin,
       r.uom,
-      r.focReceiveQty,
       r.batchNo,
       r.location,
-      r.receivedBy,
     ]);
 
     exportToExcel("FOC_Report.xls", "FOC Report", headers, rows, [
@@ -718,31 +710,27 @@ export function FOCReportPage() {
                 <th className="py-3 px-3 text-center">SL</th>
                 <th className="py-3 px-3">Receive Date</th>
                 <th className="py-3 px-3">MRR No.</th>
+                <th className="py-3 px-3 text-right text-emerald-700">
+                  FOC Receive Qty
+                </th>
                 <th className="py-3 px-3">PO / WO No.</th>
-                <th className="py-3 px-3">Company</th>
-                <th className="py-3 px-3">Area</th>
                 <th className="py-3 px-3">Warehouse / Store</th>
                 <th className="py-3 px-3">Supplier / Vendor</th>
                 <th className="py-3 px-3">Item Code</th>
                 <th className="py-3 px-3">Item Name</th>
-                <th className="py-3 px-3">Item Category</th>
                 <th className="py-3 px-3">Specification</th>
                 <th className="py-3 px-3">Brand</th>
                 <th className="py-3 px-3">Origin</th>
                 <th className="py-3 px-3 text-center">UOM</th>
-                <th className="py-3 px-3 text-right text-emerald-700">
-                  FOC Receive Qty
-                </th>
                 <th className="py-3 px-3">Batch No.</th>
                 <th className="py-3 px-3">Location</th>
-                <th className="py-3 px-3">Received By</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {filteredRows.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={19}
+                    colSpan={15}
                     className="py-10 text-center text-slate-400 font-medium"
                   >
                     No Free of Charge (FOC) receipt items found in MRR records
@@ -761,14 +749,11 @@ export function FOCReportPage() {
                     <td className="py-2.5 px-3 font-mono font-bold text-blue-600 whitespace-nowrap">
                       {row.mrrNo}
                     </td>
+                    <td className="py-2.5 px-3 text-right font-mono font-bold text-emerald-700">
+                      {row.focReceiveQty.toLocaleString()}
+                    </td>
                     <td className="py-2.5 px-3 font-mono font-semibold text-slate-800 whitespace-nowrap">
                       {row.poWoNo}
-                    </td>
-                    <td className="py-2.5 px-3 whitespace-nowrap">
-                      {row.company}
-                    </td>
-                    <td className="py-2.5 px-3 whitespace-nowrap">
-                      {row.area}
                     </td>
                     <td className="py-2.5 px-3 whitespace-nowrap">
                       {row.warehouseStore}
@@ -782,9 +767,6 @@ export function FOCReportPage() {
                     <td className="py-2.5 px-3 font-bold text-slate-900 whitespace-nowrap">
                       {row.itemName}
                     </td>
-                    <td className="py-2.5 px-3 whitespace-nowrap">
-                      {row.itemCategory}
-                    </td>
                     <td
                       className="py-2.5 px-3 text-slate-500 max-w-[180px] truncate"
                       title={row.specification}
@@ -794,14 +776,8 @@ export function FOCReportPage() {
                     <td className="py-2.5 px-3">{row.brand}</td>
                     <td className="py-2.5 px-3">{row.origin}</td>
                     <td className="py-2.5 px-3 text-center">{row.uom}</td>
-                    <td className="py-2.5 px-3 text-right font-mono font-bold text-emerald-700">
-                      {row.focReceiveQty.toLocaleString()}
-                    </td>
                     <td className="py-2.5 px-3 font-mono">{row.batchNo}</td>
                     <td className="py-2.5 px-3">{row.location}</td>
-                    <td className="py-2.5 px-3 whitespace-nowrap">
-                      {row.receivedBy}
-                    </td>
                   </tr>
                 ))
               )}
@@ -809,13 +785,13 @@ export function FOCReportPage() {
             {filteredRows.length > 0 && (
               <tfoot className="bg-slate-50 border-t-2 border-slate-200 font-black text-xs">
                 <tr>
-                  <td colSpan={15} className="py-3 px-3 text-right uppercase">
+                  <td colSpan={3} className="py-3 px-3 text-right uppercase">
                     Grand Total:
                   </td>
                   <td className="py-3 px-3 text-right font-mono text-emerald-700">
                     {summaryStats.totalFocQty.toLocaleString()}
                   </td>
-                  <td colSpan={3} />
+                  <td colSpan={11} />
                 </tr>
               </tfoot>
             )}

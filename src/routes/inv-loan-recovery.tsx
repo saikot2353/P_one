@@ -29,6 +29,15 @@ import {
   saveStoredSettlementLoanRecoveries,
 } from "@/lib/inventory-stock-loan-data";
 
+export interface LoanRecoveryApprovalProps {
+  recoveryId: string;
+  approvalStatus?: string;
+  onBack: () => void;
+  onApprove: () => void;
+  onReject: () => void;
+  onReturn: () => void;
+}
+
 export const Route = createFileRoute("/inv-loan-recovery")({
   validateSearch: (
     search: Record<string, unknown>
@@ -64,9 +73,30 @@ export const Route = createFileRoute("/inv-loan-recovery")({
   component: LoanRecoveryPage,
 });
 
+interface LoanRecoverySearch {
+  recoveryId?: string;
+  settlementId?: string;
+  loanIssueId?: string;
+  itemCode?: string;
+  mode?: string;
+}
+
 function LoanRecoveryPage() {
+  const routeSearch = Route.useSearch();
+  return <LoanRecoveryEntryPage searchParams={routeSearch} />;
+}
+
+export function LoanRecoveryEntryPage({
+  searchParams,
+  approvalProps,
+}: {
+  searchParams?: LoanRecoverySearch;
+  approvalProps?: LoanRecoveryApprovalProps;
+}) {
   const navigate = useNavigate();
-  const search = Route.useSearch();
+  const search: LoanRecoverySearch = approvalProps
+    ? { recoveryId: approvalProps.recoveryId, mode: "view" }
+    : searchParams || {};
   const todayStr = useMemo(() => new Date().toISOString().split("T")[0], []);
 
   const [submittedSettlements, setSubmittedSettlements] = useState<
@@ -97,6 +127,7 @@ function LoanRecoveryPage() {
 
   // Once submitted, entry cannot be edited directly from the form unless authorized via modal Edit (mode=edit)
   const isViewOnly =
+    Boolean(approvalProps) ||
     search.mode === "view" ||
     (status === "Submitted" && search.mode !== "edit");
 
@@ -297,13 +328,24 @@ function LoanRecoveryPage() {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border">
               <div className="space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <Link
-                    to="/inv-loan-recovery-list"
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-card hover:bg-muted text-xs font-bold transition"
-                  >
-                    <ArrowLeft className="size-3.5" />
-                    Back to Loan Recovery
-                  </Link>
+                  {approvalProps ? (
+                    <button
+                      type="button"
+                      onClick={approvalProps.onBack}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-card hover:bg-muted text-xs font-bold transition cursor-pointer"
+                    >
+                      <ArrowLeft className="size-3.5" />
+                      Back to Approval List
+                    </button>
+                  ) : (
+                    <Link
+                      to="/inv-loan-recovery-list"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-card hover:bg-muted text-xs font-bold transition"
+                    >
+                      <ArrowLeft className="size-3.5" />
+                      Back to Loan Recovery
+                    </Link>
+                  )}
                   <span className="px-2.5 py-1 rounded-md bg-slate-900 text-white font-mono text-xs font-bold">
                     {recoveryNo || "NEW"}
                   </span>
@@ -323,11 +365,41 @@ function LoanRecoveryPage() {
                 </h1>
               </div>
 
-              {isViewOnly && (
-                <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-muted text-muted-foreground border border-border text-xs font-bold">
-                  <Lock className="size-3.5" />
-                  Read-Only Mode
-                </span>
+              {approvalProps ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  {approvalProps.approvalStatus !== "Approved" && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={approvalProps.onReturn}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-bold transition cursor-pointer"
+                      >
+                        Return
+                      </button>
+                      <button
+                        type="button"
+                        onClick={approvalProps.onReject}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-rose-300 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold transition cursor-pointer"
+                      >
+                        Reject
+                      </button>
+                      <button
+                        type="button"
+                        onClick={approvalProps.onApprove}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition cursor-pointer"
+                      >
+                        Approve
+                      </button>
+                    </>
+                  )}
+                </div>
+              ) : (
+                isViewOnly && (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-muted text-muted-foreground border border-border text-xs font-bold">
+                    <Lock className="size-3.5" />
+                    Read-Only Mode
+                  </span>
+                )
               )}
             </div>
 

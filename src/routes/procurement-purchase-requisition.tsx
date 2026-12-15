@@ -3,6 +3,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { ProcurementSidebar } from "@/components/dashboard/ProcurementSidebar";
 import { ProcurementTopbar } from "@/components/dashboard/ProcurementTopbar";
 import { toast } from "sonner";
+import { validatePrAgainstBudget } from "@/lib/procurement-budget-validation";
 import {
   FileText,
   Plus,
@@ -569,6 +570,20 @@ function PurchaseRequisitionPage() {
     if (Object.keys(errors).length > 0) {
       setFormErrors(errors);
       toast.error("Please fill in all mandatory fields.");
+      return;
+    }
+
+    const budgetErr = validatePrAgainstBudget({
+      budgetRefs: formData.budgetRequisitions || [],
+      items: formItems.map((it: any) => ({
+        itemCode: it.itemCode,
+        itemName: it.itemName,
+        qty: Number(it.quantity ?? it.requestedQty ?? it.requiredQuantity ?? 0),
+      })),
+      currentPrId: selectedRecord?.id || formData.id,
+    });
+    if (budgetErr) {
+      toast.error(budgetErr);
       return;
     }
 

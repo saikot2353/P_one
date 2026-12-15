@@ -3,6 +3,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { ProcurementSidebar } from "@/components/dashboard/ProcurementSidebar";
 import { ProcurementTopbar } from "@/components/dashboard/ProcurementTopbar";
 import { DocumentStorageAttachmentControl, DocumentStorageAttachment } from "@/components/shared/DocumentStorageAttachmentControl";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import {
   CreditCard,
   Building2,
@@ -132,8 +133,49 @@ export function SupplierBillPage() {
     () => `BIL-2026-000${Math.floor(100 + Math.random() * 900)}`
   );
   const [billDate, setBillDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [company, setCompany] = useState("Pakiza Knit Composite Ltd.");
+  const [area, setArea] = useState("Gorai, Tangail");
+  const [selectedVendorId, setSelectedVendorId] = useState<string>("");
+  const [selectedVendorName, setSelectedVendorName] = useState<string>("");
   const [selectedPoNumber, setSelectedPoNumber] = useState("PO-2026-0001");
+  const [selectedPoNumbers, setSelectedPoNumbers] = useState<string[]>(["PO-2026-0001"]);
   const [selectedMrrNumbers, setSelectedMrrNumbers] = useState<string[]>(["MRR-2026-0001"]);
+
+  const companyOptions = useMemo(() => {
+    const defaults = [
+      "Pakiza Knit Composite Ltd.",
+      "Pakiza Software Limited",
+      "Pakiza Apparels Ltd",
+      "Pakiza Spinning Mills Ltd",
+      "Pakiza Dyeing & Printing Industries Ltd",
+    ];
+    try {
+      if (typeof window !== "undefined") {
+        const raw = localStorage.getItem("hris_organizations");
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) {
+            const orgs = parsed.map((o: any) => o.nameEng || o.name || o.shortName).filter(Boolean);
+            return Array.from(new Set([...orgs, ...defaults]));
+          }
+        }
+      }
+    } catch {
+      // ignore
+    }
+    return defaults;
+  }, []);
+
+  const areaOptions = useMemo(() => {
+    const map: Record<string, string[]> = {
+      "Pakiza Knit Composite Ltd.": ["Gorai, Tangail", "Savar, Dhaka", "Gazipur", "Dhanmondi, Dhaka"],
+      "Pakiza Software Limited": ["Dhanmondi, Dhaka", "Banani, Dhaka", "Uttara, Dhaka"],
+      "Pakiza Apparels Ltd": ["Gazipur", "Ashulia, Dhaka", "Narayanganj"],
+      "Pakiza Spinning Mills Ltd": ["Valuka, Mymensingh", "Gorai, Tangail"],
+      "Pakiza Dyeing & Printing Industries Ltd": ["Gorai, Tangail", "Gazipur"],
+    };
+    return map[company] || ["Gorai, Tangail", "Savar, Dhaka", "Gazipur", "Dhanmondi, Dhaka", "Uttara, Dhaka"];
+  }, [company]);
   const [supplierBillNo, setSupplierBillNo] = useState("INV-2026-8871");
   const [supplierBillDate, setSupplierBillDate] = useState(
     () => new Date().toISOString().slice(0, 10)
@@ -249,8 +291,8 @@ export function SupplierBillPage() {
     if (billType === "Bill against Receive") {
       return receiveSupplierName || "Bengal Information Systems";
     }
-    return currentPo?.supplierName || "Bengal Information Systems";
-  }, [billType, serviceSupplierName, receiveSupplierName, currentPo]);
+    return selectedVendorName || currentPo?.supplierName || "Bengal Information Systems";
+  }, [billType, serviceSupplierName, receiveSupplierName, selectedVendorName, currentPo]);
 
   const activeSupplierId = useMemo(() => {
     if (billType === "Service Bill Entry") {
@@ -259,8 +301,8 @@ export function SupplierBillPage() {
     if (billType === "Bill against Receive") {
       return receiveSupplierId || "sup-bengal-02";
     }
-    return currentPo?.supplierId || "sup-bengal-02";
-  }, [billType, serviceSupplierId, receiveSupplierId, currentPo]);
+    return selectedVendorId || currentPo?.supplierId || "sup-bengal-02";
+  }, [billType, serviceSupplierId, receiveSupplierId, selectedVendorId, currentPo]);
 
   // Direct Receive MRRs belonging to the selected supplier
   const supplierDirectMrrs = useMemo(() => {
@@ -330,10 +372,13 @@ export function SupplierBillPage() {
     );
   }, [selectableOrders, poSearchQuery]);
 
-  // Filtered MRRs for selection modal (with search, removing PO/Supplier from view)
+  // Filtered MRRs for selection modal (supports multiple selected POs)
   const filteredMaterialReceipts = useMemo(() => {
     let list = materialReceipts;
-    if (selectedPoNumber) {
+    if (selectedPoNumbers.length > 0) {
+      const scoped = list.filter((m) => selectedPoNumbers.includes(m.poNumber));
+      if (scoped.length > 0) list = scoped;
+    } else if (selectedPoNumber) {
       const scoped = list.filter((m) => m.poNumber === selectedPoNumber);
       if (scoped.length > 0) list = scoped;
     }
@@ -342,11 +387,12 @@ export function SupplierBillPage() {
     return list.filter(
       (m) =>
         m.receiveNumber.toLowerCase().includes(q) ||
+        (m.poNumber && m.poNumber.toLowerCase().includes(q)) ||
         (m.challanNo && m.challanNo.toLowerCase().includes(q)) ||
         (m.warehouseStore && m.warehouseStore.toLowerCase().includes(q)) ||
         (m.receiveDate && m.receiveDate.includes(q))
     );
-  }, [materialReceipts, selectedPoNumber, mrrSearchQuery]);
+  }, [materialReceipts, selectedPoNumbers, selectedPoNumber, mrrSearchQuery]);
 
   // Populate Exchange Items from Asset Exchange entries against a PO
   const populateExchangeItemsForPo = (poNumber: string) => {
@@ -858,22 +904,57 @@ export function SupplierBillPage() {
     }
   };
 
-  // Select PO from PO/WO selection modal
-  const handleSelectPo = (po: PurchaseOrder) => {
-    setSelectedPoNumber(po.orderNumber);
-    setPoModalOpen(false);
-    populateExchangeItemsForPo(po.orderNumber);
-    // Auto-display related MRRs below
-    const related = materialReceipts.filter((m) => m.poNumber === po.orderNumber);
-    if (related.length > 0) {
-      const mrrNos = [related[0].receiveNumber];
-      setSelectedMrrNumbers(mrrNos);
-      populateBillItemsFromMrrs(mrrNos, po.orderNumber);
+  // Toggle PO/WO for multi-PO selection
+  const handleTogglePo = (po: PurchaseOrder) => {
+    const exists = selectedPoNumbers.includes(po.orderNumber);
+    const nextPos = exists
+      ? selectedPoNumbers.filter((n) => n !== po.orderNumber)
+      : [...selectedPoNumbers, po.orderNumber];
+
+    setSelectedPoNumbers(nextPos);
+    const primaryPo = nextPos[0] || "";
+    setSelectedPoNumber(primaryPo);
+    if (!exists && po.supplierName) {
+      setSelectedVendorId(po.supplierId || "");
+      setSelectedVendorName(po.supplierName);
+    }
+
+    if (nextPos.length > 0) {
+      populateExchangeItemsForPo(nextPos[0]);
+      const related = materialReceipts.filter((m) => nextPos.includes(m.poNumber));
+      if (related.length > 0) {
+        const mrrNos = related.map((m) => m.receiveNumber);
+        setSelectedMrrNumbers(mrrNos);
+        populateBillItemsFromMrrs(mrrNos, nextPos[0]);
+      } else {
+        setSelectedMrrNumbers([]);
+        setBillItems([]);
+      }
     } else {
       setSelectedMrrNumbers([]);
       setBillItems([]);
     }
-    toast.success(`Selected ${po.documentType === "Work Order" ? "Work Order" : "Purchase Order"} "${po.orderNumber}". Related MRR displayed.`);
+  };
+
+  // Select single PO from quick dropdown
+  const handleSelectPo = (po: PurchaseOrder) => {
+    if (!selectedPoNumbers.includes(po.orderNumber)) {
+      const nextPos = [...selectedPoNumbers, po.orderNumber];
+      setSelectedPoNumbers(nextPos);
+      setSelectedPoNumber(nextPos[0]);
+      if (po.supplierName) {
+        setSelectedVendorId(po.supplierId || "");
+        setSelectedVendorName(po.supplierName);
+      }
+      populateExchangeItemsForPo(po.orderNumber);
+      const related = materialReceipts.filter((m) => nextPos.includes(m.poNumber));
+      if (related.length > 0) {
+        const mrrNos = related.map((m) => m.receiveNumber);
+        setSelectedMrrNumbers(mrrNos);
+        populateBillItemsFromMrrs(mrrNos, po.orderNumber);
+      }
+      toast.success(`Added ${po.documentType === "Work Order" ? "Work Order" : "Purchase Order"} "${po.orderNumber}".`);
+    }
   };
 
   // Update Bill Items on MRR Selection
@@ -1219,7 +1300,10 @@ export function SupplierBillPage() {
               ...b,
               billDate,
               billType,
+              company,
+              area,
               poNumber: effectivePoNumber,
+              poNumbers: selectedPoNumbers,
               poDate: effectivePoDate,
               mrrNumbers: billType === "Service Bill Entry" ? [] : selectedMrrNumbers,
               supplierId: effectiveSupplierId,
@@ -1603,99 +1687,92 @@ export function SupplierBillPage() {
                 />
               </div>
 
-              {/* 3. Purchase Order / Work Order* (Hidden when Service Bill Entry or Bill against Receive) */}
-              {billType !== "Service Bill Entry" && billType !== "Bill against Receive" && (
-                <div>
-                  <label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider block mb-1">
-                    {billType === "Bill against PO" ? "Purchase Order *" : "Work Order *"}
-                  </label>
-                  <div className="flex gap-1.5">
-                    <select
-                      disabled={isReadOnly}
-                      value={selectedPoNumber}
-                      onChange={(e) => {
-                        const found = selectableOrders.find((p) => p.orderNumber === e.target.value);
-                        if (found) handleSelectPo(found);
-                      }}
-                      className="w-full px-3 py-2 font-mono font-bold bg-background border border-border rounded-lg outline-none focus:border-amber-500 cursor-pointer disabled:opacity-75 disabled:cursor-not-allowed truncate"
-                    >
-                      <option value="">
-                        Select {billType === "Bill against PO" ? "Purchase Order" : "Work Order"}...
-                      </option>
-                      {selectableOrders.map((po) => (
-                        <option key={po.id} value={po.orderNumber}>
-                          {po.orderNumber} ({po.supplierName})
-                        </option>
-                      ))}
-                    </select>
-                    <button
-                      type="button"
-                      disabled={isReadOnly}
-                      onClick={() => setPoModalOpen(true)}
-                      className="px-2.5 py-2 border border-border rounded-lg text-muted-foreground hover:text-amber-600 hover:bg-muted/50 disabled:opacity-50 cursor-pointer shrink-0"
-                      title={`Search ${billType === "Bill against PO" ? "Purchase Orders" : "Work Orders"}`}
-                    >
-                      <Search className="size-3.5" />
-                    </button>
-                  </div>
-                </div>
-              )}
+              {/* Company */}
+              <div>
+                <label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider block mb-1">
+                  Company
+                </label>
+                <select
+                  disabled={isReadOnly}
+                  value={company}
+                  onChange={(e) => setCompany(e.target.value)}
+                  className="w-full px-3 py-2 font-semibold bg-background border border-border rounded-lg outline-none focus:border-amber-500 disabled:opacity-75 disabled:cursor-not-allowed truncate"
+                >
+                  {companyOptions.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+              </div>
 
-              {/* 4. Supplier / Vendor* */}
+              {/* Area */}
+              <div>
+                <label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider block mb-1">
+                  Area
+                </label>
+                <select
+                  disabled={isReadOnly}
+                  value={area}
+                  onChange={(e) => setArea(e.target.value)}
+                  className="w-full px-3 py-2 font-semibold bg-background border border-border rounded-lg outline-none focus:border-amber-500 disabled:opacity-75 disabled:cursor-not-allowed truncate"
+                >
+                  {areaOptions.map((a) => (
+                    <option key={a} value={a}>
+                      {a}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Supplier / Vendor* (Searchable Dropdown, immediately before Purchase Order*) */}
               <div>
                 <label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-1 mb-1">
-                  {billType !== "Service Bill Entry" && billType !== "Bill against Receive" && <Lock className="size-3" />} Supplier / Vendor*
+                  Supplier / Vendor*
                 </label>
                 {billType === "Service Bill Entry" ? (
-                  <select
+                  <SearchableSelect
                     disabled={isReadOnly}
                     value={serviceSupplierId}
-                    onChange={(e) => {
-                      const sup = allSuppliers.find(
-                        (s) => s.id === e.target.value || s.vendorCode === e.target.value
-                      );
+                    onValueChange={(val) => {
+                      const sup = allSuppliers.find((s) => s.id === val || s.vendorCode === val);
                       if (sup) {
                         setServiceSupplierId(sup.id);
                         setServiceSupplierName(sup.vendorName);
                       }
                     }}
-                    className="w-full px-3 py-2 font-bold bg-background border border-border rounded-lg outline-none focus:border-amber-500 text-foreground cursor-pointer disabled:opacity-75 disabled:cursor-not-allowed truncate"
-                  >
-                    {allSuppliers.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.vendorName} ({s.vendorCode})
-                      </option>
-                    ))}
-                  </select>
+                    options={allSuppliers.map((s) => ({
+                      value: s.id,
+                      label: `${s.vendorName} (${s.vendorCode})`,
+                    }))}
+                    placeholder="Search Supplier / Vendor..."
+                  />
                 ) : billType === "Bill against Receive" ? (
                   <div className="flex gap-1.5">
-                    <select
-                      disabled={isReadOnly}
-                      value={receiveSupplierId}
-                      onChange={(e) => {
-                        const sup = allSuppliers.find(
-                          (s) => s.id === e.target.value || s.vendorCode === e.target.value
-                        );
-                        if (sup) {
-                          handleSelectReceiveSupplier(sup.id, sup.vendorName);
-                        }
-                      }}
-                      className="w-full px-3 py-2 font-bold bg-background border border-amber-500/50 rounded-lg outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 text-foreground cursor-pointer disabled:opacity-75 disabled:cursor-not-allowed truncate"
-                    >
-                      <option value="">Select Supplier...</option>
-                      {allSuppliers.map((s) => {
-                        const count = directMrrs.filter(
-                          (d) =>
-                            d.supplierId === s.id ||
-                            (d.supplierName && d.supplierName.toLowerCase() === s.vendorName.toLowerCase())
-                        ).length;
-                        return (
-                          <option key={s.id} value={s.id}>
-                            {s.vendorName} {count > 0 ? `(${count} Direct MRR${count > 1 ? "s" : ""})` : ""}
-                          </option>
-                        );
-                      })}
-                    </select>
+                    <div className="flex-1 min-w-0">
+                      <SearchableSelect
+                        disabled={isReadOnly}
+                        value={receiveSupplierId}
+                        onValueChange={(val) => {
+                          const sup = allSuppliers.find((s) => s.id === val || s.vendorCode === val);
+                          if (sup) {
+                            handleSelectReceiveSupplier(sup.id, sup.vendorName);
+                          }
+                        }}
+                        options={allSuppliers.map((s) => {
+                          const count = directMrrs.filter(
+                            (d) =>
+                              d.supplierId === s.id ||
+                              (d.supplierName && d.supplierName.toLowerCase() === s.vendorName.toLowerCase())
+                          ).length;
+                          return {
+                            value: s.id,
+                            label: `${s.vendorName}${count > 0 ? ` (${count} Direct MRR${count > 1 ? "s" : ""})` : ""}`,
+                          };
+                        })}
+                        placeholder="Search Supplier / Vendor..."
+                      />
+                    </div>
                     <button
                       type="button"
                       disabled={isReadOnly}
@@ -1707,15 +1784,113 @@ export function SupplierBillPage() {
                     </button>
                   </div>
                 ) : (
-                  <input
-                    type="text"
-                    readOnly
-                    disabled
-                    value={activeSupplierName}
-                    className="w-full px-3 py-2 font-bold bg-muted/50 border border-border rounded-lg cursor-not-allowed text-foreground truncate"
+                  <SearchableSelect
+                    disabled={isReadOnly}
+                    value={activeSupplierId}
+                    onValueChange={(val) => {
+                      const sup = allSuppliers.find((s) => s.id === val || s.vendorCode === val);
+                      if (sup) {
+                        setSelectedVendorId(sup.id);
+                        setSelectedVendorName(sup.vendorName);
+                        const matchingPos = selectableOrders.filter(
+                          (po) =>
+                            po.supplierId === sup.id ||
+                            po.supplierName?.toLowerCase() === sup.vendorName.toLowerCase()
+                        );
+                        const nextPos = matchingPos.map((p) => p.orderNumber);
+                        setSelectedPoNumbers(nextPos);
+                        setSelectedPoNumber(nextPos[0] || "");
+                        if (nextPos.length > 0) {
+                          const related = materialReceipts.filter((m) => nextPos.includes(m.poNumber));
+                          const mrrNos = related.map((m) => m.receiveNumber);
+                          setSelectedMrrNumbers(mrrNos);
+                          if (mrrNos.length > 0) populateBillItemsFromMrrs(mrrNos, nextPos[0]);
+                        } else {
+                          setSelectedMrrNumbers([]);
+                          setBillItems([]);
+                        }
+                      }
+                    }}
+                    options={allSuppliers.map((s) => ({
+                      value: s.id,
+                      label: `${s.vendorName} (${s.vendorCode})`,
+                    }))}
+                    placeholder="Search Supplier / Vendor..."
                   />
                 )}
               </div>
+
+              {/* Purchase Order / Work Order* (Multi-Select, immediately after Supplier/Vendor*) */}
+              {billType !== "Service Bill Entry" && billType !== "Bill against Receive" && (
+                <div>
+                  <label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider block mb-1">
+                    {billType === "Bill against PO" ? "Purchase Order *" : "Work Order *"}
+                  </label>
+                  <div className="space-y-1.5">
+                    <div className="flex gap-1.5">
+                      <select
+                        disabled={isReadOnly}
+                        value=""
+                        onChange={(e) => {
+                          const found = selectableOrders.find((p) => p.orderNumber === e.target.value);
+                          if (found) handleSelectPo(found);
+                        }}
+                        className="w-full px-3 py-2 font-mono font-bold bg-background border border-border rounded-lg outline-none focus:border-amber-500 cursor-pointer disabled:opacity-75 disabled:cursor-not-allowed truncate"
+                      >
+                        <option value="">
+                          {selectedPoNumbers.length > 0
+                            ? `${selectedPoNumbers.length} ${billType === "Bill against PO" ? "PO(s)" : "WO(s)"} selected — Add more...`
+                            : `Select ${billType === "Bill against PO" ? "Purchase Order" : "Work Order"}...`}
+                        </option>
+                        {selectableOrders.map((po) => (
+                          <option key={po.id} value={po.orderNumber}>
+                            {po.orderNumber} ({po.supplierName})
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        disabled={isReadOnly}
+                        onClick={() => setPoModalOpen(true)}
+                        className="px-2.5 py-2 border border-border rounded-lg text-muted-foreground hover:text-amber-600 hover:bg-muted/50 disabled:opacity-50 cursor-pointer shrink-0"
+                        title={`Select Multiple ${billType === "Bill against PO" ? "Purchase Orders" : "Work Orders"}`}
+                      >
+                        <Search className="size-3.5" />
+                      </button>
+                    </div>
+                    {selectedPoNumbers.length > 0 && (
+                      <div className="flex flex-wrap gap-1">
+                        {selectedPoNumbers.map((poNo) => (
+                          <span
+                            key={poNo}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-500/10 text-amber-800 dark:text-amber-300 border border-amber-500/30 font-mono text-[10px] font-bold"
+                          >
+                            {poNo}
+                            {!isReadOnly && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const found = selectableOrders.find((p) => p.orderNumber === poNo);
+                                  if (found) {
+                                    handleTogglePo(found);
+                                  } else {
+                                    const nextPos = selectedPoNumbers.filter((n) => n !== poNo);
+                                    setSelectedPoNumbers(nextPos);
+                                    setSelectedPoNumber(nextPos[0] || "");
+                                  }
+                                }}
+                                className="hover:text-rose-600 cursor-pointer"
+                              >
+                                <X className="size-2.5" />
+                              </button>
+                            )}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
 
               {/* 5. Supplier Bill / Invoice No.* */}
               <div>
@@ -2882,18 +3057,26 @@ export function SupplierBillPage() {
                 </thead>
                 <tbody className="divide-y divide-border">
                   {filteredPurchaseOrders.map((po) => {
-                    const isSelected = selectedPoNumber === po.orderNumber;
+                    const isSelected = selectedPoNumbers.includes(po.orderNumber);
                     return (
                       <tr
                         key={po.id}
-                        onClick={() => handleSelectPo(po)}
+                        onClick={() => handleTogglePo(po)}
                         className={`cursor-pointer transition-colors ${
                           isSelected
                             ? "bg-amber-500/10 font-bold text-amber-700 dark:text-amber-400"
                             : "hover:bg-muted/40"
                         }`}
                       >
-                        <td className="py-2.5 px-3 font-mono font-bold">{po.orderNumber}</td>
+                        <td className="py-2.5 px-3 font-mono font-bold flex items-center gap-2">
+                          <input
+                            type="checkbox"
+                            checked={isSelected}
+                            readOnly
+                            className="size-3.5 accent-amber-500 rounded cursor-pointer"
+                          />
+                          <span>{po.orderNumber}</span>
+                        </td>
                         <td className="py-2.5 px-3 text-muted-foreground">{po.orderDate}</td>
                         <td className="py-2.5 px-3">{po.supplierName}</td>
                         <td className="py-2.5 px-3 text-right font-mono font-bold">
@@ -2911,6 +3094,16 @@ export function SupplierBillPage() {
                   )}
                 </tbody>
               </table>
+            </div>
+
+            <div className="flex justify-end pt-2">
+              <button
+                type="button"
+                onClick={() => setPoModalOpen(false)}
+                className="px-4 py-2 bg-amber-500 text-white rounded-lg text-xs font-bold cursor-pointer"
+              >
+                Done ({selectedPoNumbers.length} Selected)
+              </button>
             </div>
 
             <div className="flex justify-end pt-2">
@@ -3061,8 +3254,13 @@ export function SupplierBillPage() {
                           className="size-4 accent-amber-500 rounded cursor-pointer"
                         />
                         <div>
-                          <div className="font-mono font-bold text-foreground flex items-center gap-2">
+                          <div className="font-mono font-bold text-foreground flex items-center gap-2 flex-wrap">
                             <span>{mrr.receiveNumber}</span>
+                            {mrr.poNumber && (
+                              <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded bg-indigo-500/10 text-indigo-700 dark:text-indigo-400 border border-indigo-500/20">
+                                PO: {mrr.poNumber}
+                              </span>
+                            )}
                             <span className="text-[10px] font-sans font-normal px-2 py-0.5 rounded bg-muted text-muted-foreground">
                               Challan: {mrr.challanNo}
                             </span>

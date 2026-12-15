@@ -33,6 +33,7 @@ import {
   History,
 } from "lucide-react";
 import { toast } from "sonner";
+import { validatePoAgainstBudget } from "@/lib/procurement-budget-validation";
 import {
   DEFAULT_WAREHOUSES,
   DEFAULT_SUPPLIERS,
@@ -1506,6 +1507,22 @@ export function PurchaseOrderWorkOrderPage() {
       const cats = new Set(poItems.map((p) => (p as any).category || (p as any).itemCategory || "General Items"));
       if (cats.size > 1) {
         toast.error("Multiple item categories are not allowed in this Purchase Order according to procurement configuration.");
+        return;
+      }
+    }
+
+    if (docType === "Purchase Order" && selectedPRs.length > 0) {
+      const budgetErr = validatePoAgainstBudget({
+        prIds: selectedPRs,
+        items: poItems.map((it: any) => ({
+          itemCode: it.itemCode,
+          itemName: it.itemName,
+          qty: Number(it.orderQty ?? it.quantity ?? 0),
+        })),
+        currentPoId: editId || orderNumber,
+      });
+      if (budgetErr) {
+        toast.error(budgetErr);
         return;
       }
     }

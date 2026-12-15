@@ -28,8 +28,14 @@ import {
   Paperclip,
   Download,
   FileText,
+  Tag,
 } from "lucide-react";
+import {
+  ItemIdentificationTagModal,
+  ItemIdentificationTagData,
+} from "@/components/inventory/ItemIdentificationTagModal";
 import { toast } from "sonner";
+import { validateMrrAgainstBudget } from "@/lib/procurement-budget-validation";
 import {
   DEFAULT_WAREHOUSES,
   DEFAULT_STORE_LOCATIONS,
@@ -377,6 +383,38 @@ export function MaterialReceiveMRRPage({
   // Preview Report State
   const [previewReportOpen, setPreviewReportOpen] = useState(false);
   const [previewReportData, setPreviewReportData] = useState<StandardReportData | null>(null);
+  const [tagReportOpen, setTagReportOpen] = useState(false);
+
+  const identificationTags: ItemIdentificationTagData[] = useMemo(() => {
+    return mrrItems.map((item) => {
+      const batchList = itemBatches[item.id] || [];
+      const batchQtySum =
+        batchList.length > 0
+          ? batchList.reduce((sum, b) => sum + (Number(b.qty) || 0), 0)
+          : Number((item as any).batchQty ?? (item.batchNumber ? item.receivedQty : 0));
+      const qtyVal = Number(item.acceptedQty || item.receivedQty || 0);
+      const originLower = (item.origin || "").toLowerCase();
+      const isLocal =
+        originLower.includes("local") ||
+        originLower.includes("bangladesh") ||
+        originLower === "bd";
+
+      return {
+        id: item.id,
+        itemCode: item.itemCode || "—",
+        itemDescription: item.itemName || "—",
+        purpose: item.remarks || remarks || (currentPo as any)?.purpose || "Production / Store Use",
+        supplier: supplierName || "—",
+        importOrLocal: isLocal ? "Local" : "Import",
+        receiptDate: receiveDate || "—",
+        quantity: `${qtyVal.toLocaleString()} ${item.uom || ""}`.trim(),
+        lotQuantity:
+          batchQtySum > 0
+            ? `${batchQtySum.toLocaleString()} ${item.uom || ""}`.trim()
+            : "—",
+      };
+    });
+  }, [mrrItems, itemBatches, remarks, currentPo, supplierName, receiveDate]);
 
   const handleOpenPreviewReport = () => {
     const isWO = currentPo?.documentType === "Work Order";
@@ -925,6 +963,20 @@ export function MaterialReceiveMRRPage({
       }
     }
 
+    const budgetErr = validateMrrAgainstBudget({
+      poNumber: selectedPoNumber,
+      items: mrrItems.map((it) => ({
+        itemCode: it.itemCode,
+        itemName: it.itemName,
+        qty: Number(it.acceptedQty ?? it.currentReceiveQty ?? 0),
+      })),
+      currentMrrId: targetReceipt?.id || receiveNumber,
+    });
+    if (budgetErr) {
+      toast.error(budgetErr);
+      return;
+    }
+
     // If editing an existing receipt record (Edit Mode), update the existing record
     if (targetReceipt) {
       const updatedMRR: MaterialReceive = {
@@ -1086,6 +1138,14 @@ export function MaterialReceiveMRRPage({
                 className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-border text-xs font-semibold hover:bg-muted transition-colors cursor-pointer"
               >
                 <Printer className="size-3.5" /> Preview Report
+              </button>
+              <button
+                type="button"
+                onClick={() => setTagReportOpen(true)}
+                className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs font-semibold transition-colors cursor-pointer"
+                title="Preview & Print Item Identification Tags"
+              >
+                <Tag className="size-3.5 text-amber-700" /> Item Identification Tag
               </button>
               {approvalProps ? (
                 <>
@@ -1648,6 +1708,14 @@ export function MaterialReceiveMRRPage({
             isOpen={previewReportOpen}
             onClose={() => setPreviewReportOpen(false)}
             data={previewReportData}
+          />
+
+          {/* Item Identification Tag Report Modal */}
+          <ItemIdentificationTagModal
+            open={tagReportOpen}
+            onClose={() => setTagReportOpen(false)}
+            mrrNumber={receiveNumber}
+            tags={identificationTags}
           />
 
           {/* ── Attachment Modal (PI Entry Form Pattern) ───────────── */}

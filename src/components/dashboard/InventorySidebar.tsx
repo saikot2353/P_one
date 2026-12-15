@@ -309,6 +309,10 @@ export const nav: NavItem[] = [
         to: "/inv-loan-recovery-list",
       },
       {
+        label: "Loan Recovery Approval",
+        to: "/inv-loan-recovery-approval",
+      },
+      {
         label: "New Loan Recovery",
         to: "/inv-loan-recovery",
         hidden: true,

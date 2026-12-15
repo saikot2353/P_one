@@ -235,6 +235,10 @@ export const nav: NavItem[] = [
         label: "Month-wise Supplier Bill Report",
         to: "/procurement-reports-monthly-supplier-bill",
       },
+      {
+        label: "Budget to Material Receive Register",
+        to: "/procurement-reports-budget-to-mrr",
+      },
     ],
   },
 ];
