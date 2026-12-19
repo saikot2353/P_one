@@ -35,6 +35,18 @@ import {
 import { toast } from "sonner";
 import { validatePoAgainstBudget } from "@/lib/procurement-budget-validation";
 import {
+  deserializeRational,
+  divExact,
+  formatOrderQtyDisplay,
+  mulExact,
+  rationalDiv,
+  rationalMul,
+  rationalToNumber,
+  serializeRational,
+  subExact,
+  toRational,
+} from "@/lib/decimal-math";
+import {
   DEFAULT_WAREHOUSES,
   DEFAULT_SUPPLIERS,
   DEFAULT_ITEMS,
@@ -1150,12 +1162,21 @@ export function PurchaseOrderWorkOrderPage() {
     }
   };
 
-  // Update Item in PO
+  // Update Item in PO (Exact Decimal / Rational Arithmetic)
   const handleUpdatePoItem = (id: string, field: keyof POItem | "conversionFactor", val: any) => {
     setPoItems((prev) =>
       prev.map((item) => {
         if (item.id === id) {
           const updated = { ...item, [field]: val };
+          const oldFactor = Math.max(1e-9, Number(item.conversionFactor) || 1);
+
+          // Helper to get authoritative Base Qty (PR Required Qty or stored requiredBaseQty)
+          const getRefBaseQty = () => {
+            if (item.prQuantity && item.prQuantity > 0) return item.prQuantity;
+            if ((item as any).requiredBaseQty !== undefined) return Number((item as any).requiredBaseQty) || 0;
+            if (item.equivalentBaseQty !== undefined) return Number(item.equivalentBaseQty) || 0;
+            return mulExact(Number(item.orderedQuantity) || 0, oldFactor);
+          };
 
           // If Market Unit changed, set intelligent default conversion factor & update conversion text
           if (field === "marketUnit") {
@@ -1168,37 +1189,85 @@ export function PurchaseOrderWorkOrderPage() {
             }
             updated.conversionFactor = factor;
             updated.conversion = `1 ${newMu} = ${factor} ${item.uom}`;
+
+            const refBaseQty = getRefBaseQty();
+            const exactOrder = rationalDiv(toRational(refBaseQty), toRational(factor));
+            updated.orderedQuantity = rationalToNumber(exactOrder);
+            (updated as any).exactOrderSerialized = serializeRational(exactOrder);
+            (updated as any).requiredBaseQty = refBaseQty;
           }
 
           if (field === "conversionFactor") {
-            const factor = Math.max(0.0001, Number(val) || 1);
+            const factor = Math.max(1e-9, Number(val) || 1);
             updated.conversionFactor = factor;
             updated.conversion = `1 ${updated.marketUnit || updated.uom} = ${factor} ${updated.uom}`;
+
+            const refBaseQty = getRefBaseQty();
+            const exactOrder = rationalDiv(toRational(refBaseQty), toRational(factor));
+            updated.orderedQuantity = rationalToNumber(exactOrder);
+            (updated as any).exactOrderSerialized = serializeRational(exactOrder);
+            (updated as any).requiredBaseQty = refBaseQty;
+          }
+
+          if (field === "equivalentBaseQty") {
+            const factor = Math.max(1e-9, Number(updated.conversionFactor) || 1);
+            const targetBase = Math.max(0, Number(val) || 0);
+            const exactOrder = rationalDiv(toRational(targetBase), toRational(factor));
+            updated.orderedQuantity = rationalToNumber(exactOrder);
+            (updated as any).exactOrderSerialized = serializeRational(exactOrder);
+            (updated as any).requiredBaseQty = targetBase;
+          }
+
+          if (field === "orderedQuantity") {
+            const factor = Math.max(1e-9, Number(updated.conversionFactor) || 1);
+            let nextQty = Math.max(0, Number(val) || 0);
+            const candidateBase = mulExact(nextQty, factor);
+            if (updated.prQuantity && updated.prQuantity > 0 && candidateBase > updated.prQuantity + 1e-9) {
+              const exactMaxOrder = rationalDiv(toRational(updated.prQuantity), toRational(factor));
+              nextQty = rationalToNumber(exactMaxOrder);
+              (updated as any).exactOrderSerialized = serializeRational(exactMaxOrder);
+              (updated as any).requiredBaseQty = updated.prQuantity;
+              toast.error(
+                `Order Base Qty cannot exceed remaining PR Required Qty (${updated.prQuantity} ${updated.uom}).`
+              );
+            } else {
+              (updated as any).exactOrderSerialized = undefined;
+              if (!updated.prQuantity) {
+                (updated as any).requiredBaseQty = candidateBase;
+              }
+            }
+            updated.orderedQuantity = nextQty;
           }
 
           // Dynamic calculation:
-          // Equivalent Base Quantity = Order Quantity * Conversion Factor
+          // Never recalculate Base Qty from rounded display Order Qty.
+          // If derived from exact rational (Base Qty / Conversion), compute exact Base Qty = exactOrderRational * factor.
           const qty = Number(updated.orderedQuantity) || 0;
-          const factor = Number(updated.conversionFactor) || 1;
-          const eqBaseQty = qty * factor;
+          const factor = Math.max(1e-9, Number(updated.conversionFactor) || 1);
+          const exactRat = deserializeRational((updated as any).exactOrderSerialized);
+          const eqBaseQty = exactRat
+            ? rationalToNumber(rationalMul(exactRat, toRational(factor)))
+            : mulExact(qty, factor);
           updated.equivalentBaseQty = eqBaseQty;
 
           // Remaining PR quantity calculation
           if (updated.prQuantity) {
-            updated.remainingPrQuantity = Math.max(0, updated.prQuantity - eqBaseQty);
+            updated.remainingPrQuantity = Math.max(0, subExact(updated.prQuantity, eqBaseQty));
           }
 
-          // Total Amount = Order Quantity * Market Unit Price
+          // Total Amount = Full-Precision Order Quantity * Market Unit Price
           const price = Number(updated.unitPrice) || 0;
           const disc = Number(updated.discount) || 0;
           const vatR = Number(updated.vatRate) || 0;
           const taxR = Number(updated.taxRate) || 0;
           const otherC = Number((updated as any).otherCharges) || 0;
 
-          const base = qty * price;
-          const taxable = Math.max(0, base - disc);
-          const vatAmt = (taxable * vatR) / 100;
-          const taxAmt = (taxable * taxR) / 100;
+          const base = exactRat
+            ? rationalToNumber(rationalMul(exactRat, toRational(price)))
+            : mulExact(qty, price);
+          const taxable = Math.max(0, subExact(base, disc));
+          const vatAmt = divExact(mulExact(taxable, vatR), 100);
+          const taxAmt = divExact(mulExact(taxable, taxR), 100);
 
           updated.vatAmount = vatAmt;
           updated.taxAmount = taxAmt;
@@ -2328,17 +2397,20 @@ export function PurchaseOrderWorkOrderPage() {
                           <td className="py-2 px-2">
                             {isViewMode ? (
                               <div className="text-right font-mono font-bold">
-                                {item.orderedQuantity} {item.marketUnit || item.uom}
+                                {formatOrderQtyDisplay(item.orderedQuantity || 0, 4).toLocaleString(undefined, {
+                                  maximumFractionDigits: 4,
+                                })}{" "}
+                                {item.marketUnit || item.uom}
                               </div>
                             ) : (
                               <div className="flex items-center gap-1.5">
                                 <input
                                   type="number"
-                                  min="0.01"
+                                  min="0"
                                   step="any"
-                                  value={item.orderedQuantity}
+                                  value={formatOrderQtyDisplay(item.orderedQuantity || 0, 4)}
                                   onChange={(e) => handleUpdatePoItem(item.id, "orderedQuantity", parseFloat(e.target.value) || 0)}
-                                  className="w-20 h-7 px-2 bg-background border border-border/80 rounded-md text-xs font-mono font-bold text-right outline-none focus:border-blue-500"
+                                  className="w-24 h-7 px-2 bg-background border border-border/80 rounded-md text-xs font-mono font-bold text-left overflow-x-auto outline-none focus:border-blue-500"
                                 />
                                 <span className="text-[11px] text-muted-foreground font-semibold whitespace-nowrap">
                                   {item.marketUnit || item.uom}
@@ -2347,10 +2419,38 @@ export function PurchaseOrderWorkOrderPage() {
                             )}
                           </td>
                           <td className="py-2 px-2 text-right">
-                            <div className="font-mono font-black text-xs text-foreground whitespace-nowrap">
-                              {((item.orderedQuantity || 0) * (item.conversionFactor || 1)).toLocaleString()}{" "}
-                              <span className="text-[10px] text-blue-600 dark:text-blue-400 font-bold">{item.uom}</span>
-                            </div>
+                            {!isViewMode && creationMethod === "Direct Purchase Order / Work Order" ? (
+                              <div className="flex items-center justify-end gap-1.5">
+                                <input
+                                  type="number"
+                                  min="0"
+                                  step="any"
+                                  value={
+                                    item.equivalentBaseQty ??
+                                    mulExact(item.orderedQuantity || 0, item.conversionFactor || 1)
+                                  }
+                                  onChange={(e) =>
+                                    handleUpdatePoItem(
+                                      item.id,
+                                      "equivalentBaseQty",
+                                      parseFloat(e.target.value) || 0
+                                    )
+                                  }
+                                  className="w-24 h-7 px-2 bg-background border border-border/80 rounded-md text-xs font-mono font-bold text-right outline-none focus:border-blue-500"
+                                />
+                                <span className="text-[10px] text-blue-600 dark:text-blue-400 font-bold whitespace-nowrap">
+                                  {item.uom}
+                                </span>
+                              </div>
+                            ) : (
+                              <div className="font-mono font-black text-xs text-foreground whitespace-nowrap">
+                                {(
+                                  item.equivalentBaseQty ??
+                                  mulExact(item.orderedQuantity || 0, item.conversionFactor || 1)
+                                ).toLocaleString(undefined, { maximumFractionDigits: 9 })}{" "}
+                                <span className="text-[10px] text-blue-600 dark:text-blue-400 font-bold">{item.uom}</span>
+                              </div>
+                            )}
                           </td>
                           <td className="py-2 px-2 min-w-[110px] w-28">
                             {isViewMode ? (

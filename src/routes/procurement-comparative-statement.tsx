@@ -4,6 +4,18 @@ import { ProcurementSidebar } from "@/components/dashboard/ProcurementSidebar";
 import { ProcurementTopbar } from "@/components/dashboard/ProcurementTopbar";
 import { toast } from "sonner";
 import {
+  deserializeRational,
+  divExact,
+  formatOrderQtyDisplay,
+  mulExact,
+  rationalDiv,
+  rationalMul,
+  rationalToNumber,
+  serializeRational,
+  subExact,
+  toRational,
+} from "@/lib/decimal-math";
+import {
   Scale,
   Plus,
   Search,
@@ -368,9 +380,12 @@ export default function ComparativeStatementPage() {
         formData.suppliers.find((s) => s.supplierId === sId)?.supplierName ||
         "Default Supplier";
       const quote = it.quotes?.[sId];
+      const rat = deserializeRational((it as any).exactReqQtySerialized);
       const itemTotal =
         typeof quote?.unitPrice === "number"
-          ? quote.unitPrice * it.quantity
+          ? rat
+            ? rationalToNumber(rationalMul(rat, toRational(quote.unitPrice)))
+            : mulExact(quote.unitPrice, it.quantity)
           : it.estimatedTotalPrice;
 
       if (!map[sId]) {
@@ -402,9 +417,12 @@ export default function ComparativeStatementPage() {
         activeCS.suppliers?.find((s: any) => s.supplierId === sId)?.supplierName ||
         "Awarded Supplier";
       const quote = it.quotes?.[sId];
+      const rat = deserializeRational((it as any).exactReqQtySerialized);
       const itemTotal =
         typeof quote?.unitPrice === "number"
-          ? quote.unitPrice * it.quantity
+          ? rat
+            ? rationalToNumber(rationalMul(rat, toRational(quote.unitPrice)))
+            : mulExact(quote.unitPrice, it.quantity)
           : it.estimatedTotalPrice;
 
       if (!map[sId]) {
@@ -960,11 +978,17 @@ export default function ComparativeStatementPage() {
         remarks: "",
       };
 
-      const base = typeof parsedPrice === "number" ? parsedPrice * item.quantity : 0;
+      const existingRat = deserializeRational((item as any).exactReqQtySerialized);
+      const base =
+        typeof parsedPrice === "number"
+          ? existingRat
+            ? rationalToNumber(rationalMul(existingRat, toRational(parsedPrice)))
+            : mulExact(parsedPrice, item.quantity)
+          : 0;
       const disc = Number(existingQuote.discountAmount) || 0;
-      const net = Math.max(0, base - disc);
-      const vatAmt = (net * (Number(existingQuote.vatPercentage) || 0)) / 100;
-      const taxAmt = (net * (Number(existingQuote.taxPercentage) || 0)) / 100;
+      const net = Math.max(0, subExact(base, disc));
+      const vatAmt = divExact(mulExact(net, Number(existingQuote.vatPercentage) || 0), 100);
+      const taxAmt = divExact(mulExact(net, Number(existingQuote.taxPercentage) || 0), 100);
       const other = Number(existingQuote.otherCharges) || 0;
       const totalPrice = typeof parsedPrice === "number" ? net + vatAmt + taxAmt + other : 0;
 
@@ -1025,14 +1049,17 @@ export default function ComparativeStatementPage() {
         remarks: "",
       };
       const updatedQuote = { ...existingQuote, [field]: num };
+      const existingRat = deserializeRational((item as any).exactReqQtySerialized);
       const base =
         typeof updatedQuote.unitPrice === "number"
-          ? updatedQuote.unitPrice * item.quantity
+          ? existingRat
+            ? rationalToNumber(rationalMul(existingRat, toRational(updatedQuote.unitPrice)))
+            : mulExact(updatedQuote.unitPrice, item.quantity)
           : 0;
       const disc = Number(updatedQuote.discountAmount) || 0;
-      const net = Math.max(0, base - disc);
-      const vatAmt = (net * (Number(updatedQuote.vatPercentage) || 0)) / 100;
-      const taxAmt = (net * (Number(updatedQuote.taxPercentage) || 0)) / 100;
+      const net = Math.max(0, subExact(base, disc));
+      const vatAmt = divExact(mulExact(net, Number(updatedQuote.vatPercentage) || 0), 100);
+      const taxAmt = divExact(mulExact(net, Number(updatedQuote.taxPercentage) || 0), 100);
       const other = Number(updatedQuote.otherCharges) || 0;
       updatedQuote.totalPrice =
         typeof updatedQuote.unitPrice === "number" ? net + vatAmt + taxAmt + other : 0;
@@ -1043,6 +1070,74 @@ export default function ComparativeStatementPage() {
           ...item.quotes,
           [supplierId]: updatedQuote,
         },
+      };
+    });
+
+    const evaluatedSuppliers = formData.suppliers.map((s) => {
+      const summary = calculateSupplierSummary(s.supplierId, updatedItems, s);
+      return { ...s, ...summary };
+    });
+    const rankedSuppliers = [...evaluatedSuppliers].sort(
+      (a, b) => a.finalPayableAmount - b.finalPayableAmount
+    );
+    const finalSuppliers = evaluatedSuppliers.map((s) => ({
+      ...s,
+      rank: rankedSuppliers.findIndex((rs) => rs.supplierId === s.supplierId) + 1,
+    }));
+
+    setFormData((prev) => ({
+      ...prev,
+      items: updatedItems,
+      suppliers: finalSuppliers,
+    }));
+  };
+
+  // Modify Item Market Unit or Conversion Factor (PO-consistent exact decimal arithmetic)
+  const handleItemConversionChange = (
+    itemId: string,
+    newMarketUnit: string,
+    rawFactor: number
+  ) => {
+    const factor = Math.max(1e-9, rawFactor || 1);
+    const updatedItems = formData.items.map((it) => {
+      if (it.id !== itemId) return it;
+
+      const oldFactor = Math.max(1e-9, Number(it.conversionFactor) || 1);
+      const refBaseQty =
+        (it as any).requiredBaseQty !== undefined
+          ? Number((it as any).requiredBaseQty) || 0
+          : mulExact(Number(it.quantity) || 0, oldFactor);
+
+      const exactReq = rationalDiv(toRational(refBaseQty), toRational(factor));
+      const nextQty = rationalToNumber(exactReq);
+
+      const updatedQuotes: Record<string, any> = {};
+      Object.entries(it.quotes || {}).forEach(([supId, q]: [string, any]) => {
+        if (!q || typeof q.unitPrice !== "number") {
+          updatedQuotes[supId] = q;
+          return;
+        }
+        const base = rationalToNumber(rationalMul(exactReq, toRational(q.unitPrice)));
+        const disc = Number(q.discountAmount) || 0;
+        const net = Math.max(0, subExact(base, disc));
+        const vatAmt = divExact(mulExact(net, Number(q.vatPercentage) || 0), 100);
+        const taxAmt = divExact(mulExact(net, Number(q.taxPercentage) || 0), 100);
+        const other = Number(q.otherCharges) || 0;
+        updatedQuotes[supId] = {
+          ...q,
+          totalPrice: net + vatAmt + taxAmt + other,
+        };
+      });
+
+      return {
+        ...it,
+        marketUnit: newMarketUnit,
+        conversionFactor: factor,
+        conversion: `1 ${newMarketUnit} = ${factor} ${it.uom}`,
+        quantity: nextQty,
+        requiredBaseQty: refBaseQty,
+        exactReqQtySerialized: serializeRational(exactReq),
+        quotes: updatedQuotes,
       };
     });
 
@@ -1901,11 +1996,25 @@ export default function ComparativeStatementPage() {
                               <td className="py-2.5 px-3 border-r border-slate-200 text-center font-mono text-[11px] text-slate-600">
                                 {item.conversion || `1 ${item.marketUnit || item.uom} = ${item.conversionFactor ?? 1} ${item.uom}`}
                               </td>
-                              <td className="py-2.5 px-3 border-r border-slate-200 text-right font-bold text-slate-900">
-                                {item.quantity}
+                              <td className="py-2.5 px-3 border-r border-slate-200 text-right font-bold text-slate-900 whitespace-nowrap">
+                                {formatOrderQtyDisplay(item.quantity || 0, 4).toLocaleString(undefined, {
+                                  maximumFractionDigits: 4,
+                                })}{" "}
+                                <span className="text-[10px] font-semibold text-slate-500">
+                                  {item.marketUnit || item.uom}
+                                </span>
                               </td>
                               <td className="py-2.5 px-3 border-r border-slate-200 text-right font-mono font-bold text-indigo-700 whitespace-nowrap">
-                                {((item.quantity || 0) * (item.conversionFactor ?? 1)).toLocaleString()} {item.uom}
+                                {(
+                                  (item as any).requiredBaseQty ??
+                                  (() => {
+                                    const rat = deserializeRational((item as any).exactReqQtySerialized);
+                                    return rat
+                                      ? rationalToNumber(rationalMul(rat, toRational(item.conversionFactor ?? 1)))
+                                      : mulExact(item.quantity || 0, item.conversionFactor ?? 1);
+                                  })()
+                                ).toLocaleString(undefined, { maximumFractionDigits: 9 })}{" "}
+                                {item.uom}
                               </td>
 
                               {viewSuppliers.map((s) => {
@@ -2547,19 +2656,7 @@ export default function ComparativeStatementPage() {
                                       : mu.toLowerCase() === item.uom.toLowerCase()
                                       ? 1
                                       : item.conversionFactor || 1;
-                                  setFormData((prev) => ({
-                                    ...prev,
-                                    items: prev.items.map((it) =>
-                                      it.id === item.id
-                                        ? {
-                                            ...it,
-                                            marketUnit: mu,
-                                            conversionFactor: factor,
-                                            conversion: `1 ${mu} = ${factor} ${it.uom}`,
-                                          }
-                                        : it
-                                    ),
-                                  }));
+                                  handleItemConversionChange(item.id, mu, factor);
                                 }}
                                 className="w-20 h-7 px-1 text-xs font-semibold text-indigo-700 bg-white border border-slate-200 rounded"
                               >
@@ -2575,34 +2672,41 @@ export default function ComparativeStatementPage() {
                                 <span>1 {item.marketUnit || item.uom} =</span>
                                 <input
                                   type="number"
-                                  min="0.001"
+                                  min="0.000000001"
                                   step="any"
                                   value={item.conversionFactor ?? 1}
                                   onChange={(e) => {
-                                    const factor = Math.max(0.0001, parseFloat(e.target.value) || 1);
-                                    setFormData((prev) => ({
-                                      ...prev,
-                                      items: prev.items.map((it) =>
-                                        it.id === item.id
-                                          ? {
-                                              ...it,
-                                              conversionFactor: factor,
-                                              conversion: `1 ${it.marketUnit || it.uom} = ${factor} ${it.uom}`,
-                                            }
-                                          : it
-                                      ),
-                                    }));
+                                    const factor = Math.max(1e-9, parseFloat(e.target.value) || 1);
+                                    handleItemConversionChange(
+                                      item.id,
+                                      item.marketUnit || item.uom,
+                                      factor
+                                    );
                                   }}
                                   className="w-12 h-6 px-1 text-center border border-slate-200 rounded bg-white font-bold"
                                 />
                                 <span>{item.uom}</span>
                               </div>
                             </td>
-                            <td className="py-2.5 px-3 border-r border-slate-200 text-right font-bold text-slate-900">
-                              {item.quantity}
+                            <td className="py-2.5 px-3 border-r border-slate-200 text-right font-bold text-slate-900 whitespace-nowrap">
+                              {formatOrderQtyDisplay(item.quantity || 0, 4).toLocaleString(undefined, {
+                                maximumFractionDigits: 4,
+                              })}{" "}
+                              <span className="text-[10px] font-semibold text-slate-500">
+                                {item.marketUnit || item.uom}
+                              </span>
                             </td>
                             <td className="py-2.5 px-3 border-r border-slate-200 text-right font-mono font-bold text-indigo-700 whitespace-nowrap">
-                              {((item.quantity || 0) * (item.conversionFactor ?? 1)).toLocaleString()} {item.uom}
+                              {(
+                                (item as any).requiredBaseQty ??
+                                (() => {
+                                  const rat = deserializeRational((item as any).exactReqQtySerialized);
+                                  return rat
+                                    ? rationalToNumber(rationalMul(rat, toRational(item.conversionFactor ?? 1)))
+                                    : mulExact(item.quantity || 0, item.conversionFactor ?? 1);
+                                })()
+                              ).toLocaleString(undefined, { maximumFractionDigits: 9 })}{" "}
+                              {item.uom}
                             </td>
                             <td className="py-2.5 px-2 border-r border-slate-200">
                               <select
