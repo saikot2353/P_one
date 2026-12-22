@@ -19,6 +19,8 @@ import {
   Package,
   Store,
   Tag,
+  Building2,
+  MapPin,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -29,6 +31,8 @@ import {
   INITIAL_BATCH_STOCK_DATA,
   BatchStockRow,
   INITIAL_LEDGER_DATA,
+  resolveInventoryCompany,
+  resolveInventoryArea,
 } from "@/lib/reports-mock-data";
 import { formatAmount } from "@/lib/currency-format-utils";
 import { exportToCSV, exportToExcel } from "@/lib/report-export-utils";
@@ -53,6 +57,8 @@ export const Route = createFileRoute("/inv-report-batch-stock")({
 
 export function BatchStockRegisterPage() {
   // Filters
+  const [filterCompany, setFilterCompany] = useState<string[]>([]);
+  const [filterArea, setFilterArea] = useState<string[]>([]);
   const [filterItem, setFilterItem] = useState<string[]>([]);
   const [filterBatchNo, setFilterBatchNo] = useState("");
   const [filterStore, setFilterStore] = useState<string[]>([]);
@@ -67,6 +73,14 @@ export function BatchStockRegisterPage() {
   const [pdfReportData, setPdfReportData] = useState<StandardReportData | null>(null);
 
   // Filter options
+  const companies = useMemo(
+    () => Array.from(new Set(INITIAL_BATCH_STOCK_DATA.map((b) => resolveInventoryCompany(b)))).sort(),
+    []
+  );
+  const areas = useMemo(
+    () => Array.from(new Set(INITIAL_BATCH_STOCK_DATA.map((b) => resolveInventoryArea(b)))).sort(),
+    []
+  );
   const items = useMemo(
     () => Array.from(new Set(INITIAL_BATCH_STOCK_DATA.map((b) => b.itemName))).sort(),
     []
@@ -79,6 +93,8 @@ export function BatchStockRegisterPage() {
 
   const filteredRows = useMemo(() => {
     return INITIAL_BATCH_STOCK_DATA.filter((row) => {
+      if (filterCompany.length > 0 && !filterCompany.includes(resolveInventoryCompany(row))) return false;
+      if (filterArea.length > 0 && !filterArea.includes(resolveInventoryArea(row))) return false;
       if (filterItem.length > 0) {
         const matchesItem = filterItem.some(
           (it) => row.itemName === it || row.itemCode === it
@@ -104,6 +120,8 @@ export function BatchStockRegisterPage() {
       return true;
     });
   }, [
+    filterCompany,
+    filterArea,
     filterItem,
     filterBatchNo,
     filterStore,
@@ -124,6 +142,8 @@ export function BatchStockRegisterPage() {
   }, [filteredRows]);
 
   const handleResetFilters = () => {
+    setFilterCompany([]);
+    setFilterArea([]);
     setFilterItem([]);
     setFilterBatchNo("");
     setFilterStore([]);
@@ -260,6 +280,22 @@ export function BatchStockRegisterPage() {
       filterFields={
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
           <ReportMultiSelect
+            label="Company"
+            icon={<Building2 className="w-3.5 h-3.5 text-blue-600" />}
+            options={companies}
+            selectedValues={filterCompany}
+            onSelectionChange={setFilterCompany}
+            placeholder="All Companies"
+          />
+          <ReportMultiSelect
+            label="Area"
+            icon={<MapPin className="w-3.5 h-3.5 text-blue-600" />}
+            options={areas}
+            selectedValues={filterArea}
+            onSelectionChange={setFilterArea}
+            placeholder="All Areas"
+          />
+          <ReportMultiSelect
             label="Item"
             icon={<Package className="w-3.5 h-3.5 text-blue-600" />}
             options={items}
@@ -319,11 +355,15 @@ export function BatchStockRegisterPage() {
       activeFilterBadges={
         <ReportActiveFilterBadges
           groups={[
+            { label: "Company", values: filterCompany, onRemove: (v) => setFilterCompany((p) => p.filter((x) => x !== v)), color: "blue" },
+            { label: "Area", values: filterArea, onRemove: (v) => setFilterArea((p) => p.filter((x) => x !== v)), color: "indigo" },
             { label: "Item", values: filterItem, onRemove: (v) => setFilterItem((p) => p.filter((x) => x !== v)), color: "emerald" },
             { label: "Store", values: filterStore, onRemove: (v) => setFilterStore((p) => p.filter((x) => x !== v)), color: "purple" },
             { label: "Batch Status", values: filterBatchStatus, onRemove: (v) => setFilterBatchStatus((p) => p.filter((x) => x !== v)), color: "blue" },
           ]}
           onClearAll={() => {
+            setFilterCompany([]);
+            setFilterArea([]);
             setFilterItem([]);
             setFilterStore([]);
             setFilterBatchStatus([]);

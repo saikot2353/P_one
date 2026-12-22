@@ -18,11 +18,15 @@ import {
   CheckCircle2,
   Clock,
   ShieldAlert,
+  Building2,
+  MapPin,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
   INITIAL_STOCK_WRITEOFF_DATA,
   StockWriteOffRow,
+  resolveInventoryCompany,
+  resolveInventoryArea,
 } from "@/lib/reports-mock-data";
 import { formatAmount, getActiveCurrencyConfig } from "@/lib/currency-format-utils";
 import { exportToCSV, exportToExcel } from "@/lib/report-export-utils";
@@ -53,6 +57,8 @@ export function StockWriteOffRegisterPage() {
   const currencyCfg = getActiveCurrencyConfig();
 
   // Filters
+  const [filterCompany, setFilterCompany] = useState<string[]>([]);
+  const [filterArea, setFilterArea] = useState<string[]>([]);
   const [filterWriteOffId, setFilterWriteOffId] = useState("");
   const [filterItem, setFilterItem] = useState<string[]>([]);
   const [filterStore, setFilterStore] = useState<string[]>([]);
@@ -67,6 +73,14 @@ export function StockWriteOffRegisterPage() {
   const [isPdfModalOpen, setIsPdfModalOpen] = useState(false);
   const [pdfReportData, setPdfReportData] = useState<StandardReportData | null>(null);
 
+  const companies = useMemo(
+    () => Array.from(new Set(INITIAL_STOCK_WRITEOFF_DATA.map((w) => resolveInventoryCompany(w)))).sort(),
+    []
+  );
+  const areas = useMemo(
+    () => Array.from(new Set(INITIAL_STOCK_WRITEOFF_DATA.map((w) => resolveInventoryArea(w)))).sort(),
+    []
+  );
   const items = useMemo(
     () => Array.from(new Set(INITIAL_STOCK_WRITEOFF_DATA.map((w) => w.itemName))),
     []
@@ -80,6 +94,9 @@ export function StockWriteOffRegisterPage() {
     return INITIAL_STOCK_WRITEOFF_DATA.filter((row) => {
       // Display only approved/posted write-offs
       if (row.status !== "Approved" && row.status !== "Posted") return false;
+
+      if (filterCompany.length > 0 && !filterCompany.includes(resolveInventoryCompany(row))) return false;
+      if (filterArea.length > 0 && !filterArea.includes(resolveInventoryArea(row))) return false;
 
       if (
         filterWriteOffId.trim() &&
@@ -107,6 +124,8 @@ export function StockWriteOffRegisterPage() {
       return true;
     });
   }, [
+    filterCompany,
+    filterArea,
     filterWriteOffId,
     filterItem,
     filterStore,
@@ -126,6 +145,8 @@ export function StockWriteOffRegisterPage() {
   }, [filteredRows]);
 
   const handleResetFilters = () => {
+    setFilterCompany([]);
+    setFilterArea([]);
     setFilterWriteOffId("");
     setFilterItem([]);
     setFilterStore([]);
@@ -270,7 +291,25 @@ export function StockWriteOffRegisterPage() {
       onExportExcel={handleExportExcel}
       onExportPdf={handlePrintPDF}
       filterFields={
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-4">
+          <ReportMultiSelect
+            label="Company"
+            icon={<Building2 className="w-3.5 h-3.5 text-blue-600" />}
+            options={companies}
+            selectedValues={filterCompany}
+            onSelectionChange={setFilterCompany}
+            placeholder="All Companies"
+          />
+
+          <ReportMultiSelect
+            label="Area"
+            icon={<MapPin className="w-3.5 h-3.5 text-blue-600" />}
+            options={areas}
+            selectedValues={filterArea}
+            onSelectionChange={setFilterArea}
+            placeholder="All Areas"
+          />
+
           <div>
             <label className="font-bold text-[11px] uppercase tracking-wider text-slate-700 block mb-1.5">Write-Off ID</label>
             <input
@@ -333,6 +372,8 @@ export function StockWriteOffRegisterPage() {
       activeFilterBadges={
         <ReportActiveFilterBadges
           filters={[
+            { label: "Company", values: filterCompany, onRemove: (v) => setFilterCompany(filterCompany.filter((x) => x !== v)) },
+            { label: "Area", values: filterArea, onRemove: (v) => setFilterArea(filterArea.filter((x) => x !== v)) },
             { label: "Item", values: filterItem, onRemove: (v) => setFilterItem(filterItem.filter((x) => x !== v)) },
             { label: "Store", values: filterStore, onRemove: (v) => setFilterStore(filterStore.filter((x) => x !== v)) },
           ]}

@@ -1710,3 +1710,36 @@ export const INITIAL_SUPPLIER_RETURN_REPORT_DATA: SupplierReturnReportRow[] = [
     status: "Completed",
   },
 ];
+
+export function resolveInventoryCompany(row: {
+  company?: string;
+  store?: string;
+  fromStore?: string;
+}): string {
+  if (row.company && row.company.trim()) return row.company.trim();
+  const s = (row.store || row.fromStore || "").toLowerCase();
+  if (s.includes("pwfl") || s.includes("narayanganj")) return "Pakiza Woven Fashion Ltd";
+  if (s.includes("psml") || s.includes("tongi")) return "Pakiza Spinning Mills Ltd";
+  if (s.includes("pal") || s.includes("dhamrai") || s.includes("gazipur")) return "Pakiza Apparels Ltd";
+  return "Pakiza Knit Composite Ltd";
+}
+
+export function resolveInventoryArea(row: {
+  area?: string;
+  company?: string;
+  store?: string;
+  fromStore?: string;
+}): string {
+  if (row.area && row.area.trim()) return row.area.trim();
+  const s = (row.store || row.fromStore || "").toLowerCase();
+  if (s.includes("dhamrai")) return "PAL - Dhamrai";
+  if (s.includes("gazipur")) return "PAL - Gazipur";
+  if (s.includes("tongi") || s.includes("psml")) return "PSML - Tongi";
+  if (s.includes("narayanganj") || s.includes("pwfl")) return "PWFL - Narayanganj";
+  if (s.includes("savar") || s.includes("pkcl")) return "PKCL - Savar";
+  const c = resolveInventoryCompany(row).toLowerCase();
+  if (c.includes("apparels")) return "PAL - Gazipur";
+  if (c.includes("spinning")) return "PSML - Tongi";
+  if (c.includes("woven")) return "PWFL - Narayanganj";
+  return "PKCL - Savar";
+}

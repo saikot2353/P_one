@@ -18,6 +18,7 @@ import {
   X,
   History,
   CheckCircle2,
+  MapPin,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -28,6 +29,8 @@ import {
   INITIAL_STOCK_BALANCE_DATA,
   ItemStockBreakdownRow,
   INITIAL_LEDGER_DATA,
+  resolveInventoryCompany,
+  resolveInventoryArea,
 } from "@/lib/reports-mock-data";
 import { formatAmount, getActiveCurrencyConfig } from "@/lib/currency-format-utils";
 import { exportToCSV, exportToExcel } from "@/lib/report-export-utils";
@@ -61,7 +64,8 @@ export function ItemStockRegisterPage() {
   });
 
   // Filters
-  const [filterCompany, setFilterCompany] = useState("All");
+  const [filterCompany, setFilterCompany] = useState<string[]>([]);
+  const [filterArea, setFilterArea] = useState<string[]>([]);
   const [filterStore, setFilterStore] = useState<string[]>([]);
   const [filterLocation, setFilterLocation] = useState("");
   const [filterBatch, setFilterBatch] = useState("");
@@ -213,9 +217,22 @@ export function ItemStockRegisterPage() {
     }
   }, [activeItem]);
 
+  const availableCompanies = useMemo(
+    () => Array.from(new Set(INITIAL_STOCK_BALANCE_DATA.map((i) => resolveInventoryCompany(i)))).sort(),
+    []
+  );
+  const availableAreas = useMemo(
+    () => Array.from(new Set(INITIAL_STOCK_BALANCE_DATA.map((i) => resolveInventoryArea(i)))).sort(),
+    []
+  );
+
   // Filtered breakdown
   const filteredBreakdown = useMemo(() => {
     return rawBreakdown.filter((row) => {
+      if (filterCompany.length > 0 && !filterCompany.includes(resolveInventoryCompany(row)))
+        return false;
+      if (filterArea.length > 0 && !filterArea.includes(resolveInventoryArea(row)))
+        return false;
       if (filterStore.length > 0 && !filterStore.includes(row.store)) return false;
       if (filterLocation.trim() && !row.location.toLowerCase().includes(filterLocation.toLowerCase().trim()))
         return false;
@@ -223,7 +240,7 @@ export function ItemStockRegisterPage() {
         return false;
       return true;
     });
-  }, [rawBreakdown, filterStore, filterLocation, filterBatch]);
+  }, [rawBreakdown, filterCompany, filterArea, filterStore, filterLocation, filterBatch]);
 
   // Drilldown transactions for the selected batch filtered by From/To date
   const drilldownTransactions = useMemo(() => {
@@ -362,6 +379,22 @@ export function ItemStockRegisterPage() {
             </select>
           </div>
           <ReportMultiSelect
+            label="Company"
+            icon={<Building2 className="w-3.5 h-3.5 text-blue-600" />}
+            options={availableCompanies}
+            selectedValues={filterCompany}
+            onSelectionChange={setFilterCompany}
+            placeholder="All Companies"
+          />
+          <ReportMultiSelect
+            label="Area"
+            icon={<MapPin className="w-3.5 h-3.5 text-blue-600" />}
+            options={availableAreas}
+            selectedValues={filterArea}
+            onSelectionChange={setFilterArea}
+            placeholder="All Areas"
+          />
+          <ReportMultiSelect
             label="Store"
             icon={<Building2 className="w-3.5 h-3.5 text-blue-600" />}
             options={availableStores}
@@ -412,9 +445,15 @@ export function ItemStockRegisterPage() {
       activeFilterBadges={
         <ReportActiveFilterBadges
           groups={[
+            { label: "Company", values: filterCompany, onRemove: (v) => setFilterCompany((p) => p.filter((x) => x !== v)), color: "blue" },
+            { label: "Area", values: filterArea, onRemove: (v) => setFilterArea((p) => p.filter((x) => x !== v)), color: "indigo" },
             { label: "Store", values: filterStore, onRemove: (v) => setFilterStore((p) => p.filter((x) => x !== v)), color: "purple" },
           ]}
-          onClearAll={() => setFilterStore([])}
+          onClearAll={() => {
+            setFilterCompany([]);
+            setFilterArea([]);
+            setFilterStore([]);
+          }}
         />
       }
       modals={

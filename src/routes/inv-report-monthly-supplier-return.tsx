@@ -15,6 +15,7 @@ import {
   X,
   Building2,
   ArrowLeft,
+  MapPin,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -24,6 +25,7 @@ import {
 import {
   INITIAL_SUPPLIER_RETURN_REPORT_DATA,
   SupplierReturnReportRow,
+  resolveInventoryArea,
 } from "@/lib/reports-mock-data";
 import { formatAmount, getActiveCurrencyConfig } from "@/lib/currency-format-utils";
 import { exportToCSV, exportToExcel } from "@/lib/report-export-utils";
@@ -52,6 +54,7 @@ export function MonthWiseSupplierStockReturnReportPage() {
 
   // Filters
   const [filterCompany, setFilterCompany] = useState<string[]>([]);
+  const [filterArea, setFilterArea] = useState<string[]>([]);
   const [filterStore, setFilterStore] = useState<string[]>([]);
   const [filterSupplier, setFilterSupplier] = useState<string[]>([]);
   const [filterItem, setFilterItem] = useState<string[]>([]);
@@ -124,6 +127,10 @@ export function MonthWiseSupplierStockReturnReportPage() {
     () => Array.from(new Set(INITIAL_SUPPLIER_RETURN_REPORT_DATA.map((r) => r.company))),
     []
   );
+  const areas = useMemo(
+    () => Array.from(new Set(INITIAL_SUPPLIER_RETURN_REPORT_DATA.map((r) => resolveInventoryArea(r)))).sort(),
+    []
+  );
   const stores = useMemo(
     () => Array.from(new Set(INITIAL_SUPPLIER_RETURN_REPORT_DATA.map((r) => r.store))),
     []
@@ -148,6 +155,7 @@ export function MonthWiseSupplierStockReturnReportPage() {
   const filteredRows = useMemo(() => {
     return INITIAL_SUPPLIER_RETURN_REPORT_DATA.filter((row) => {
       if (filterCompany.length > 0 && !filterCompany.includes(row.company)) return false;
+      if (filterArea.length > 0 && !filterArea.includes(resolveInventoryArea(row))) return false;
       if (filterStore.length > 0 && !filterStore.includes(row.store)) return false;
       if (filterSupplier.length > 0 && !filterSupplier.includes(row.supplier)) return false;
       if (filterItem.length > 0) {
@@ -181,6 +189,7 @@ export function MonthWiseSupplierStockReturnReportPage() {
     });
   }, [
     filterCompany,
+    filterArea,
     filterStore,
     filterSupplier,
     filterItem,
@@ -217,6 +226,7 @@ export function MonthWiseSupplierStockReturnReportPage() {
 
   const handleResetFilters = () => {
     setFilterCompany([]);
+    setFilterArea([]);
     setFilterStore([]);
     setFilterSupplier([]);
     setFilterItem([]);
@@ -301,10 +311,20 @@ export function MonthWiseSupplierStockReturnReportPage() {
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-4">
           <ReportMultiSelect
             label="Company"
+            icon={<Building2 className="w-3.5 h-3.5 text-blue-600" />}
             options={companies}
             selectedValues={filterCompany}
             onSelectionChange={setFilterCompany}
             placeholder="All Companies"
+          />
+
+          <ReportMultiSelect
+            label="Area"
+            icon={<MapPin className="w-3.5 h-3.5 text-blue-600" />}
+            options={areas}
+            selectedValues={filterArea}
+            onSelectionChange={setFilterArea}
+            placeholder="All Areas"
           />
 
           <ReportMultiSelect
@@ -403,6 +423,7 @@ export function MonthWiseSupplierStockReturnReportPage() {
           <ReportActiveFilterBadges
             groups={[
               { label: "Company", values: filterCompany, onRemove: (v) => setFilterCompany((p) => p.filter((x) => x !== v)), color: "blue" },
+              { label: "Area", values: filterArea, onRemove: (v) => setFilterArea((p) => p.filter((x) => x !== v)), color: "indigo" },
               { label: "Store", values: filterStore, onRemove: (v) => setFilterStore((p) => p.filter((x) => x !== v)), color: "purple" },
               { label: "Supplier", values: filterSupplier, onRemove: (v) => setFilterSupplier((p) => p.filter((x) => x !== v)), color: "indigo" },
               { label: "Item", values: filterItem, onRemove: (v) => setFilterItem((p) => p.filter((x) => x !== v)), color: "emerald" },
@@ -411,6 +432,7 @@ export function MonthWiseSupplierStockReturnReportPage() {
             ]}
             onClearAll={() => {
               setFilterCompany([]);
+              setFilterArea([]);
               setFilterStore([]);
               setFilterSupplier([]);
               setFilterItem([]);

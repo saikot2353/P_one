@@ -15,6 +15,8 @@ import {
   Calendar,
   X,
   Package,
+  Building2,
+  MapPin,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -25,6 +27,8 @@ import {
   INITIAL_RECEIPT_REGISTER_DATA,
   ItemReceiptRow,
   ReceiptSourceType,
+  resolveInventoryCompany,
+  resolveInventoryArea,
 } from "@/lib/reports-mock-data";
 import { formatAmount } from "@/lib/currency-format-utils";
 import { exportToCSV, exportToExcel } from "@/lib/report-export-utils";
@@ -49,6 +53,8 @@ export const Route = createFileRoute("/inv-report-receipt-register")({
 
 export function ItemReceiptRegisterPage() {
   // Filters
+  const [filterCompany, setFilterCompany] = useState<string[]>([]);
+  const [filterArea, setFilterArea] = useState<string[]>([]);
   const [filterItem, setFilterItem] = useState<string[]>([]);
   const [filterStore, setFilterStore] = useState<string[]>([]);
   const [filterSupplier, setFilterSupplier] = useState<string[]>([]);
@@ -72,6 +78,14 @@ export function ItemReceiptRegisterPage() {
     "Adjustment +",
   ];
 
+  const companies = useMemo(
+    () => Array.from(new Set(INITIAL_RECEIPT_REGISTER_DATA.map((r) => resolveInventoryCompany(r)))).sort(),
+    []
+  );
+  const areas = useMemo(
+    () => Array.from(new Set(INITIAL_RECEIPT_REGISTER_DATA.map((r) => resolveInventoryArea(r)))).sort(),
+    []
+  );
   const items = useMemo(
     () => Array.from(new Set(INITIAL_RECEIPT_REGISTER_DATA.map((r) => r.itemName))).sort(),
     []
@@ -87,6 +101,8 @@ export function ItemReceiptRegisterPage() {
 
   const filteredRows = useMemo(() => {
     return INITIAL_RECEIPT_REGISTER_DATA.filter((row) => {
+      if (filterCompany.length > 0 && !filterCompany.includes(resolveInventoryCompany(row))) return false;
+      if (filterArea.length > 0 && !filterArea.includes(resolveInventoryArea(row))) return false;
       if (filterItem.length > 0) {
         const matches = filterItem.some(
           (it) => row.itemName === it || row.itemCode === it
@@ -115,12 +131,14 @@ export function ItemReceiptRegisterPage() {
 
       return true;
     });
-  }, [filterItem, filterStore, filterSupplier, filterReceiptType, filterBatch, fromDate, toDate, searchQuery]);
+  }, [filterCompany, filterArea, filterItem, filterStore, filterSupplier, filterReceiptType, filterBatch, fromDate, toDate, searchQuery]);
 
   const totalQty = useMemo(() => filteredRows.reduce((s, r) => s + r.quantity, 0), [filteredRows]);
   const totalVal = useMemo(() => filteredRows.reduce((s, r) => s + r.quantity * (r.unitPrice || 0), 0), [filteredRows]);
 
   const handleResetFilters = () => {
+    setFilterCompany([]);
+    setFilterArea([]);
     setFilterItem([]);
     setFilterStore([]);
     setFilterSupplier([]);
@@ -260,7 +278,25 @@ export function ItemReceiptRegisterPage() {
       onExportExcel={handleExportExcel}
       onExportPdf={handlePrintPDF}
       filterFields={
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-9 gap-4">
+          <ReportMultiSelect
+            label="Company"
+            icon={<Building2 className="w-3.5 h-3.5 text-blue-600" />}
+            options={companies}
+            selectedValues={filterCompany}
+            onSelectionChange={setFilterCompany}
+            placeholder="All Companies"
+          />
+
+          <ReportMultiSelect
+            label="Area"
+            icon={<MapPin className="w-3.5 h-3.5 text-blue-600" />}
+            options={areas}
+            selectedValues={filterArea}
+            onSelectionChange={setFilterArea}
+            placeholder="All Areas"
+          />
+
           <ReportMultiSelect
             label="Item"
             options={items}
@@ -328,12 +364,16 @@ export function ItemReceiptRegisterPage() {
       activeFilterBadges={
         <ReportActiveFilterBadges
           groups={[
+            { label: "Company", values: filterCompany, onRemove: (v) => setFilterCompany((p) => p.filter((x) => x !== v)), color: "blue" },
+            { label: "Area", values: filterArea, onRemove: (v) => setFilterArea((p) => p.filter((x) => x !== v)), color: "indigo" },
             { label: "Item", values: filterItem, onRemove: (v) => setFilterItem((p) => p.filter((x) => x !== v)), color: "emerald" },
             { label: "Store", values: filterStore, onRemove: (v) => setFilterStore((p) => p.filter((x) => x !== v)), color: "purple" },
             { label: "Supplier", values: filterSupplier, onRemove: (v) => setFilterSupplier((p) => p.filter((x) => x !== v)), color: "indigo" },
             { label: "Type", values: filterReceiptType, onRemove: (v) => setFilterReceiptType((p) => p.filter((x) => x !== v)), color: "rose" },
           ]}
           onClearAll={() => {
+            setFilterCompany([]);
+            setFilterArea([]);
             setFilterItem([]);
             setFilterStore([]);
             setFilterSupplier([]);

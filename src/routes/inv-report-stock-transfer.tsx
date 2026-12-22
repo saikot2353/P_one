@@ -18,11 +18,14 @@ import {
   AlertTriangle,
   X,
   Layers,
+  Building2,
+  MapPin,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
   INITIAL_STOCK_TRANSFER_DATA,
   StockTransferRow,
+  resolveInventoryArea,
 } from "@/lib/reports-mock-data";
 import { formatAmount } from "@/lib/currency-format-utils";
 import { exportToCSV, exportToExcel } from "@/lib/report-export-utils";
@@ -52,6 +55,8 @@ export const Route = createFileRoute("/inv-report-stock-transfer")({
 export function StockTransferRegisterPage() {
   // Filters
   const [filterTransferId, setFilterTransferId] = useState("");
+  const [filterCompany, setFilterCompany] = useState<string[]>([]);
+  const [filterArea, setFilterArea] = useState<string[]>([]);
   const [filterFromCompany, setFilterFromCompany] = useState<string[]>([]);
   const [filterToCompany, setFilterToCompany] = useState<string[]>([]);
   const [filterFromStore, setFilterFromStore] = useState<string[]>([]);
@@ -71,7 +76,17 @@ export function StockTransferRegisterPage() {
   const companies = useMemo(() => {
     const froms = INITIAL_STOCK_TRANSFER_DATA.map((t) => t.fromCompany);
     const tos = INITIAL_STOCK_TRANSFER_DATA.map((t) => t.toCompany);
-    return Array.from(new Set([...froms, ...tos]));
+    return Array.from(new Set([...froms, ...tos])).sort();
+  }, []);
+
+  const areas = useMemo(() => {
+    const fromAreas = INITIAL_STOCK_TRANSFER_DATA.map((t) =>
+      resolveInventoryArea({ company: t.fromCompany, store: t.fromStore })
+    );
+    const toAreas = INITIAL_STOCK_TRANSFER_DATA.map((t) =>
+      resolveInventoryArea({ company: t.toCompany, store: t.toStore })
+    );
+    return Array.from(new Set([...fromAreas, ...toAreas])).sort();
   }, []);
 
   const stores = useMemo(() => {
@@ -88,6 +103,18 @@ export function StockTransferRegisterPage() {
   const filteredRows = useMemo(() => {
     return INITIAL_STOCK_TRANSFER_DATA.filter((row) => {
       if (filterTransferId.trim() && !row.transferId.toLowerCase().includes(filterTransferId.toLowerCase().trim()))
+        return false;
+      if (
+        filterCompany.length > 0 &&
+        !filterCompany.includes(row.fromCompany) &&
+        !filterCompany.includes(row.toCompany)
+      )
+        return false;
+      if (
+        filterArea.length > 0 &&
+        !filterArea.includes(resolveInventoryArea({ company: row.fromCompany, store: row.fromStore })) &&
+        !filterArea.includes(resolveInventoryArea({ company: row.toCompany, store: row.toStore }))
+      )
         return false;
       if (filterFromCompany.length > 0 && !filterFromCompany.includes(row.fromCompany)) return false;
       if (filterToCompany.length > 0 && !filterToCompany.includes(row.toCompany)) return false;
@@ -116,6 +143,8 @@ export function StockTransferRegisterPage() {
     });
   }, [
     filterTransferId,
+    filterCompany,
+    filterArea,
     filterFromCompany,
     filterToCompany,
     filterFromStore,
@@ -135,6 +164,8 @@ export function StockTransferRegisterPage() {
 
   const handleResetFilters = () => {
     setFilterTransferId("");
+    setFilterCompany([]);
+    setFilterArea([]);
     setFilterFromCompany([]);
     setFilterToCompany([]);
     setFilterFromStore([]);
@@ -292,6 +323,24 @@ export function StockTransferRegisterPage() {
       onExportPdf={handlePrintPDF}
       filterFields={
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-4">
+          <ReportMultiSelect
+            label="Company"
+            icon={<Building2 className="w-3.5 h-3.5 text-blue-600" />}
+            options={companies}
+            selectedValues={filterCompany}
+            onSelectionChange={setFilterCompany}
+            placeholder="All Companies"
+          />
+
+          <ReportMultiSelect
+            label="Area"
+            icon={<MapPin className="w-3.5 h-3.5 text-blue-600" />}
+            options={areas}
+            selectedValues={filterArea}
+            onSelectionChange={setFilterArea}
+            placeholder="All Areas"
+          />
+
           <div>
             <label className="font-bold text-[11px] uppercase tracking-wider text-slate-700 block mb-1.5">Transfer ID</label>
             <input
@@ -370,6 +419,8 @@ export function StockTransferRegisterPage() {
       activeFilterBadges={
         <ReportActiveFilterBadges
           filters={[
+            { label: "Company", values: filterCompany, onRemove: (v) => setFilterCompany(filterCompany.filter((x) => x !== v)) },
+            { label: "Area", values: filterArea, onRemove: (v) => setFilterArea(filterArea.filter((x) => x !== v)) },
             { label: "From Store", values: filterFromStore, onRemove: (v) => setFilterFromStore(filterFromStore.filter((x) => x !== v)) },
             { label: "To Store", values: filterToStore, onRemove: (v) => setFilterToStore(filterToStore.filter((x) => x !== v)) },
             { label: "Item", values: filterItem, onRemove: (v) => setFilterItem(filterItem.filter((x) => x !== v)) },

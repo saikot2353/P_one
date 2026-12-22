@@ -16,12 +16,16 @@ import {
   X,
   Layers,
   History,
+  Building2,
+  MapPin,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
   INITIAL_LEDGER_DATA,
   TransactionLedgerRow,
   LedgerTransactionType,
+  resolveInventoryCompany,
+  resolveInventoryArea,
 } from "@/lib/reports-mock-data";
 import { formatAmount, getActiveCurrencyConfig } from "@/lib/currency-format-utils";
 import { exportToCSV, exportToExcel } from "@/lib/report-export-utils";
@@ -53,6 +57,8 @@ export function ItemTransactionLedgerPage() {
   const currencyCfg = getActiveCurrencyConfig();
 
   // Filters
+  const [filterCompany, setFilterCompany] = useState<string[]>([]);
+  const [filterArea, setFilterArea] = useState<string[]>([]);
   const [filterItem, setFilterItem] = useState<string[]>([]);
   const [filterStore, setFilterStore] = useState<string[]>([]);
   const [filterLocation, setFilterLocation] = useState("");
@@ -69,6 +75,14 @@ export function ItemTransactionLedgerPage() {
   const [pdfReportData, setPdfReportData] = useState<StandardReportData | null>(null);
 
   // Filter options
+  const companies = useMemo(
+    () => Array.from(new Set(INITIAL_LEDGER_DATA.map((l) => resolveInventoryCompany(l)))).sort(),
+    []
+  );
+  const areas = useMemo(
+    () => Array.from(new Set(INITIAL_LEDGER_DATA.map((l) => resolveInventoryArea(l)))).sort(),
+    []
+  );
   const items = useMemo(
     () => Array.from(new Set(INITIAL_LEDGER_DATA.map((l) => l.itemName))),
     []
@@ -95,6 +109,8 @@ export function ItemTransactionLedgerPage() {
   // Filtered dataset
   const filteredRows = useMemo(() => {
     return INITIAL_LEDGER_DATA.filter((row: TransactionLedgerRow) => {
+      if (filterCompany.length > 0 && !filterCompany.includes(resolveInventoryCompany(row))) return false;
+      if (filterArea.length > 0 && !filterArea.includes(resolveInventoryArea(row))) return false;
       if (filterItem.length > 0 && !filterItem.some((v) => v === row.itemName || v === row.itemCode)) return false;
       if (filterStore.length > 0 && !filterStore.includes(row.store)) return false;
       if (filterTxType.length > 0 && !filterTxType.includes(row.transactionType)) return false;
@@ -121,6 +137,8 @@ export function ItemTransactionLedgerPage() {
       return true;
     });
   }, [
+    filterCompany,
+    filterArea,
     filterItem,
     filterStore,
     filterTxType,
@@ -137,6 +155,8 @@ export function ItemTransactionLedgerPage() {
   const totalOut = useMemo(() => filteredRows.reduce((s: number, r: TransactionLedgerRow) => s + r.outQty, 0), [filteredRows]);
 
   const handleResetFilters = () => {
+    setFilterCompany([]);
+    setFilterArea([]);
     setFilterItem([]);
     setFilterStore([]);
     setFilterTxType([]);
@@ -294,6 +314,22 @@ export function ItemTransactionLedgerPage() {
       filterFields={
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-4">
           <ReportMultiSelect
+            label="Company"
+            icon={<Building2 className="w-3.5 h-3.5 text-blue-600" />}
+            options={companies}
+            selectedValues={filterCompany}
+            onSelectionChange={setFilterCompany}
+            placeholder="All Companies"
+          />
+          <ReportMultiSelect
+            label="Area"
+            icon={<MapPin className="w-3.5 h-3.5 text-blue-600" />}
+            options={areas}
+            selectedValues={filterArea}
+            onSelectionChange={setFilterArea}
+            placeholder="All Areas"
+          />
+          <ReportMultiSelect
             label="Item"
             options={items}
             selectedValues={filterItem}
@@ -367,6 +403,8 @@ export function ItemTransactionLedgerPage() {
       activeFilterBadges={
         <ReportActiveFilterBadges
           filters={[
+            { label: "Company", values: filterCompany, onRemove: (v) => setFilterCompany(filterCompany.filter((x) => x !== v)) },
+            { label: "Area", values: filterArea, onRemove: (v) => setFilterArea(filterArea.filter((x) => x !== v)) },
             { label: "Item", values: filterItem, onRemove: (v) => setFilterItem(filterItem.filter((x) => x !== v)) },
             { label: "Store", values: filterStore, onRemove: (v) => setFilterStore(filterStore.filter((x) => x !== v)) },
             { label: "Tx Type", values: filterTxType, onRemove: (v) => setFilterTxType(filterTxType.filter((x) => x !== v)) },

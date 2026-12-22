@@ -21,6 +21,7 @@ import { toast } from "sonner";
 import {
   INITIAL_SUPPLIER_BILL_REPORT_DATA,
   SupplierBillReportRow,
+  resolveInventoryArea,
 } from "@/lib/reports-mock-data";
 import { formatAmount, getActiveCurrencyConfig } from "@/lib/currency-format-utils";
 import { exportToCSV, exportToExcel } from "@/lib/report-export-utils";
@@ -53,6 +54,7 @@ export function MonthWiseSupplierBillReportPage() {
 
   // Filters
   const [filterCompany, setFilterCompany] = useState<string[]>([]);
+  const [filterArea, setFilterArea] = useState<string[]>([]);
   const [filterSupplier, setFilterSupplier] = useState<string[]>([]);
   const [filterBillStatus, setFilterBillStatus] = useState<string[]>([]);
   const [filterPoWo, setFilterPoWo] = useState("");
@@ -119,6 +121,10 @@ export function MonthWiseSupplierBillReportPage() {
     () => Array.from(new Set(INITIAL_SUPPLIER_BILL_REPORT_DATA.map((d) => d.company))),
     []
   );
+  const areas = useMemo(
+    () => Array.from(new Set(INITIAL_SUPPLIER_BILL_REPORT_DATA.map((d) => resolveInventoryArea(d)))).sort(),
+    []
+  );
   const suppliers = useMemo(
     () => Array.from(new Set(INITIAL_SUPPLIER_BILL_REPORT_DATA.map((d) => d.supplier))),
     []
@@ -128,6 +134,7 @@ export function MonthWiseSupplierBillReportPage() {
   const filteredRows = useMemo(() => {
     return INITIAL_SUPPLIER_BILL_REPORT_DATA.filter((row) => {
       if (filterCompany.length > 0 && !filterCompany.includes(row.company)) return false;
+      if (filterArea.length > 0 && !filterArea.includes(resolveInventoryArea(row))) return false;
       if (filterSupplier.length > 0 && !filterSupplier.includes(row.supplier)) return false;
       if (filterBillStatus.length > 0 && !filterBillStatus.includes(row.status)) return false;
       if (filterBillType.length > 0 && !filterBillType.includes(row.billType)) return false;
@@ -152,6 +159,7 @@ export function MonthWiseSupplierBillReportPage() {
     });
   }, [
     filterCompany,
+    filterArea,
     filterSupplier,
     filterBillStatus,
     filterPoWo,
@@ -197,6 +205,7 @@ export function MonthWiseSupplierBillReportPage() {
 
   const handleResetFilters = () => {
     setFilterCompany([]);
+    setFilterArea([]);
     setFilterSupplier([]);
     setFilterBillStatus([]);
     setFilterPoWo("");
@@ -488,7 +497,7 @@ export function MonthWiseSupplierBillReportPage() {
               </button>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
+            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5">
               {/* Company */}
               <ReportMultiSelect
                 label="Company"
@@ -496,6 +505,15 @@ export function MonthWiseSupplierBillReportPage() {
                 selectedValues={filterCompany}
                 onSelectionChange={setFilterCompany}
                 placeholder="All Companies"
+              />
+
+              {/* Area */}
+              <ReportMultiSelect
+                label="Area"
+                options={areas}
+                selectedValues={filterArea}
+                onSelectionChange={setFilterArea}
+                placeholder="All Areas"
               />
 
               {/* Supplier */}
@@ -563,6 +581,7 @@ export function MonthWiseSupplierBillReportPage() {
             <ReportActiveFilterBadges
               filters={[
                 { label: "Company", values: filterCompany, onRemove: (v) => setFilterCompany(filterCompany.filter((x) => x !== v)) },
+                { label: "Area", values: filterArea, onRemove: (v) => setFilterArea(filterArea.filter((x) => x !== v)) },
                 { label: "Supplier", values: filterSupplier, onRemove: (v) => setFilterSupplier(filterSupplier.filter((x) => x !== v)) },
                 { label: "Status", values: filterBillStatus, onRemove: (v) => setFilterBillStatus(filterBillStatus.filter((x) => x !== v)) },
                 { label: "Type", values: filterBillType, onRemove: (v) => setFilterBillType(filterBillType.filter((x) => x !== v)) },

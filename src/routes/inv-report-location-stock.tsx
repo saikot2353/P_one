@@ -27,6 +27,8 @@ import {
   INITIAL_LOCATION_STOCK_DATA,
   LocationStockRow,
   INITIAL_LEDGER_DATA,
+  resolveInventoryCompany,
+  resolveInventoryArea,
 } from "@/lib/reports-mock-data";
 import { formatAmount, getActiveCurrencyConfig } from "@/lib/currency-format-utils";
 import { exportToCSV, exportToExcel } from "@/lib/report-export-utils";
@@ -53,6 +55,8 @@ export function LocationStockRegisterPage() {
   const currencyCfg = getActiveCurrencyConfig();
 
   // Filters
+  const [filterCompany, setFilterCompany] = useState<string[]>([]);
+  const [filterArea, setFilterArea] = useState<string[]>([]);
   const [filterStore, setFilterStore] = useState<string[]>([]);
   const [filterLocationType, setFilterLocationType] = useState<string[]>([]);
   const [filterItem, setFilterItem] = useState<string[]>([]);
@@ -65,6 +69,14 @@ export function LocationStockRegisterPage() {
   const [pdfReportData, setPdfReportData] = useState<StandardReportData | null>(null);
 
   // Filter options
+  const companies = useMemo(
+    () => Array.from(new Set(INITIAL_LOCATION_STOCK_DATA.map((l) => resolveInventoryCompany(l)))).sort(),
+    []
+  );
+  const areas = useMemo(
+    () => Array.from(new Set(INITIAL_LOCATION_STOCK_DATA.map((l) => resolveInventoryArea(l)))).sort(),
+    []
+  );
   const stores = useMemo(
     () => Array.from(new Set(INITIAL_LOCATION_STOCK_DATA.map((l) => l.store))).sort(),
     []
@@ -81,6 +93,8 @@ export function LocationStockRegisterPage() {
 
   const filteredRows = useMemo(() => {
     return INITIAL_LOCATION_STOCK_DATA.filter((row) => {
+      if (filterCompany.length > 0 && !filterCompany.includes(resolveInventoryCompany(row))) return false;
+      if (filterArea.length > 0 && !filterArea.includes(resolveInventoryArea(row))) return false;
       if (filterStore.length > 0 && !filterStore.includes(row.store)) return false;
       if (filterLocationType.length > 0 && !filterLocationType.includes(row.locationType)) return false;
       if (filterItem.length > 0) {
@@ -113,12 +127,14 @@ export function LocationStockRegisterPage() {
 
       return true;
     });
-  }, [filterStore, filterLocationType, filterItem, filterLocation, searchQuery]);
+  }, [filterCompany, filterArea, filterStore, filterLocationType, filterItem, filterLocation, searchQuery]);
 
   const totalQty = useMemo(() => filteredRows.reduce((s, r) => s + r.quantity, 0), [filteredRows]);
   const totalVal = useMemo(() => filteredRows.reduce((s, r) => s + r.stockValue, 0), [filteredRows]);
 
   const handleResetFilters = () => {
+    setFilterCompany([]);
+    setFilterArea([]);
     setFilterStore([]);
     setFilterLocationType([]);
     setFilterItem([]);
@@ -262,7 +278,25 @@ export function LocationStockRegisterPage() {
       onExportExcel={handleExportExcel}
       onExportPdf={handlePrintPDF}
       filterFields={
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
+          <ReportMultiSelect
+            label="Company"
+            icon={<Building2 className="w-3.5 h-3.5 text-blue-600" />}
+            options={companies}
+            selectedValues={filterCompany}
+            onSelectionChange={setFilterCompany}
+            placeholder="All Companies"
+          />
+
+          <ReportMultiSelect
+            label="Area"
+            icon={<MapPin className="w-3.5 h-3.5 text-blue-600" />}
+            options={areas}
+            selectedValues={filterArea}
+            onSelectionChange={setFilterArea}
+            placeholder="All Areas"
+          />
+
           <ReportMultiSelect
             label="Store"
             icon={<Building2 className="w-3.5 h-3.5 text-blue-600" />}
@@ -313,11 +347,15 @@ export function LocationStockRegisterPage() {
       activeFilterBadges={
         <ReportActiveFilterBadges
           groups={[
+            { label: "Company", values: filterCompany, onRemove: (v) => setFilterCompany((p) => p.filter((x) => x !== v)), color: "blue" },
+            { label: "Area", values: filterArea, onRemove: (v) => setFilterArea((p) => p.filter((x) => x !== v)), color: "indigo" },
             { label: "Store", values: filterStore, onRemove: (v) => setFilterStore((p) => p.filter((x) => x !== v)), color: "purple" },
             { label: "Type", values: filterLocationType, onRemove: (v) => setFilterLocationType((p) => p.filter((x) => x !== v)), color: "indigo" },
             { label: "Item", values: filterItem, onRemove: (v) => setFilterItem((p) => p.filter((x) => x !== v)), color: "emerald" },
           ]}
           onClearAll={() => {
+            setFilterCompany([]);
+            setFilterArea([]);
             setFilterStore([]);
             setFilterLocationType([]);
             setFilterItem([]);

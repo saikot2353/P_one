@@ -18,8 +18,10 @@ import {
   Tag,
   Building2,
   ChevronDown,
+  MapPin,
 } from "lucide-react";
 import { toast } from "sonner";
+import { resolveInventoryArea } from "@/lib/reports-mock-data";
 import {
   ReportMultiSelect,
   ReportActiveFilterBadges,
@@ -59,6 +61,7 @@ export function StockAgeingReportPage() {
 
   // Top Filters
   const [filterCompany, setFilterCompany] = useState<string[]>([]);
+  const [filterArea, setFilterArea] = useState<string[]>([]);
   const [filterStore, setFilterStore] = useState<string[]>([]);
   const [filterItemGroup, setFilterItemGroup] = useState<string[]>([]);
   const [filterItemCategory, setFilterItemCategory] = useState<string[]>([]);
@@ -82,6 +85,13 @@ export function StockAgeingReportPage() {
   // Distinct filter options
   const companyOptions = useMemo(
     () => Array.from(new Set(rawRecords.map((r) => r.company).filter(Boolean))),
+    [rawRecords]
+  );
+  const areaOptions = useMemo(
+    () =>
+      Array.from(
+        new Set(rawRecords.map((r) => resolveInventoryArea({ company: r.company, store: r.warehouseStore })).filter(Boolean))
+      ).sort(),
     [rawRecords]
   );
   const storeOptions = useMemo(
@@ -125,6 +135,9 @@ export function StockAgeingReportPage() {
     return rawRecords.filter((row) => {
       // Company
       if (filterCompany.length > 0 && !filterCompany.includes(row.company)) return false;
+
+      // Area
+      if (filterArea.length > 0 && !filterArea.includes(resolveInventoryArea({ company: row.company, store: row.warehouseStore }))) return false;
 
       // Warehouse / Store
       if (filterStore.length > 0 && !filterStore.includes(row.warehouseStore)) return false;
@@ -177,6 +190,7 @@ export function StockAgeingReportPage() {
   }, [
     rawRecords,
     filterCompany,
+    filterArea,
     filterStore,
     filterItemGroup,
     filterItemCategory,
@@ -201,6 +215,7 @@ export function StockAgeingReportPage() {
   // Actions
   const handleResetFilters = () => {
     setFilterCompany([]);
+    setFilterArea([]);
     setFilterStore([]);
     setFilterItemGroup([]);
     setFilterItemCategory([]);
@@ -423,10 +438,20 @@ export function StockAgeingReportPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
             <ReportMultiSelect
               label="Company"
+              icon={<Building2 className="w-3.5 h-3.5 text-blue-600" />}
               options={companyOptions}
               selectedValues={filterCompany}
               onSelectionChange={setFilterCompany}
               placeholder="All Companies"
+            />
+
+            <ReportMultiSelect
+              label="Area"
+              icon={<MapPin className="w-3.5 h-3.5 text-blue-600" />}
+              options={areaOptions}
+              selectedValues={filterArea}
+              onSelectionChange={setFilterArea}
+              placeholder="All Areas"
             />
 
             <ReportMultiSelect
@@ -528,6 +553,7 @@ export function StockAgeingReportPage() {
           <ReportActiveFilterBadges
             filters={[
               { label: "Company", values: filterCompany, onRemove: (v) => setFilterCompany(filterCompany.filter((x) => x !== v)) },
+              { label: "Area", values: filterArea, onRemove: (v) => setFilterArea(filterArea.filter((x) => x !== v)) },
               { label: "Store", values: filterStore, onRemove: (v) => setFilterStore(filterStore.filter((x) => x !== v)) },
               { label: "Group", values: filterItemGroup, onRemove: (v) => setFilterItemGroup(filterItemGroup.filter((x) => x !== v)) },
               { label: "Category", values: filterItemCategory, onRemove: (v) => setFilterItemCategory(filterItemCategory.filter((x) => x !== v)) },

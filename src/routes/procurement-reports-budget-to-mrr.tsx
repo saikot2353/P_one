@@ -21,6 +21,7 @@ import {
   getStoredPurchaseOrders,
 } from "@/lib/procurement-order-inventory-data";
 import { exportToCSV, exportToExcel } from "@/lib/report-export-utils";
+import { resolveInventoryArea } from "@/lib/reports-mock-data";
 import {
   StandardPreviewReportModal,
   StandardReportData,
@@ -195,6 +196,7 @@ function BudgetToMrrRegisterPage() {
   const [fromDate, setFromDate] = useState("2026-01-01");
   const [toDate, setToDate] = useState("2026-12-31");
   const [companyFilter, setCompanyFilter] = useState("All");
+  const [areaFilter, setAreaFilter] = useState("All");
   const [departmentFilter, setDepartmentFilter] = useState("All");
   const [searchQuery, setSearchQuery] = useState("");
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -415,6 +417,10 @@ function BudgetToMrrRegisterPage() {
     () => Array.from(new Set(rows.map((r) => r.company))).filter(Boolean),
     [rows]
   );
+  const areas = useMemo(
+    () => Array.from(new Set(rows.map((r) => resolveInventoryArea(r)))).filter(Boolean).sort(),
+    [rows]
+  );
   const departments = useMemo(
     () => Array.from(new Set(rows.map((r) => r.department))).filter(Boolean),
     [rows]
@@ -426,6 +432,7 @@ function BudgetToMrrRegisterPage() {
       if (fromDate && r.budgetDate && r.budgetDate < fromDate) return false;
       if (toDate && r.budgetDate && r.budgetDate > toDate) return false;
       if (companyFilter !== "All" && r.company !== companyFilter) return false;
+      if (areaFilter !== "All" && resolveInventoryArea(r) !== areaFilter) return false;
       if (departmentFilter !== "All" && r.department !== departmentFilter) return false;
       if (!q) return true;
       return (
@@ -438,7 +445,7 @@ function BudgetToMrrRegisterPage() {
         r.mrrDetails.some((m) => m.id.toLowerCase().includes(q))
       );
     });
-  }, [rows, fromDate, toDate, companyFilter, departmentFilter, searchQuery]);
+  }, [rows, fromDate, toDate, companyFilter, areaFilter, departmentFilter, searchQuery]);
 
   const totals = useMemo(() => {
     return filteredRows.reduce(
@@ -603,6 +610,7 @@ function BudgetToMrrRegisterPage() {
                   setFromDate("2026-01-01");
                   setToDate("2026-12-31");
                   setCompanyFilter("All");
+                  setAreaFilter("All");
                   setDepartmentFilter("All");
                   setSearchQuery("");
                 }}
@@ -613,7 +621,7 @@ function BudgetToMrrRegisterPage() {
               </button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 text-xs">
               <div>
                 <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
                   From Date
@@ -649,6 +657,23 @@ function BudgetToMrrRegisterPage() {
                   {companies.map((c) => (
                     <option key={c} value={c}>
                       {c}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
+                  Area
+                </label>
+                <select
+                  value={areaFilter}
+                  onChange={(e) => setAreaFilter(e.target.value)}
+                  className="w-full h-9 px-2.5 border border-slate-200 rounded-lg bg-white"
+                >
+                  <option value="All">All Areas</option>
+                  {areas.map((a) => (
+                    <option key={a} value={a}>
+                      {a}
                     </option>
                   ))}
                 </select>

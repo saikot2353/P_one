@@ -14,6 +14,8 @@ import {
   ArrowUpRight,
   Calendar,
   X,
+  Building2,
+  MapPin,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -24,6 +26,7 @@ import {
   INITIAL_ISSUE_REGISTER_DATA,
   ItemIssueRow,
   IssueSourceType,
+  resolveInventoryArea,
 } from "@/lib/reports-mock-data";
 import { formatAmount } from "@/lib/currency-format-utils";
 import { exportToCSV, exportToExcel } from "@/lib/report-export-utils";
@@ -49,6 +52,7 @@ export const Route = createFileRoute("/inv-report-monthly-issue")({
 export function MonthWiseMaterialIssueReportPage() {
   // Filters
   const [filterCompany, setFilterCompany] = useState<string[]>([]);
+  const [filterArea, setFilterArea] = useState<string[]>([]);
   const [filterStore, setFilterStore] = useState<string[]>([]);
   const [filterItem, setFilterItem] = useState<string[]>([]);
   const [filterItemGroup, setFilterItemGroup] = useState<string[]>([]);
@@ -76,6 +80,10 @@ export function MonthWiseMaterialIssueReportPage() {
     () => Array.from(new Set(INITIAL_ISSUE_REGISTER_DATA.map((i) => i.company))).sort(),
     []
   );
+  const areas = useMemo(
+    () => Array.from(new Set(INITIAL_ISSUE_REGISTER_DATA.map((i) => resolveInventoryArea(i)))).sort(),
+    []
+  );
   const stores = useMemo(
     () => Array.from(new Set(INITIAL_ISSUE_REGISTER_DATA.map((i) => i.store))).sort(),
     []
@@ -96,6 +104,7 @@ export function MonthWiseMaterialIssueReportPage() {
   const filteredRows = useMemo(() => {
     return INITIAL_ISSUE_REGISTER_DATA.filter((row) => {
       if (filterCompany.length > 0 && !filterCompany.includes(row.company)) return false;
+      if (filterArea.length > 0 && !filterArea.includes(resolveInventoryArea(row))) return false;
       if (filterStore.length > 0 && !filterStore.includes(row.store)) return false;
       if (filterItem.length > 0) {
         const matches = filterItem.some(
@@ -129,6 +138,7 @@ export function MonthWiseMaterialIssueReportPage() {
     });
   }, [
     filterCompany,
+    filterArea,
     filterStore,
     filterItem,
     filterItemGroup,
@@ -165,6 +175,7 @@ export function MonthWiseMaterialIssueReportPage() {
 
   const handleResetFilters = () => {
     setFilterCompany([]);
+    setFilterArea([]);
     setFilterStore([]);
     setFilterItem([]);
     setFilterItemGroup([]);
@@ -248,10 +259,20 @@ export function MonthWiseMaterialIssueReportPage() {
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-4">
           <ReportMultiSelect
             label="Company"
+            icon={<Building2 className="w-3.5 h-3.5 text-blue-600" />}
             options={companies}
             selectedValues={filterCompany}
             onSelectionChange={setFilterCompany}
             placeholder="All Companies"
+          />
+
+          <ReportMultiSelect
+            label="Area"
+            icon={<MapPin className="w-3.5 h-3.5 text-blue-600" />}
+            options={areas}
+            selectedValues={filterArea}
+            onSelectionChange={setFilterArea}
+            placeholder="All Areas"
           />
 
           <ReportMultiSelect
@@ -319,6 +340,7 @@ export function MonthWiseMaterialIssueReportPage() {
         <ReportActiveFilterBadges
           groups={[
             { label: "Company", values: filterCompany, onRemove: (v) => setFilterCompany((p) => p.filter((x) => x !== v)), color: "blue" },
+            { label: "Area", values: filterArea, onRemove: (v) => setFilterArea((p) => p.filter((x) => x !== v)), color: "indigo" },
             { label: "Store", values: filterStore, onRemove: (v) => setFilterStore((p) => p.filter((x) => x !== v)), color: "purple" },
             { label: "Item", values: filterItem, onRemove: (v) => setFilterItem((p) => p.filter((x) => x !== v)), color: "emerald" },
             { label: "Group", values: filterItemGroup, onRemove: (v) => setFilterItemGroup((p) => p.filter((x) => x !== v)), color: "indigo" },
@@ -327,6 +349,7 @@ export function MonthWiseMaterialIssueReportPage() {
           ]}
           onClearAll={() => {
             setFilterCompany([]);
+            setFilterArea([]);
             setFilterStore([]);
             setFilterItem([]);
             setFilterItemGroup([]);

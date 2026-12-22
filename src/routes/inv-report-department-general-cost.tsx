@@ -15,8 +15,10 @@ import {
   X,
   Package,
   Download,
+  MapPin,
 } from "lucide-react";
 import { toast } from "sonner";
+import { resolveInventoryArea } from "@/lib/reports-mock-data";
 import {
   DepartmentGeneralCostRecord,
   getStoredGeneralCostRecords,
@@ -47,6 +49,7 @@ export function DepartmentGeneralCostReportPage() {
 
   // Filters State
   const [selectedCompanies, setSelectedCompanies] = useState<string[]>([]);
+  const [selectedAreas, setSelectedAreas] = useState<string[]>([]);
   const [selectedStores, setSelectedStores] = useState<string[]>([]);
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
   const [selectedGroups, setSelectedGroups] = useState<string[]>([]);
@@ -153,6 +156,7 @@ export function DepartmentGeneralCostReportPage() {
   // Reset all filters
   const handleResetFilters = () => {
     setSelectedCompanies([]);
+    setSelectedAreas([]);
     setSelectedStores([]);
     setSelectedCategories([]);
     setSelectedGroups([]);
@@ -175,6 +179,14 @@ export function DepartmentGeneralCostReportPage() {
         if (
           selectedCompanies.length > 0 &&
           (!r.company || !selectedCompanies.includes(r.company))
+        ) {
+          return false;
+        }
+
+        // Area Filter (Multiple selection)
+        if (
+          selectedAreas.length > 0 &&
+          !selectedAreas.includes(resolveInventoryArea(r))
         ) {
           return false;
         }
@@ -259,6 +271,7 @@ export function DepartmentGeneralCostReportPage() {
   }, [
     records,
     selectedCompanies,
+    selectedAreas,
     selectedStores,
     selectedCategories,
     selectedGroups,
@@ -393,6 +406,17 @@ export function DepartmentGeneralCostReportPage() {
             onChange={setSelectedCompanies}
             placeholder="All Companies"
             searchPlaceholder="Search company..."
+          />
+
+          {/* 0.05 Area Multi-Select */}
+          <MultiSelectDropdownFilter
+            label="Area"
+            icon={<MapPin className="w-3.5 h-3.5 text-blue-600" />}
+            options={["PKCL - Savar", "PAL - Gazipur", "PSML - Tongi", "PWFL - Narayanganj"]}
+            selectedValues={selectedAreas}
+            onChange={setSelectedAreas}
+            placeholder="All Areas"
+            searchPlaceholder="Search area..."
           />
 
           {/* 0.1 Store Multi-Select */}

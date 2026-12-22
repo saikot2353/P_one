@@ -22,8 +22,10 @@ import {
   ChevronRight,
   Download,
   ExternalLink,
+  MapPin,
 } from "lucide-react";
 import { toast } from "sonner";
+import { resolveInventoryArea } from "@/lib/reports-mock-data";
 import {
   WarrantyRegisterItem,
   WarrantyStatusType,
@@ -87,6 +89,7 @@ export function WarrantyRegisterPage() {
 
   // Filters
   const [filterCompany, setFilterCompany] = useState<string[]>([]);
+  const [filterArea, setFilterArea] = useState<string[]>([]);
   const [filterStore, setFilterStore] = useState<string[]>([]);
   const [filterItemGroup, setFilterItemGroup] = useState<string[]>([]);
   const [filterItemCategory, setFilterItemCategory] = useState<string[]>([]);
@@ -110,6 +113,13 @@ export function WarrantyRegisterPage() {
   // Distinct options from data
   const companies = useMemo(
     () => Array.from(new Set(items.map((d) => d.company).filter(Boolean))),
+    [items]
+  );
+  const areas = useMemo(
+    () =>
+      Array.from(
+        new Set(items.map((d) => resolveInventoryArea({ company: d.company, store: d.warehouseStore })).filter(Boolean))
+      ).sort(),
     [items]
   );
   const stores = useMemo(
@@ -198,6 +208,7 @@ export function WarrantyRegisterPage() {
 
       // 2. Dropdown Filters
       if (filterCompany.length > 0 && !filterCompany.includes(row.company)) return false;
+      if (filterArea.length > 0 && !filterArea.includes(resolveInventoryArea({ company: row.company, store: row.warehouseStore }))) return false;
       if (filterStore.length > 0 && !filterStore.includes(row.warehouseStore)) return false;
       if (filterItemGroup.length > 0 && !filterItemGroup.includes(row.itemGroup))
         return false;
@@ -242,6 +253,7 @@ export function WarrantyRegisterPage() {
     enrichedItems,
     quickFilter,
     filterCompany,
+    filterArea,
     filterStore,
     filterItemGroup,
     filterItemCategory,
@@ -258,6 +270,7 @@ export function WarrantyRegisterPage() {
   const handleResetFilters = () => {
     setQuickFilter("All");
     setFilterCompany([]);
+    setFilterArea([]);
     setFilterStore([]);
     setFilterItemGroup([]);
     setFilterItemCategory([]);
@@ -529,10 +542,19 @@ export function WarrantyRegisterPage() {
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
           <ReportMultiSelect
             label="Company"
+            icon={<Building2 className="w-3.5 h-3.5 text-blue-600" />}
             options={companies}
             selectedValues={filterCompany}
             onSelectionChange={setFilterCompany}
             placeholder="All Companies"
+          />
+          <ReportMultiSelect
+            label="Area"
+            icon={<MapPin className="w-3.5 h-3.5 text-blue-600" />}
+            options={areas}
+            selectedValues={filterArea}
+            onSelectionChange={setFilterArea}
+            placeholder="All Areas"
           />
           <ReportMultiSelect
             label="Store"
@@ -633,6 +655,7 @@ export function WarrantyRegisterPage() {
         <ReportActiveFilterBadges
           filters={[
             { label: "Company", values: filterCompany, onRemove: (v) => setFilterCompany(filterCompany.filter((x) => x !== v)) },
+            { label: "Area", values: filterArea, onRemove: (v) => setFilterArea(filterArea.filter((x) => x !== v)) },
             { label: "Store", values: filterStore, onRemove: (v) => setFilterStore(filterStore.filter((x) => x !== v)) },
             { label: "Group", values: filterItemGroup, onRemove: (v) => setFilterItemGroup(filterItemGroup.filter((x) => x !== v)) },
             { label: "Category", values: filterItemCategory, onRemove: (v) => setFilterItemCategory(filterItemCategory.filter((x) => x !== v)) },

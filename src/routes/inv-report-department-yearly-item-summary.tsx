@@ -15,8 +15,10 @@ import {
   X,
   Package,
   Download,
+  MapPin,
 } from "lucide-react";
 import { toast } from "sonner";
+import { resolveInventoryArea } from "@/lib/reports-mock-data";
 import {
   DepartmentItemUsageRecord,
   getStoredDepartmentItemUsageRecords,
@@ -47,6 +49,7 @@ export function YearlyDepartmentItemSummaryReportPage() {
 
   // Filter States
   const [selectedCompanies, setSelectedCompanies] = useState<string[]>([]);
+  const [selectedAreas, setSelectedAreas] = useState<string[]>([]);
   const [selectedStores, setSelectedStores] = useState<string[]>([]);
   const [selectedDepartments, setSelectedDepartments] = useState<string[]>([]);
   const [selectedItems, setSelectedItems] = useState<string[]>([]);
@@ -188,6 +191,7 @@ export function YearlyDepartmentItemSummaryReportPage() {
   // Reset all filters
   const handleResetFilters = () => {
     setSelectedCompanies([]);
+    setSelectedAreas([]);
     setSelectedStores([]);
     setSelectedDepartments([]);
     setSelectedItems([]);
@@ -207,6 +211,14 @@ export function YearlyDepartmentItemSummaryReportPage() {
         if (
           selectedCompanies.length > 0 &&
           (!r.company || !selectedCompanies.includes(r.company))
+        ) {
+          return false;
+        }
+
+        // Area multi-select
+        if (
+          selectedAreas.length > 0 &&
+          !selectedAreas.includes(resolveInventoryArea(r))
         ) {
           return false;
         }
@@ -273,7 +285,7 @@ export function YearlyDepartmentItemSummaryReportPage() {
           grandTotal,
         };
       });
-  }, [records, selectedCompanies, selectedStores, selectedDepartments, selectedItems, selectedYear, searchQuery, yearFactor]);
+  }, [records, selectedCompanies, selectedAreas, selectedStores, selectedDepartments, selectedItems, selectedYear, searchQuery, yearFactor]);
 
   // Overall Grand Total of all filtered records
   const overallGrandTotal = useMemo(() => {
@@ -655,6 +667,18 @@ export function YearlyDepartmentItemSummaryReportPage() {
             }}
             placeholder="All Companies"
             searchPlaceholder="Search company..."
+            className="lg:col-span-1"
+          />
+
+          {/* 0.25 Area Filter */}
+          <MultiSelectDropdownFilter
+            label="Area"
+            icon={<MapPin className="w-3.5 h-3.5 text-blue-600" />}
+            options={["PKCL - Savar", "PAL - Gazipur", "PSML - Tongi", "PWFL - Narayanganj"]}
+            selectedValues={selectedAreas}
+            onChange={setSelectedAreas}
+            placeholder="All Areas"
+            searchPlaceholder="Search area..."
             className="lg:col-span-1"
           />
 

@@ -19,12 +19,14 @@ import {
   Truck,
   CheckCircle2,
   X,
+  MapPin,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
   INITIAL_STOCK_BALANCE_DATA,
   StockBalanceRow,
   INITIAL_LEDGER_DATA,
+  resolveInventoryArea,
 } from "@/lib/reports-mock-data";
 import { formatAmount, getActiveCurrencyConfig } from "@/lib/currency-format-utils";
 import { exportToCSV, exportToExcel } from "@/lib/report-export-utils";
@@ -64,6 +66,7 @@ export function StockBalanceRegisterPage() {
     }
     return [];
   });
+  const [filterArea, setFilterArea] = useState<string[]>([]);
   const [filterStore, setFilterStore] = useState<string[]>(() => {
     if (typeof window !== "undefined") {
       const p = new URLSearchParams(window.location.search);
@@ -126,6 +129,10 @@ export function StockBalanceRegisterPage() {
     () => Array.from(new Set(INITIAL_STOCK_BALANCE_DATA.map((d) => d.company))),
     []
   );
+  const areas = useMemo(
+    () => Array.from(new Set(INITIAL_STOCK_BALANCE_DATA.map((d) => resolveInventoryArea(d)))).sort(),
+    []
+  );
   const stores = useMemo(
     () => Array.from(new Set(INITIAL_STOCK_BALANCE_DATA.map((d) => d.store))),
     []
@@ -155,6 +162,7 @@ export function StockBalanceRegisterPage() {
   const computedRows = useMemo(() => {
     return INITIAL_STOCK_BALANCE_DATA.filter((row) => {
       if (filterCompany.length > 0 && !filterCompany.includes(row.company)) return false;
+      if (filterArea.length > 0 && !filterArea.includes(resolveInventoryArea(row))) return false;
       if (filterStore.length > 0 && !filterStore.includes(row.store)) return false;
       if (filterItem.length > 0 && !filterItem.some((v) => v === row.itemName || v === row.itemCode)) return false;
       if (filterItemGroup.length > 0 && !filterItemGroup.includes(row.itemGroup)) return false;
@@ -226,6 +234,7 @@ export function StockBalanceRegisterPage() {
     });
   }, [
     filterCompany,
+    filterArea,
     filterStore,
     filterItem,
     filterItemGroup,
@@ -264,6 +273,7 @@ export function StockBalanceRegisterPage() {
 
   const handleResetFilters = () => {
     setFilterCompany([]);
+    setFilterArea([]);
     setFilterStore([]);
     setFilterItem([]);
     setFilterItemGroup([]);
@@ -446,10 +456,19 @@ export function StockBalanceRegisterPage() {
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
           <ReportMultiSelect
             label="Company"
+            icon={<Building2 className="w-3.5 h-3.5 text-blue-600" />}
             options={companies}
             selectedValues={filterCompany}
             onSelectionChange={setFilterCompany}
             placeholder="All Companies"
+          />
+          <ReportMultiSelect
+            label="Area"
+            icon={<MapPin className="w-3.5 h-3.5 text-blue-600" />}
+            options={areas}
+            selectedValues={filterArea}
+            onSelectionChange={setFilterArea}
+            placeholder="All Areas"
           />
           <ReportMultiSelect
             label="Store"
@@ -544,6 +563,7 @@ export function StockBalanceRegisterPage() {
         <ReportActiveFilterBadges
           filters={[
             { label: "Company", values: filterCompany, onRemove: (v) => setFilterCompany(filterCompany.filter((x) => x !== v)) },
+            { label: "Area", values: filterArea, onRemove: (v) => setFilterArea(filterArea.filter((x) => x !== v)) },
             { label: "Store", values: filterStore, onRemove: (v) => setFilterStore(filterStore.filter((x) => x !== v)) },
             { label: "Item", values: filterItem, onRemove: (v) => setFilterItem(filterItem.filter((x) => x !== v)) },
             { label: "Group", values: filterItemGroup, onRemove: (v) => setFilterItemGroup(filterItemGroup.filter((x) => x !== v)) },

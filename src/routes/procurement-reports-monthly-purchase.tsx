@@ -25,6 +25,7 @@ import { toast } from "sonner";
 import {
   INITIAL_PURCHASE_REPORT_DATA,
   PurchaseReportRow,
+  resolveInventoryArea,
 } from "@/lib/reports-mock-data";
 import { formatAmount, getActiveCurrencyConfig } from "@/lib/currency-format-utils";
 import { exportToCSV, exportToExcel } from "@/lib/report-export-utils";
@@ -57,6 +58,7 @@ export function MonthWisePurchaseReportPage() {
 
   // Filters
   const [filterCompany, setFilterCompany] = useState<string[]>([]);
+  const [filterArea, setFilterArea] = useState<string[]>([]);
   const [filterSupplier, setFilterSupplier] = useState<string[]>([]);
   const [filterPoWo, setFilterPoWo] = useState("");
   const [filterItem, setFilterItem] = useState<string[]>([]);
@@ -153,6 +155,10 @@ export function MonthWisePurchaseReportPage() {
     () => Array.from(new Set(INITIAL_PURCHASE_REPORT_DATA.map((d) => d.company))),
     []
   );
+  const areas = useMemo(
+    () => Array.from(new Set(INITIAL_PURCHASE_REPORT_DATA.map((d) => resolveInventoryArea(d)))).sort(),
+    []
+  );
   const suppliers = useMemo(
     () => Array.from(new Set(INITIAL_PURCHASE_REPORT_DATA.map((d) => d.supplier))),
     []
@@ -182,6 +188,7 @@ export function MonthWisePurchaseReportPage() {
   const filteredRows = useMemo(() => {
     return INITIAL_PURCHASE_REPORT_DATA.filter((row) => {
       if (filterCompany.length > 0 && !filterCompany.includes(row.company)) return false;
+      if (filterArea.length > 0 && !filterArea.includes(resolveInventoryArea(row))) return false;
       if (filterSupplier.length > 0 && !filterSupplier.includes(row.supplier)) return false;
       if (filterPoWo.trim() && !row.poWoNo.toLowerCase().includes(filterPoWo.toLowerCase().trim()))
         return false;
@@ -210,6 +217,7 @@ export function MonthWisePurchaseReportPage() {
     });
   }, [
     filterCompany,
+    filterArea,
     filterSupplier,
     filterPoWo,
     filterItem,
@@ -244,6 +252,7 @@ export function MonthWisePurchaseReportPage() {
 
   const handleResetFilters = () => {
     setFilterCompany([]);
+    setFilterArea([]);
     setFilterSupplier([]);
     setFilterPoWo("");
     setFilterItem([]);
@@ -544,6 +553,15 @@ export function MonthWisePurchaseReportPage() {
                 placeholder="All Companies"
               />
 
+              {/* Area */}
+              <ReportMultiSelect
+                label="Area"
+                options={areas}
+                selectedValues={filterArea}
+                onSelectionChange={setFilterArea}
+                placeholder="All Areas"
+              />
+
               {/* Supplier */}
               <ReportMultiSelect
                 label="Supplier / Vendor"
@@ -636,6 +654,7 @@ export function MonthWisePurchaseReportPage() {
             <ReportActiveFilterBadges
               filters={[
                 { label: "Company", values: filterCompany, onRemove: (v) => setFilterCompany(filterCompany.filter((x) => x !== v)) },
+                { label: "Area", values: filterArea, onRemove: (v) => setFilterArea(filterArea.filter((x) => x !== v)) },
                 { label: "Supplier", values: filterSupplier, onRemove: (v) => setFilterSupplier(filterSupplier.filter((x) => x !== v)) },
                 { label: "Item", values: filterItem, onRemove: (v) => setFilterItem(filterItem.filter((x) => x !== v)) },
                 { label: "Group", values: filterItemGroup, onRemove: (v) => setFilterItemGroup(filterItemGroup.filter((x) => x !== v)) },
