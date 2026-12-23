@@ -675,9 +675,42 @@ export function SupplierBillApprovalPage() {
                           {selectedBill.billType === "Service Bill Entry" ? "Unit Rate (৳)" : "Unit Price (৳)"}
                         </th>
                         <th className="py-2.5 px-3 text-right font-bold">Discount (৳)</th>
-                        <th className="py-2.5 px-3 text-right font-bold">VAT</th>
-                        <th className="py-2.5 px-3 text-right font-bold text-amber-600">Tax</th>
+                        <th className="py-2.5 px-3 text-center font-bold">VAT Type</th>
+                        <th className="py-2.5 px-3 text-right font-bold">
+                          <div className="flex flex-col items-end gap-0.5">
+                            <span>VAT</span>
+                            <label className="inline-flex items-center gap-1 text-[9px] font-semibold text-blue-700 dark:text-blue-300 normal-case">
+                              <input
+                                type="checkbox"
+                                checked={Boolean(
+                                  (selectedBill as any).vatDeductGlobal ??
+                                    (selectedBill.items || []).some((i: any) => i.vatDeduct)
+                                )}
+                                disabled
+                                readOnly
+                                className="size-3 accent-blue-600 rounded"
+                              />
+                              <span>VAT Deduct</span>
+                            </label>
+                          </div>
+                        </th>
+                        <th className="py-2.5 px-3 text-right font-bold text-amber-600">
+                          <div className="flex flex-col items-end gap-0.5">
+                            <span>Tax</span>
+                            <label className="inline-flex items-center gap-1 text-[9px] font-semibold text-amber-700 dark:text-amber-300 normal-case">
+                              <input
+                                type="checkbox"
+                                checked={true}
+                                disabled
+                                readOnly
+                                className="size-3 accent-amber-600 rounded"
+                              />
+                              <span>TAX Deduct</span>
+                            </label>
+                          </div>
+                        </th>
                         <th className="py-2.5 px-3 text-right font-bold">Other Charges (৳)</th>
+                        <th className="py-2.5 px-3 text-right font-bold">Item Amount (৳)</th>
                         <th className="py-2.5 px-3 text-right font-bold">Line Total (৳)</th>
                       </tr>
                     </thead>
@@ -718,6 +751,15 @@ export function SupplierBillApprovalPage() {
                           <td className="py-2.5 px-3 text-right font-mono text-rose-600">
                             {item.discount ? `-৳ ${Number(item.discount).toLocaleString()}` : "৳ 0"}
                           </td>
+                          <td className="py-2.5 px-3 text-center">
+                            <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                              ((item as any).vatTaxType || "Exclude") === "Include"
+                                ? "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300"
+                                : "bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300"
+                            }`}>
+                              {(item as any).vatTaxType || "Exclude"}
+                            </span>
+                          </td>
                           <td className="py-2.5 px-3 text-right font-mono text-muted-foreground">
                             ৳ {item.vatAmount.toLocaleString()}
                           </td>
@@ -733,6 +775,9 @@ export function SupplierBillApprovalPage() {
                           </td>
                           <td className="py-2.5 px-3 text-right font-mono text-muted-foreground">
                             ৳ {((item as any).otherCharges || 0).toLocaleString()}
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-mono font-semibold text-slate-700 dark:text-slate-300">
+                            ৳ {Math.max(0, item.currentBillQty * item.unitPrice - (item.discount || 0)).toLocaleString()}
                           </td>
                           <td className="py-2.5 px-3 text-right font-mono font-bold text-foreground">
                             ৳ {item.lineAmount.toLocaleString()}
@@ -831,9 +876,9 @@ export function SupplierBillApprovalPage() {
                 {/* Financial Summary Box */}
                 <div className="p-4 rounded-xl bg-muted/30 border border-border space-y-2.5 text-xs">
                   <div className="flex justify-between items-center text-muted-foreground">
-                    <span>Subtotal</span>
+                    <span>Item Total</span>
                     <span className="font-mono font-bold text-foreground">
-                      ৳ {selectedBill.subtotal.toLocaleString()}
+                      ৳ {((selectedBill as any).itemTotal ?? (selectedBill.items || []).reduce((s, it) => s + Math.max(0, it.currentBillQty * it.unitPrice - (it.discount || 0)), 0)).toLocaleString()}
                     </span>
                   </div>
                   <div className="flex justify-between items-center text-muted-foreground">
@@ -846,13 +891,25 @@ export function SupplierBillApprovalPage() {
                   <div className="flex justify-between items-center text-muted-foreground">
                     <span>VAT</span>
                     <span className="font-mono font-bold text-foreground">
-                      + ৳ {selectedBill.vat.toLocaleString()}
+                      ৳ {selectedBill.vat.toLocaleString()}
+                    </span>
+                  </div>
+                  <div className="flex justify-between items-center text-sky-700 dark:text-sky-300">
+                    <span>VAT Deduct</span>
+                    <span className="font-mono font-bold">
+                      ৳ {((selectedBill as any).vatDeductTotal ?? (Boolean((selectedBill as any).vatDeductGlobal ?? (selectedBill.items || []).some((i: any) => i.vatDeduct)) ? selectedBill.vat : 0)).toLocaleString()}
                     </span>
                   </div>
                   <div className="flex justify-between items-center text-muted-foreground">
                     <span>Tax</span>
                     <span className="font-mono font-bold text-amber-600 dark:text-amber-400">
-                      + ৳ {(((selectedBill as any).tax) ?? 0).toLocaleString()}
+                      ৳ {(((selectedBill as any).tax) ?? 0).toLocaleString()}
+                    </span>
+                  </div>
+                  <div className="flex justify-between items-center text-orange-700 dark:text-orange-300">
+                    <span>TAX Deduct</span>
+                    <span className="font-mono font-bold">
+                      ৳ {((selectedBill as any).taxDeductTotal ?? (((selectedBill as any).tax) ?? 0)).toLocaleString()}
                     </span>
                   </div>
                   <div className="flex justify-between items-center text-muted-foreground">

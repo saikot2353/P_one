@@ -49,7 +49,10 @@ import {
   getStoredDirectMRRs,
   getStoredAssetExchanges,
   DirectMRRRecord,
+  calculatePoWoLineAmounts,
+  VatTaxCalculationType,
 } from "@/lib/procurement-order-inventory-data";
+import { mulExact, subExact } from "@/lib/decimal-math";
 import {
   DEFAULT_ITEMS,
   DEFAULT_SUPPLIERS,
@@ -190,6 +193,7 @@ export function SupplierBillPage() {
 
   // Other Charges & Adjustments & Manual Discount & Manual VAT & Tax
   const [otherCharges, setOtherCharges] = useState<number | "">(0);
+  const [vatDeductGlobal, setVatDeductGlobal] = useState<boolean>(false);
   const [adjustment, setAdjustment] = useState<number | "">(0);
   const [manualDiscount, setManualDiscount] = useState<number | "">("");
   const [manualVatAmount, setManualVatAmount] = useState<number | "">("");
@@ -564,6 +568,12 @@ export function SupplierBillPage() {
     setManualDiscount(bill.discount ?? 0);
     setManualVatAmount(bill.vat ?? 0);
     setBillItems(bill.items || []);
+    setVatDeductGlobal(
+      Boolean(
+        (bill as any).vatDeductGlobal ??
+          (bill.items || []).some((i: any) => i.vatDeduct)
+      )
+    );
 
     const hasAuto = Boolean(
       bill.poNumber &&
@@ -790,7 +800,7 @@ export function SupplierBillPage() {
   // Update Service Item Line in Table
   const handleUpdateServiceItemLine = (
     id: string,
-    field: "currentBillQty" | "unitPrice" | "discount" | "vatRate" | "taxRate" | "specification",
+    field: "currentBillQty" | "unitPrice" | "discount" | "vatRate" | "taxRate" | "vatTaxType" | "specification",
     val: any
   ) => {
     if (formMode === "view") return;
@@ -802,12 +812,24 @@ export function SupplierBillPage() {
           const disc = field === "discount" ? Math.max(0, Number(val)) : item.discount;
           const vRate = field === "vatRate" ? Math.max(0, Number(val)) : (item.vatRate ?? 5);
           const tRate = field === "taxRate" ? Math.max(0, Number(val)) : (item.taxRate ?? 0);
+          const calcType: VatTaxCalculationType =
+            field === "vatTaxType"
+              ? val === "Include"
+                ? "Include"
+                : "Exclude"
+              : ((item as any).vatTaxType || "Exclude");
           const spec = field === "specification" ? String(val) : item.specification;
 
-          const base = qty * price;
-          const afterDisc = Math.max(0, base - disc);
-          const vat = (afterDisc * vRate) / 100;
-          const tax = (afterDisc * tRate) / 100;
+          const base = mulExact(qty, price);
+          const otherC = Math.max(0, Number((item as any).otherCharges) || 0);
+          const calc = calculatePoWoLineAmounts({
+            baseAmount: base,
+            vatRate: vRate,
+            taxRate: tRate,
+            discount: disc,
+            otherCharges: otherC,
+            calculationType: calcType,
+          });
 
           return {
             ...item,
@@ -815,11 +837,12 @@ export function SupplierBillPage() {
             unitPrice: price,
             discount: disc,
             vatRate: vRate,
-            vatAmount: vat,
+            vatAmount: calc.vatAmount,
             taxRate: tRate,
-            taxAmount: tax,
+            taxAmount: calc.taxAmount,
+            vatTaxType: calcType,
             specification: spec,
-            lineAmount: afterDisc + vat + tax,
+            lineAmount: calc.lineTotal,
           };
         }
         return item;
@@ -1071,25 +1094,66 @@ export function SupplierBillPage() {
     }
   };
 
+  const handleToggleGlobalVatDeduct = (checked: boolean) => {
+    if (formMode === "view") return;
+    setVatDeductGlobal(checked);
+    setBillItems((prev) => prev.map((it) => ({ ...it, vatDeduct: checked })));
+  };
+
+  const handleUpdateItemVatTaxType = (id: string, calcType: VatTaxCalculationType) => {
+    if (formMode === "view") return;
+    setBillItems((prev) =>
+      prev.map((item) => {
+        if (item.id === id) {
+          const base = mulExact(item.currentBillQty, item.unitPrice);
+          const vRate = item.vatRate ?? 5;
+          const tRate = item.taxRate ?? 0;
+          const otherC = Math.max(0, Number((item as any).otherCharges) || 0);
+          const calc = calculatePoWoLineAmounts({
+            baseAmount: base,
+            vatRate: vRate,
+            taxRate: tRate,
+            discount: item.discount,
+            otherCharges: otherC,
+            calculationType: calcType,
+          });
+          return {
+            ...item,
+            vatTaxType: calcType,
+            vatAmount: calc.vatAmount,
+            taxAmount: calc.taxAmount,
+            lineAmount: calc.lineTotal,
+          };
+        }
+        return item;
+      })
+    );
+  };
+
   const handleUpdateItemDiscount = (id: string, newDiscount: number) => {
     if (formMode === "view") return;
     setBillItems((prev) =>
       prev.map((item) => {
         if (item.id === id) {
           const disc = Math.max(0, Number(newDiscount) || 0);
-          const base = item.currentBillQty * item.unitPrice;
-          const afterDisc = Math.max(0, base - disc);
+          const base = mulExact(item.currentBillQty, item.unitPrice);
           const vRate = item.vatRate ?? 5;
           const tRate = item.taxRate ?? 0;
-          const vat = (afterDisc * vRate) / 100;
-          const tax = (afterDisc * tRate) / 100;
           const otherC = Math.max(0, Number((item as any).otherCharges) || 0);
+          const calc = calculatePoWoLineAmounts({
+            baseAmount: base,
+            vatRate: vRate,
+            taxRate: tRate,
+            discount: disc,
+            otherCharges: otherC,
+            calculationType: (item as any).vatTaxType || "Exclude",
+          });
           return {
             ...item,
             discount: disc,
-            vatAmount: vat,
-            taxAmount: tax,
-            lineAmount: afterDisc + vat + tax + otherC,
+            vatAmount: calc.vatAmount,
+            taxAmount: calc.taxAmount,
+            lineAmount: calc.lineTotal,
           };
         }
         return item;
@@ -1103,15 +1167,23 @@ export function SupplierBillPage() {
       prev.map((item) => {
         if (item.id === id) {
           const vRate = Math.max(0, Number(newVatRate) || 0);
-          const base = item.currentBillQty * item.unitPrice;
-          const afterDisc = Math.max(0, base - item.discount);
-          const vat = (afterDisc * vRate) / 100;
+          const base = mulExact(item.currentBillQty, item.unitPrice);
+          const tRate = item.taxRate ?? 0;
           const otherC = Math.max(0, Number((item as any).otherCharges) || 0);
+          const calc = calculatePoWoLineAmounts({
+            baseAmount: base,
+            vatRate: vRate,
+            taxRate: tRate,
+            discount: item.discount,
+            otherCharges: otherC,
+            calculationType: (item as any).vatTaxType || "Exclude",
+          });
           return {
             ...item,
             vatRate: vRate,
-            vatAmount: vat,
-            lineAmount: afterDisc + vat + (item.taxAmount ?? 0) + otherC,
+            vatAmount: calc.vatAmount,
+            taxAmount: calc.taxAmount,
+            lineAmount: calc.lineTotal,
           };
         }
         return item;
@@ -1135,19 +1207,24 @@ export function SupplierBillPage() {
           }
           if (newQty < 0) newQty = 0;
 
-          const base = newQty * item.unitPrice;
-          const afterDisc = Math.max(0, base - item.discount);
+          const base = mulExact(newQty, item.unitPrice);
           const vatRate = item.vatRate ?? 5;
           const taxRate = item.taxRate ?? 0;
-          const vat = (afterDisc * vatRate) / 100;
-          const tax = (afterDisc * taxRate) / 100;
           const otherC = Math.max(0, Number((item as any).otherCharges) || 0);
+          const calc = calculatePoWoLineAmounts({
+            baseAmount: base,
+            vatRate,
+            taxRate,
+            discount: item.discount,
+            otherCharges: otherC,
+            calculationType: (item as any).vatTaxType || "Exclude",
+          });
           return {
             ...item,
             currentBillQty: newQty,
-            vatAmount: vat,
-            taxAmount: tax,
-            lineAmount: afterDisc + vat + tax + otherC,
+            vatAmount: calc.vatAmount,
+            taxAmount: calc.taxAmount,
+            lineAmount: calc.lineTotal,
           };
         }
         return item;
@@ -1161,16 +1238,24 @@ export function SupplierBillPage() {
     setBillItems((prev) =>
       prev.map((item) => {
         if (item.id === id) {
-          const base = item.currentBillQty * item.unitPrice;
-          const afterDisc = Math.max(0, base - item.discount);
+          const base = mulExact(item.currentBillQty, item.unitPrice);
+          const vRate = item.vatRate ?? 5;
           const taxRate = Math.max(0, newTaxRate);
-          const tax = (afterDisc * taxRate) / 100;
           const otherC = Math.max(0, Number((item as any).otherCharges) || 0);
+          const calc = calculatePoWoLineAmounts({
+            baseAmount: base,
+            vatRate: vRate,
+            taxRate,
+            discount: item.discount,
+            otherCharges: otherC,
+            calculationType: (item as any).vatTaxType || "Exclude",
+          });
           return {
             ...item,
             taxRate,
-            taxAmount: tax,
-            lineAmount: afterDisc + item.vatAmount + tax + otherC,
+            vatAmount: calc.vatAmount,
+            taxAmount: calc.taxAmount,
+            lineAmount: calc.lineTotal,
           };
         }
         return item;
@@ -1184,13 +1269,23 @@ export function SupplierBillPage() {
       prev.map((item) => {
         if (item.id === id) {
           const otherC = Math.max(0, Number(newOtherCharges) || 0);
-          const base = item.currentBillQty * item.unitPrice;
-          const afterDisc = Math.max(0, base - item.discount);
-          const tax = item.taxAmount ?? 0;
+          const base = mulExact(item.currentBillQty, item.unitPrice);
+          const vRate = item.vatRate ?? 5;
+          const tRate = item.taxRate ?? 0;
+          const calc = calculatePoWoLineAmounts({
+            baseAmount: base,
+            vatRate: vRate,
+            taxRate: tRate,
+            discount: item.discount,
+            otherCharges: otherC,
+            calculationType: (item as any).vatTaxType || "Exclude",
+          });
           return {
             ...item,
             otherCharges: otherC,
-            lineAmount: afterDisc + item.vatAmount + tax + otherC,
+            vatAmount: calc.vatAmount,
+            taxAmount: calc.taxAmount,
+            lineAmount: calc.lineTotal,
           };
         }
         return item;
@@ -1202,16 +1297,30 @@ export function SupplierBillPage() {
   // Item-level Tax & Other Charges carried forward + any manual adjustments
   const summary = useMemo(() => {
     let sub = 0;
+    let itemTotal = 0;
     let autoItemsDisc = 0;
     let autoItemsVat = 0;
     let autoItemsTax = 0;
     let autoItemsOther = 0;
+    let itemsGrandTotal = 0;
     billItems.forEach((i) => {
-      sub += i.currentBillQty * i.unitPrice;
-      autoItemsDisc += i.discount;
-      autoItemsVat += i.vatAmount;
-      autoItemsTax += i.taxAmount ?? 0;
-      autoItemsOther += Number((i as any).otherCharges) || 0;
+      const base = mulExact(i.currentBillQty, i.unitPrice);
+      const otherC = Number((i as any).otherCharges) || 0;
+      const calc = calculatePoWoLineAmounts({
+        baseAmount: base,
+        vatRate: i.vatRate ?? 5,
+        taxRate: i.taxRate ?? 0,
+        discount: i.discount || 0,
+        otherCharges: otherC,
+        calculationType: (i as any).vatTaxType || "Exclude",
+      });
+      sub += calc.baseAmount;
+      itemTotal += Math.max(0, subExact(base, i.discount || 0));
+      autoItemsDisc += i.discount || 0;
+      autoItemsVat += calc.vatAmount;
+      autoItemsTax += calc.taxAmount;
+      autoItemsOther += otherC;
+      itemsGrandTotal += calc.lineTotal;
     });
 
     const extraDisc = manualDiscount !== "" ? Math.max(0, Number(manualDiscount)) : 0;
@@ -1220,19 +1329,29 @@ export function SupplierBillPage() {
     const vat = autoItemsVat + extraVat;
     const tax = autoItemsTax + (taxAmount !== "" ? Math.max(0, Number(taxAmount)) : 0);
     const others = autoItemsOther + Math.max(0, Number(otherCharges) || 0);
+    const manualOthers = Math.max(0, Number(otherCharges) || 0);
+    const manualTax = taxAmount !== "" ? Math.max(0, Number(taxAmount)) : 0;
     const adj = Number(adjustment) || 0;
     const exchangeDeduction = exchangeItems.reduce(
       (sum, item) => sum + Math.max(0, Number(item.value) || 0),
       0
     );
-    const net = Math.max(0, sub - disc + vat + tax + others + adj - exchangeDeduction);
+    const vatDeductTotal = vatDeductGlobal ? autoItemsVat : 0;
+    const taxDeductTotal = autoItemsTax;
+    const net = Math.max(
+      0,
+      itemsGrandTotal - extraDisc + extraVat + manualTax + manualOthers + adj - exchangeDeduction
+    );
     const round = Math.round(net) - net;
 
     return {
       subtotal: sub,
+      itemTotal,
       discount: disc,
       vat: vat,
       tax: tax,
+      vatDeductTotal,
+      taxDeductTotal,
       autoItemsTax: autoItemsTax,
       otherCharges: others,
       exchangeDeduction,
@@ -1240,7 +1359,7 @@ export function SupplierBillPage() {
       netBillAmount: Math.round(net),
       roundOff: round,
     };
-  }, [billItems, otherCharges, adjustment, manualDiscount, manualVatAmount, taxAmount, exchangeItems]);
+  }, [billItems, vatDeductGlobal, otherCharges, adjustment, manualDiscount, manualVatAmount, taxAmount, exchangeItems]);
 
   // Save / Submit Bill
   const handleSubmitBill = (approvalStatus: SupplierBill["approvalStatus"]) => {
@@ -1312,9 +1431,13 @@ export function SupplierBillPage() {
               supplierBillDate,
               currency,
               subtotal: summary.subtotal,
+              itemTotal: summary.itemTotal,
               discount: summary.discount,
               vat: summary.vat,
               tax: summary.tax,
+              vatDeductGlobal,
+              vatDeductTotal: summary.vatDeductTotal,
+              taxDeductTotal: summary.taxDeductTotal,
               otherCharges: summary.otherCharges,
               otherChargeServiceItemIds: selectedServiceItemIds,
               exchangeAvailable,
@@ -1356,9 +1479,13 @@ export function SupplierBillPage() {
       supplierBillDate,
       currency,
       subtotal: summary.subtotal,
+      itemTotal: summary.itemTotal,
       discount: summary.discount,
       vat: summary.vat,
       tax: summary.tax,
+      vatDeductGlobal,
+      vatDeductTotal: summary.vatDeductTotal,
+      taxDeductTotal: summary.taxDeductTotal,
       otherCharges: summary.otherCharges,
       otherChargeServiceItemIds: selectedServiceItemIds,
       otherChargesBreakdown: selectedServiceItemIds.map((id) => {
@@ -2071,9 +2198,39 @@ export function SupplierBillPage() {
                           Unit Rate (৳)*
                         </th>
                         <th className="py-2.5 px-3 text-right font-bold w-24">Discount (৳)</th>
-                        <th className="py-2.5 px-3 text-right font-bold">VAT</th>
-                        <th className="py-2.5 px-3 text-right font-bold text-amber-600">Tax</th>
+                        <th className="py-2.5 px-3 text-center font-bold w-24">VAT Type</th>
+                        <th className="py-2.5 px-3 text-right font-bold">
+                          <div className="flex flex-col items-end gap-0.5">
+                            <span>VAT</span>
+                            <label className="inline-flex items-center gap-1 text-[9.5px] font-semibold text-blue-700 dark:text-blue-300 normal-case cursor-pointer select-none">
+                              <input
+                                type="checkbox"
+                                checked={vatDeductGlobal}
+                                disabled={isReadOnly}
+                                onChange={(e) => handleToggleGlobalVatDeduct(e.target.checked)}
+                                className="size-3 accent-blue-600 rounded cursor-pointer disabled:opacity-60"
+                              />
+                              <span>VAT Deduct</span>
+                            </label>
+                          </div>
+                        </th>
+                        <th className="py-2.5 px-3 text-right font-bold text-amber-600">
+                          <div className="flex flex-col items-end gap-0.5">
+                            <span>Tax</span>
+                            <label className="inline-flex items-center gap-1 text-[9.5px] font-semibold text-amber-700 dark:text-amber-300 normal-case select-none">
+                              <input
+                                type="checkbox"
+                                checked={true}
+                                disabled
+                                readOnly
+                                className="size-3 accent-amber-600 rounded cursor-not-allowed"
+                              />
+                              <span>TAX Deduct</span>
+                            </label>
+                          </div>
+                        </th>
                         <th className="py-2.5 px-3 text-right font-bold">Other Charges (৳)</th>
+                        <th className="py-2.5 px-3 text-right font-bold">Item Amount (৳)</th>
                         <th className="py-2.5 px-3 text-right font-bold">Line Total (৳)</th>
                         {!isReadOnly && (
                           <th className="py-2.5 px-2 text-center w-12 font-bold">Action</th>
@@ -2159,6 +2316,28 @@ export function SupplierBillPage() {
                               />
                             )}
                           </td>
+                          <td className="py-2 px-3 text-center">
+                            {isReadOnly ? (
+                              <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                                ((item as any).vatTaxType || "Exclude") === "Include"
+                                  ? "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300"
+                                  : "bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300"
+                              }`}>
+                                {(item as any).vatTaxType || "Exclude"}
+                              </span>
+                            ) : (
+                              <select
+                                value={(item as any).vatTaxType || "Exclude"}
+                                onChange={(e) =>
+                                  handleUpdateServiceItemLine(item.id, "vatTaxType", e.target.value as VatTaxCalculationType)
+                                }
+                                className="w-22 h-7 px-1.5 bg-background border border-border rounded text-[11px] font-semibold outline-none focus:border-amber-500"
+                              >
+                                <option value="Exclude">Exclude</option>
+                                <option value="Include">Include</option>
+                              </select>
+                            )}
+                          </td>
                           <td className="py-2 px-3 text-right font-mono">
                             {isReadOnly ? (
                               <>
@@ -2238,6 +2417,9 @@ export function SupplierBillPage() {
                               />
                             )}
                           </td>
+                          <td className="py-2 px-3 text-right font-mono font-semibold text-slate-700 dark:text-slate-300">
+                            ৳ {Math.max(0, subExact(mulExact(item.currentBillQty, item.unitPrice), item.discount || 0)).toLocaleString()}
+                          </td>
                           <td className="py-2 px-3 text-right font-mono font-bold text-foreground">
                             ৳ {item.lineAmount.toLocaleString()}
                           </td>
@@ -2257,7 +2439,7 @@ export function SupplierBillPage() {
                       ))}
                       {billItems.length === 0 && (
                         <tr>
-                          <td colSpan={10} className="py-10 text-center text-muted-foreground text-xs">
+                          <td colSpan={12} className="py-10 text-center text-muted-foreground text-xs">
                             <div className="flex flex-col items-center justify-center gap-2">
                               <Layers className="size-8 text-muted-foreground/40" />
                               <span className="font-semibold text-foreground">No service items added to this bill yet.</span>
@@ -2295,9 +2477,39 @@ export function SupplierBillPage() {
                         </th>
                         <th className="py-2.5 px-3 text-right font-bold">Unit Price (৳)</th>
                         <th className="py-2.5 px-3 text-right font-bold">Discount (৳)</th>
-                        <th className="py-2.5 px-3 text-right font-bold">VAT</th>
-                        <th className="py-2.5 px-3 text-right font-bold text-amber-600">Tax</th>
+                        <th className="py-2.5 px-3 text-center font-bold w-24">VAT Type</th>
+                        <th className="py-2.5 px-3 text-right font-bold">
+                          <div className="flex flex-col items-end gap-0.5">
+                            <span>VAT</span>
+                            <label className="inline-flex items-center gap-1 text-[9.5px] font-semibold text-blue-700 dark:text-blue-300 normal-case cursor-pointer select-none">
+                              <input
+                                type="checkbox"
+                                checked={vatDeductGlobal}
+                                disabled={isReadOnly}
+                                onChange={(e) => handleToggleGlobalVatDeduct(e.target.checked)}
+                                className="size-3 accent-blue-600 rounded cursor-pointer disabled:opacity-60"
+                              />
+                              <span>VAT Deduct</span>
+                            </label>
+                          </div>
+                        </th>
+                        <th className="py-2.5 px-3 text-right font-bold text-amber-600">
+                          <div className="flex flex-col items-end gap-0.5">
+                            <span>Tax</span>
+                            <label className="inline-flex items-center gap-1 text-[9.5px] font-semibold text-amber-700 dark:text-amber-300 normal-case select-none">
+                              <input
+                                type="checkbox"
+                                checked={true}
+                                disabled
+                                readOnly
+                                className="size-3 accent-amber-600 rounded cursor-not-allowed"
+                              />
+                              <span>TAX Deduct</span>
+                            </label>
+                          </div>
+                        </th>
                         <th className="py-2.5 px-3 text-right font-bold">Other Charges (৳)</th>
+                        <th className="py-2.5 px-3 text-right font-bold">Item Amount (৳)</th>
                         <th className="py-2.5 px-3 text-right font-bold">Line Total (৳)</th>
                         {!isReadOnly && (
                           <th className="py-2.5 px-3 text-center w-12 font-bold">Action</th>
@@ -2365,6 +2577,28 @@ export function SupplierBillPage() {
                                 }
                                 className="w-20 text-right font-mono px-2 py-1 bg-background border border-border rounded focus:border-amber-500 outline-none text-xs text-rose-600"
                               />
+                            )}
+                          </td>
+                          <td className="py-2 px-3 text-center">
+                            {isReadOnly ? (
+                              <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                                ((item as any).vatTaxType || "Exclude") === "Include"
+                                  ? "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300"
+                                  : "bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300"
+                              }`}>
+                                {(item as any).vatTaxType || "Exclude"}
+                              </span>
+                            ) : (
+                              <select
+                                value={(item as any).vatTaxType || "Exclude"}
+                                onChange={(e) =>
+                                  handleUpdateItemVatTaxType(item.id, e.target.value as VatTaxCalculationType)
+                                }
+                                className="w-22 h-7 px-1.5 bg-background border border-border rounded text-[11px] font-semibold outline-none focus:border-amber-500"
+                              >
+                                <option value="Exclude">Exclude</option>
+                                <option value="Include">Include</option>
+                              </select>
                             )}
                           </td>
                           <td className="py-2 px-3 text-right font-mono">
@@ -2446,6 +2680,9 @@ export function SupplierBillPage() {
                               />
                             )}
                           </td>
+                          <td className="py-2 px-3 text-right font-mono font-semibold text-slate-700 dark:text-slate-300">
+                            ৳ {Math.max(0, subExact(mulExact(item.currentBillQty, item.unitPrice), item.discount || 0)).toLocaleString()}
+                          </td>
                           <td className="py-2 px-3 text-right font-mono font-bold text-foreground">
                             ৳ {item.lineAmount.toLocaleString()}
                           </td>
@@ -2465,7 +2702,7 @@ export function SupplierBillPage() {
                       ))}
                       {billItems.length === 0 && (
                         <tr>
-                          <td colSpan={isReadOnly ? 12 : 13} className="py-8 text-center text-muted-foreground text-xs">
+                          <td colSpan={isReadOnly ? 14 : 15} className="py-8 text-center text-muted-foreground text-xs">
                             No items found for the selected MRRs.
                           </td>
                         </tr>
@@ -2851,9 +3088,9 @@ export function SupplierBillPage() {
               {/* Financial Calculation Box */}
               <div className="p-4 rounded-xl bg-muted/30 border border-border space-y-2.5 text-xs">
                 <div className="flex justify-between items-center text-muted-foreground">
-                  <span>Subtotal</span>
+                  <span>Item Total</span>
                   <span className="font-mono font-bold text-foreground">
-                    ৳ {summary.subtotal.toLocaleString()}
+                    ৳ {summary.itemTotal.toLocaleString()}
                   </span>
                 </div>
                 <div className="flex justify-between items-center text-muted-foreground">
@@ -2866,14 +3103,26 @@ export function SupplierBillPage() {
                 <div className="flex justify-between items-center text-muted-foreground">
                   <span>VAT</span>
                   <span className="font-mono font-bold text-foreground">
-                    + ৳ {summary.vat.toLocaleString()}
+                    ৳ {summary.vat.toLocaleString()}
+                  </span>
+                </div>
+                <div className="flex justify-between items-center text-sky-700 dark:text-sky-300">
+                  <span>VAT Deduct</span>
+                  <span className="font-mono font-bold">
+                    ৳ {summary.vatDeductTotal.toLocaleString()}
                   </span>
                 </div>
                 {/* Tax Field beside VAT and Total */}
                 <div className="flex justify-between items-center text-muted-foreground">
                   <span>Tax</span>
                   <span className="font-mono font-bold text-amber-600 dark:text-amber-400">
-                    + ৳ {summary.tax.toLocaleString()}
+                    ৳ {summary.tax.toLocaleString()}
+                  </span>
+                </div>
+                <div className="flex justify-between items-center text-orange-700 dark:text-orange-300">
+                  <span>TAX Deduct</span>
+                  <span className="font-mono font-bold">
+                    ৳ {summary.taxDeductTotal.toLocaleString()}
                   </span>
                 </div>
                 <div className="flex justify-between items-center text-muted-foreground">

@@ -4,6 +4,61 @@
 
 import { getStoredData, setStoredData, DEFAULT_ITEMS, DEFAULT_WAREHOUSES, DEFAULT_SUPPLIERS } from "./procurement-master-data";
 import { DEFAULT_PURCHASE_REQUISITIONS, DEFAULT_COMPARATIVE_STATEMENTS } from "./procurement-requisition-data";
+import { divExact, mulExact, subExact } from "./decimal-math";
+
+export type VatTaxCalculationType = "Exclude" | "Include";
+
+export function calculatePoWoLineAmounts(params: {
+  baseAmount: number;
+  vatRate: number;
+  taxRate: number;
+  discount?: number;
+  otherCharges?: number;
+  calculationType?: VatTaxCalculationType;
+}) {
+  const base = Number(params.baseAmount) || 0;
+  const vatR = Number(params.vatRate) || 0;
+  const taxR = Number(params.taxRate) || 0;
+  const disc = Number(params.discount) || 0;
+  const other = Number(params.otherCharges) || 0;
+  const calcType: VatTaxCalculationType =
+    params.calculationType === "Include" ? "Include" : "Exclude";
+
+  const addExact = (a: number, b: number) => subExact(a, -b);
+  const taxable = Math.max(0, subExact(base, disc));
+  const vatAmount = divExact(mulExact(taxable, vatR), 100);
+
+  if (calcType === "Include") {
+    const remainingAmount = subExact(taxable, vatAmount);
+    const taxAmount = divExact(mulExact(remainingAmount, taxR), 100);
+    const lineTotal = addExact(
+      subExact(subExact(taxable, vatAmount), taxAmount),
+      other
+    );
+    return {
+      baseAmount: base,
+      taxableAmount: taxable,
+      vatAmount,
+      taxAmount,
+      lineTotal,
+      calculationType: calcType,
+    };
+  }
+
+  const taxAmount = divExact(mulExact(taxable, taxR), 100);
+  const lineTotal = addExact(
+    addExact(addExact(taxable, vatAmount), taxAmount),
+    other
+  );
+  return {
+    baseAmount: base,
+    taxableAmount: taxable,
+    vatAmount,
+    taxAmount,
+    lineTotal,
+    calculationType: calcType,
+  };
+}
 
 // -------------------------------------------------------------
 // 1. PURCHASE ORDER / WORK ORDER TYPES
@@ -37,6 +92,10 @@ export interface POItem {
   vatAmount: number;
   taxRate?: number; // Item-wise Tax %
   taxAmount?: number; // Item-wise Tax Amount
+  vatTaxType?: VatTaxCalculationType;
+  vatDeduct?: boolean;
+  taxDeduct?: boolean;
+  otherCharges?: number;
   lineTotal: number;
   remarks?: string;
 }
@@ -58,6 +117,10 @@ export interface WOServiceItem {
   vatAmount?: number;
   taxRate?: number; // Item-wise Tax %
   taxAmount?: number; // Item-wise Tax Amount
+  vatTaxType?: VatTaxCalculationType;
+  vatDeduct?: boolean;
+  taxDeduct?: boolean;
+  otherCharges?: number;
   lineTotal: number;
   serviceStartDate: string;
   serviceEndDate: string;
@@ -127,6 +190,9 @@ export interface PurchaseOrder {
   discountTotal: number;
   vatTotal: number;
   taxTotal?: number; // Total Tax Amount
+  vatDeductGlobal?: boolean;
+  vatDeductTotal?: number;
+  taxDeductTotal?: number;
   grandTotal: number;
   // Terms & Conditions
   termsAndConditions: string;
@@ -261,6 +327,9 @@ export interface SupplierBillItem {
   vatAmount: number;
   taxRate?: number;
   taxAmount?: number;
+  vatTaxType?: VatTaxCalculationType;
+  vatDeduct?: boolean;
+  otherCharges?: number;
   lineAmount: number;
 }
 
@@ -281,6 +350,10 @@ export interface SupplierBill {
   discount: number;
   vat: number;
   tax?: number; // Tax / AIT
+  vatDeductGlobal?: boolean;
+  vatDeductTotal?: number;
+  taxDeductTotal?: number;
+  itemTotal?: number;
   otherCharges: number;
   otherChargeServiceItemIds?: string[];
   otherChargesBreakdown?: { id: string; name: string; code?: string; amount: number }[];
@@ -2067,6 +2140,22 @@ export interface DirectMRRRecord {
     rejectedQuantity: number;
     remarks?: string;
     warranties?: ItemWarrantyDetail[];
+  }>;
+  focEnabled?: boolean;
+  totalFocQuantity?: number;
+  focItems?: Array<{
+    id: string;
+    sl: number;
+    itemCode: string;
+    itemName: string;
+    specification?: string;
+    brand?: string;
+    origin?: string;
+    uom: string;
+    unitPrice: number;
+    focQuantity: number;
+    batchNumber?: string;
+    location?: string;
   }>;
   attachments?: Array<{
     name?: string;

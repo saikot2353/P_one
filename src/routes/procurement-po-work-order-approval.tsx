@@ -671,9 +671,42 @@ export function PurchaseOrderWorkOrderApprovalPage() {
                           <th className="py-2.5 px-3 w-28 text-right font-bold">Unit Price</th>
                           <th className="py-2.5 px-3 w-32 text-right font-bold">Price Variance (%)</th>
                           <th className="py-2.5 px-3 w-20 text-right font-bold">Discount</th>
-                          <th className="py-2.5 px-3 w-20 text-right font-bold">VAT</th>
-                          <th className="py-2.5 px-3 w-20 text-right font-bold">Tax</th>
+                          <th className="py-2.5 px-3 w-20 text-center font-bold">VAT Type</th>
+                          <th className="py-2.5 px-3 w-28 text-right font-bold">
+                            <div className="flex flex-col items-end gap-0.5">
+                              <span>VAT</span>
+                              <label className="inline-flex items-center gap-1 text-[9px] font-semibold text-blue-700 dark:text-blue-300 normal-case">
+                                <input
+                                  type="checkbox"
+                                  checked={Boolean(
+                                    (selectedOrder as any).vatDeductGlobal ??
+                                      currentPoItems.some((i: any) => i.vatDeduct)
+                                  )}
+                                  disabled
+                                  readOnly
+                                  className="size-3 accent-blue-600 rounded"
+                                />
+                                <span>VAT Deduct</span>
+                              </label>
+                            </div>
+                          </th>
+                          <th className="py-2.5 px-3 w-28 text-right font-bold">
+                            <div className="flex flex-col items-end gap-0.5">
+                              <span>Tax</span>
+                              <label className="inline-flex items-center gap-1 text-[9px] font-semibold text-amber-700 dark:text-amber-300 normal-case">
+                                <input
+                                  type="checkbox"
+                                  checked={true}
+                                  disabled
+                                  readOnly
+                                  className="size-3 accent-amber-600 rounded"
+                                />
+                                <span>TAX Deduct</span>
+                              </label>
+                            </div>
+                          </th>
                           <th className="py-2.5 px-3 w-24 text-right font-bold">Other Charges</th>
+                          <th className="py-2.5 px-3 w-28 text-right font-bold">Item Amount (৳)</th>
                           <th className="py-2.5 px-3 w-28 text-right font-bold">Total Amount</th>
                         </tr>
                       </thead>
@@ -786,6 +819,15 @@ export function PurchaseOrderWorkOrderApprovalPage() {
                               <td className="py-2 px-3 text-right font-mono text-rose-600 whitespace-nowrap">
                                 {item.discount ? `-৳${Number(item.discount).toLocaleString()}` : "৳0"}
                               </td>
+                              <td className="py-2 px-3 text-center whitespace-nowrap">
+                                <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                                  ((item as any).vatTaxType || "Exclude") === "Include"
+                                    ? "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300"
+                                    : "bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300"
+                                }`}>
+                                  {(item as any).vatTaxType || "Exclude"}
+                                </span>
+                              </td>
                               <td className="py-2 px-3 text-right font-mono text-muted-foreground whitespace-nowrap">
                                 {item.vatRate ? `${item.vatRate}% (৳${(item.vatAmount || 0).toLocaleString()})` : "—"}
                               </td>
@@ -795,6 +837,14 @@ export function PurchaseOrderWorkOrderApprovalPage() {
                               <td className="py-2 px-3 text-right font-mono text-muted-foreground whitespace-nowrap">
                                 ৳{((item as any).otherCharges || 0).toLocaleString()}
                               </td>
+                              <td className="py-2 px-3 text-right font-mono font-semibold text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                                ৳{Math.max(
+                                  0,
+                                  (item.equivalentBaseQty ?? item.orderedQuantity * (item.conversionFactor || 1)) *
+                                    (item.unitPrice || 0) -
+                                    (item.discount || 0)
+                                ).toLocaleString()}
+                              </td>
                               <td className="py-2 px-3 text-right font-mono font-bold text-foreground whitespace-nowrap">
                                 ৳{item.lineTotal.toLocaleString()}
                               </td>
@@ -803,7 +853,7 @@ export function PurchaseOrderWorkOrderApprovalPage() {
                         })}
                         {currentPoItems.length === 0 && (
                           <tr>
-                            <td colSpan={17} className="py-8 text-center text-xs text-muted-foreground">
+                            <td colSpan={19} className="py-8 text-center text-xs text-muted-foreground">
                               No Material items recorded for this Purchase Order.
                             </td>
                           </tr>
@@ -824,9 +874,42 @@ export function PurchaseOrderWorkOrderApprovalPage() {
                           <th className="py-2.5 px-3 text-right w-24 font-bold">Work Qty</th>
                           <th className="py-2.5 px-3 text-right min-w-[110px] w-28 font-bold">Unit Rate (৳)</th>
                           <th className="py-2.5 px-3 text-right min-w-[120px] font-bold">Price Variance (%)</th>
-                          <th className="py-2.5 px-3 text-right min-w-[80px] w-20 font-bold">VAT (%)</th>
-                          <th className="py-2.5 px-3 text-right min-w-[80px] w-20 font-bold">Tax (%)</th>
+                          <th className="py-2.5 px-3 text-center min-w-[85px] w-20 font-bold">VAT Type</th>
+                          <th className="py-2.5 px-3 text-right min-w-[115px] w-28 font-bold">
+                            <div className="flex flex-col items-end gap-0.5">
+                              <span>VAT (%)</span>
+                              <label className="inline-flex items-center gap-1 text-[9px] font-semibold text-blue-700 dark:text-blue-300 normal-case">
+                                <input
+                                  type="checkbox"
+                                  checked={Boolean(
+                                    (selectedOrder as any).vatDeductGlobal ??
+                                      currentWoItems.some((i: any) => i.vatDeduct)
+                                  )}
+                                  disabled
+                                  readOnly
+                                  className="size-3 accent-blue-600 rounded"
+                                />
+                                <span>VAT Deduct</span>
+                              </label>
+                            </div>
+                          </th>
+                          <th className="py-2.5 px-3 text-right min-w-[115px] w-28 font-bold">
+                            <div className="flex flex-col items-end gap-0.5">
+                              <span>Tax (%)</span>
+                              <label className="inline-flex items-center gap-1 text-[9px] font-semibold text-amber-700 dark:text-amber-300 normal-case">
+                                <input
+                                  type="checkbox"
+                                  checked={true}
+                                  disabled
+                                  readOnly
+                                  className="size-3 accent-amber-600 rounded"
+                                />
+                                <span>TAX Deduct</span>
+                              </label>
+                            </div>
+                          </th>
                           <th className="py-2.5 px-3 text-right min-w-[100px] w-24 font-bold">Other Charges</th>
+                          <th className="py-2.5 px-3 text-right min-w-[115px] w-28 font-bold">Item Amount (৳)</th>
                           <th className="py-2.5 px-3 text-right w-28 font-bold">Total (৳)</th>
                         </tr>
                       </thead>
@@ -921,6 +1004,15 @@ export function PurchaseOrderWorkOrderApprovalPage() {
                                 );
                               })()}
                             </td>
+                            <td className="py-2.5 px-2 text-center whitespace-nowrap">
+                              <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                                ((item as any).vatTaxType || "Exclude") === "Include"
+                                  ? "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300"
+                                  : "bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300"
+                              }`}>
+                                {(item as any).vatTaxType || "Exclude"}
+                              </span>
+                            </td>
                             <td className="py-2.5 px-2 text-right font-mono font-bold text-blue-600 dark:text-blue-400">
                               {item.vatRate != null ? `${item.vatRate}%` : "5%"}
                             </td>
@@ -930,6 +1022,9 @@ export function PurchaseOrderWorkOrderApprovalPage() {
                             <td className="py-2.5 px-2 text-right font-mono text-muted-foreground">
                               ৳{((item as any).otherCharges || 0).toLocaleString()}
                             </td>
+                            <td className="py-2.5 px-2 text-right font-mono font-semibold text-slate-700 dark:text-slate-300">
+                              ৳{((item.workOrderQuantity || 0) * (item.unitRate || 0)).toLocaleString()}
+                            </td>
                             <td className="py-2.5 px-3 text-right font-mono font-bold text-foreground">
                               ৳{(item.lineTotal || 0).toLocaleString()}
                             </td>
@@ -937,7 +1032,7 @@ export function PurchaseOrderWorkOrderApprovalPage() {
                         ))}
                         {currentWoItems.length === 0 && (
                           <tr>
-                            <td colSpan={12} className="py-8 text-center text-xs text-muted-foreground">
+                            <td colSpan={14} className="py-8 text-center text-xs text-muted-foreground">
                               No Service lines recorded for this Work Order.
                             </td>
                           </tr>
@@ -960,9 +1055,12 @@ export function PurchaseOrderWorkOrderApprovalPage() {
                     </span>
                     <span>•</span>
                     <span>
-                      Subtotal:{" "}
+                      Item Total:{" "}
                       <strong className="text-foreground font-mono">
-                        ৳{selectedOrder.subtotal.toLocaleString()}
+                        ৳{(selectedOrder.documentType === "Purchase Order"
+                          ? currentPoItems.reduce((s, it) => s + Math.max(0, ((it.equivalentBaseQty ?? it.orderedQuantity * (it.conversionFactor || 1)) * (it.unitPrice || 0)) - (it.discount || 0)), 0)
+                          : currentWoItems.reduce((s, it) => s + ((it.workOrderQuantity || 0) * (it.unitRate || 0)), 0)
+                        ).toLocaleString()}
                       </strong>
                     </span>
                     <span>•</span>
@@ -974,16 +1072,43 @@ export function PurchaseOrderWorkOrderApprovalPage() {
                     </span>
                     <span>•</span>
                     <span className="text-blue-600 dark:text-blue-400">
-                      Applicable VAT:{" "}
+                      Total VAT Amount:{" "}
                       <strong className="font-mono">
-                        +৳{selectedOrder.vatTotal.toLocaleString()}
+                        ৳{selectedOrder.vatTotal.toLocaleString()}
                       </strong>
                     </span>
                     <span>•</span>
                     <span className="text-amber-600 dark:text-amber-400">
-                      Applicable Tax:{" "}
+                      Total TAX Amount:{" "}
                       <strong className="font-mono">
-                        +৳{((selectedOrder as any).taxTotal || 0).toLocaleString()}
+                        ৳{((selectedOrder as any).taxTotal || 0).toLocaleString()}
+                      </strong>
+                    </span>
+                    <span>•</span>
+                    <span className="text-sky-700 dark:text-sky-300">
+                      VAT Deduct:{" "}
+                      <strong className="font-mono">
+                        ৳{(Boolean((selectedOrder as any).vatDeductGlobal ?? (selectedOrder.documentType === "Purchase Order" ? currentPoItems.some((i: any) => i.vatDeduct) : currentWoItems.some((i: any) => i.vatDeduct)))
+                          ? selectedOrder.vatTotal
+                          : 0
+                        ).toLocaleString()}
+                      </strong>
+                    </span>
+                    <span>•</span>
+                    <span className="text-orange-700 dark:text-orange-300">
+                      TAX Deduct:{" "}
+                      <strong className="font-mono">
+                        ৳{((selectedOrder as any).taxTotal || 0).toLocaleString()}
+                      </strong>
+                    </span>
+                    <span>•</span>
+                    <span className="text-indigo-600 dark:text-indigo-400">
+                      Other Charges:{" "}
+                      <strong className="font-mono">
+                        +৳{(selectedOrder.documentType === "Purchase Order"
+                          ? currentPoItems.reduce((s, it) => s + (Number((it as any).otherCharges) || 0), 0)
+                          : currentWoItems.reduce((s, it) => s + (Number((it as any).otherCharges) || 0), 0)
+                        ).toLocaleString()}
                       </strong>
                     </span>
                   </div>

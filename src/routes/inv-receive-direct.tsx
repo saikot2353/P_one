@@ -119,6 +119,21 @@ interface DirectMRRRow {
   warranties?: ItemWarrantyDetail[];
 }
 
+interface DirectMRRFocRow {
+  id: string;
+  sl: number;
+  itemCode: string;
+  itemName: string;
+  specification: string;
+  brand: string;
+  origin: string;
+  uom: string;
+  unitPrice: number;
+  focQuantity: number;
+  batchNumber?: string;
+  location?: string;
+}
+
 export function DirectMRRPage({
   searchParams: propSearchParams,
   approvalProps,
@@ -289,11 +304,103 @@ export function DirectMRRPage({
   const [activeLocationItemId, setActiveLocationItemId] = useState<string | null>(null);
   const [activeBatchItemId, setActiveBatchItemId] = useState<string | null>(null);
 
-  const handleOpenLocationModal = (item: DirectMRRRow) => {
+  // FOC (Free of Charge) Item Section State
+  const [focEnabled, setFocEnabled] = useState<boolean>(() =>
+    Boolean(loadedDirectMRR?.focEnabled || (loadedDirectMRR?.focItems && loadedDirectMRR.focItems.length > 0))
+  );
+  const [focItems, setFocItems] = useState<DirectMRRFocRow[]>(() => {
+    if (loadedDirectMRR?.focItems && loadedDirectMRR.focItems.length > 0) {
+      return loadedDirectMRR.focItems.map((it: any, idx: number) => ({
+        id: it.id || `foc-dm-${idx + 1}`,
+        sl: it.sl || idx + 1,
+        itemCode: it.itemCode,
+        itemName: it.itemName,
+        specification: it.specification || "",
+        brand: it.brand || "Local Standard",
+        origin: it.origin || "Bangladesh",
+        uom: it.uom || "PCS",
+        unitPrice: it.unitPrice ?? 0,
+        focQuantity: it.focQuantity ?? 1,
+        batchNumber: it.batchNumber || "",
+        location: it.location || "",
+      }));
+    }
+    return [];
+  });
+  const [focCategoryFilter, setFocCategoryFilter] = useState<string>("All");
+  const [focSearchQuery, setFocSearchQuery] = useState<string>("");
+  const [focDropdownOpen, setFocDropdownOpen] = useState<boolean>(false);
+
+  const focCategories = useMemo(() => {
+    const cats = new Set<string>();
+    DEFAULT_ITEMS.forEach((it: any) => {
+      const c = it.category || it.itemCategory || it.categoryName;
+      if (c) cats.add(c);
+    });
+    return Array.from(cats).sort();
+  }, []);
+
+  const filteredFocCatalogItems = useMemo(() => {
+    const q = focSearchQuery.toLowerCase().trim();
+    return DEFAULT_ITEMS.filter((item: any) => {
+      if (focCategoryFilter !== "All") {
+        const c = item.category || item.itemCategory || item.categoryName || "";
+        if (c !== focCategoryFilter) return false;
+      }
+      if (!q) return true;
+      return (
+        item.itemCode.toLowerCase().includes(q) ||
+        item.itemName.toLowerCase().includes(q) ||
+        (item.specification && item.specification.toLowerCase().includes(q))
+      );
+    });
+  }, [focCategoryFilter, focSearchQuery]);
+
+  const handleAddFocItem = (catalogItem: ItemProductMaster) => {
+    if (focItems.some((f) => f.itemCode === catalogItem.itemCode)) {
+      toast.info(`FOC item ${catalogItem.itemCode} is already added.`);
+      return;
+    }
+    const newFoc: DirectMRRFocRow = {
+      id: `foc-dm-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      sl: focItems.length + 1,
+      itemCode: catalogItem.itemCode,
+      itemName: catalogItem.itemName,
+      specification: catalogItem.specification || "Free of Charge Item",
+      brand: catalogItem.brand || "Local Standard",
+      origin: catalogItem.origin || "Bangladesh",
+      uom: catalogItem.stockUOM || "PCS",
+      unitPrice: Number((catalogItem as any).estimatedUnitPrice) || 0,
+      focQuantity: 1,
+      batchNumber: "",
+      location: "",
+    };
+    setFocItems((prev) => [...prev, newFoc]);
+    setFocSearchQuery("");
+    setFocDropdownOpen(false);
+    toast.success(`Added FOC item "${catalogItem.itemName}".`);
+  };
+
+  const handleUpdateFocItem = (id: string, field: "unitPrice" | "focQuantity", value: number) => {
+    setFocItems((prev) =>
+      prev.map((f) => (f.id === id ? { ...f, [field]: Math.max(0, Number(value) || 0) } : f))
+    );
+  };
+
+  const handleRemoveFocItem = (id: string) => {
+    setFocItems((prev) => prev.filter((f) => f.id !== id).map((it, idx) => ({ ...it, sl: idx + 1 })));
+  };
+
+  const totalFocQty = useMemo(() => {
+    if (!focEnabled) return 0;
+    return focItems.reduce((sum, f) => sum + (Number(f.focQuantity) || 0), 0);
+  }, [focEnabled, focItems]);
+
+  const handleOpenLocationModal = (item: DirectMRRRow | DirectMRRFocRow) => {
     setActiveLocationItemId(item.id);
   };
 
-  const handleOpenBatchModal = (item: DirectMRRRow) => {
+  const handleOpenBatchModal = (item: DirectMRRRow | DirectMRRFocRow) => {
     setActiveBatchItemId(item.id);
   };
 
@@ -687,6 +794,13 @@ export function DirectMRRPage({
         remarks: i.remarks,
         warranties: i.warranties,
       })),
+      ...(focEnabled && focItems.length > 0
+        ? {
+            focEnabled: true,
+            totalFocQty,
+            focItems: focItems.map((f) => ({ ...f })),
+          }
+        : {}),
     };
 
     // Update Direct MRR Record in stored list
@@ -732,6 +846,9 @@ export function DirectMRRPage({
         remarks: i.remarks,
         warranties: i.warranties,
       })),
+      focEnabled,
+      totalFocQuantity: totalFocQty,
+      focItems: focEnabled ? focItems.map((f) => ({ ...f })) : [],
       attachments: loadedDirectMRR?.attachments || [],
     };
 
@@ -1189,11 +1306,247 @@ export function DirectMRRPage({
             </div>
           </div>
 
+          {/* FOC Item Availability Toggle & Section */}
+          <div className="bg-card rounded-2xl border border-border/80 p-5 space-y-4 shadow-2xs">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <label className="inline-flex items-center gap-2.5 text-xs font-bold text-foreground cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={focEnabled}
+                  disabled={isViewMode}
+                  onChange={(e) => setFocEnabled(e.target.checked)}
+                  className="size-4 accent-teal-700 rounded cursor-pointer disabled:opacity-60"
+                />
+                <span>FOC Item Available?</span>
+              </label>
+              {focEnabled && (
+                <span className="text-xs text-muted-foreground font-medium">
+                  <strong className="text-teal-700 dark:text-teal-400 font-mono">{focItems.length}</strong> FOC item(s) •{" "}
+                  <strong className="text-teal-700 dark:text-teal-400 font-mono">{totalFocQty}</strong> Free Units (Non-payable)
+                </span>
+              )}
+            </div>
+
+            {focEnabled && (
+              <div className="space-y-4 pt-2 border-t border-border/60">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Sparkles className="size-4 text-teal-600" />
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-foreground">
+                      FOC (Free of Charge) Items &amp; Stock Verification
+                    </h3>
+                  </div>
+                  <span className="text-[11px] text-muted-foreground">
+                    {focItems.length} item(s) in FOC list
+                  </span>
+                </div>
+
+                {/* Searchable FOC Item Bar (matches reference screenshot) */}
+                {!isViewMode && (
+                  <div className="relative">
+                    <div className="bg-teal-800 rounded-xl p-1.5 flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shadow-sm">
+                      <div className="flex items-center gap-2 px-3 py-1.5 text-white font-bold text-xs shrink-0">
+                        <Search className="size-3.5" />
+                        <span>Search Item</span>
+                        <span className="text-teal-500/70 hidden sm:inline">|</span>
+                      </div>
+                      <select
+                        value={focCategoryFilter}
+                        onChange={(e) => setFocCategoryFilter(e.target.value)}
+                        className="h-9 px-3 rounded-lg bg-white text-slate-700 text-xs font-medium outline-none min-w-[170px]"
+                      >
+                        <option value="All">Select Item Category</option>
+                        {focCategories.map((c) => (
+                          <option key={c} value={c}>
+                            {c}
+                          </option>
+                        ))}
+                      </select>
+                      <div className="relative flex-1">
+                        <Search className="size-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                        <input
+                          type="text"
+                          value={focSearchQuery}
+                          onFocus={() => setFocDropdownOpen(true)}
+                          onChange={(e) => {
+                            setFocSearchQuery(e.target.value);
+                            setFocDropdownOpen(true);
+                          }}
+                          placeholder="Search by item code, name, or description..."
+                          className="w-full h-9 pl-9 pr-8 rounded-lg bg-white text-slate-800 text-xs font-medium outline-none placeholder:text-slate-400"
+                        />
+                        {focDropdownOpen && (
+                          <button
+                            type="button"
+                            onClick={() => setFocDropdownOpen(false)}
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                            title="Close dropdown"
+                          >
+                            <X className="size-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {focDropdownOpen && (
+                      <div className="absolute left-0 right-0 top-full mt-1.5 z-40 bg-card border border-border rounded-xl shadow-2xl max-h-72 overflow-y-auto divide-y divide-border/60">
+                        {filteredFocCatalogItems.length > 0 ? (
+                          filteredFocCatalogItems.map((catItem) => {
+                            const alreadyAdded = focItems.some((f) => f.itemCode === catItem.itemCode);
+                            return (
+                              <button
+                                key={catItem.id}
+                                type="button"
+                                onClick={() => handleAddFocItem(catItem)}
+                                className={`w-full px-4 py-2.5 text-left flex items-center justify-between gap-3 hover:bg-muted/50 transition-colors cursor-pointer ${
+                                  alreadyAdded ? "opacity-55 bg-muted/20" : ""
+                                }`}
+                              >
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                  <span className="size-7 rounded-lg bg-blue-50 dark:bg-blue-950/50 border border-blue-200/70 dark:border-blue-800 flex items-center justify-center text-blue-600 dark:text-blue-400 shrink-0">
+                                    <Package className="size-3.5" />
+                                  </span>
+                                  <span className="text-xs font-semibold text-foreground truncate">
+                                    {catItem.itemName}
+                                  </span>
+                                  <span className="px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200/70 dark:border-blue-800 text-[10px] font-mono font-bold shrink-0">
+                                    {catItem.itemCode}
+                                  </span>
+                                </div>
+                                <span className="px-2 py-0.5 rounded-md bg-muted text-muted-foreground text-[10px] font-mono font-bold shrink-0">
+                                  {catItem.stockUOM || "PCS"}
+                                </span>
+                              </button>
+                            );
+                          })
+                        ) : (
+                          <div className="p-4 text-center text-xs text-muted-foreground">
+                            No items matched your search criteria.
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* FOC Item Details Table */}
+                <div className="overflow-x-auto rounded-xl border border-border">
+                  <table className="w-full text-left text-xs border-collapse">
+                    <thead>
+                      <tr className="bg-muted/70 text-muted-foreground text-[10px] uppercase tracking-wider border-b border-border">
+                        <th className="py-2.5 px-3 w-10 text-center font-bold">SL</th>
+                        <th className="py-2.5 px-3 font-bold min-w-[220px]">Item Name</th>
+                        <th className="py-2.5 px-3 text-center font-bold w-20">UOM</th>
+                        <th className="py-2.5 px-3 text-right font-bold w-32">Unit Price (৳)</th>
+                        <th className="py-2.5 px-3 text-right font-bold w-28">FOC Qty</th>
+                        <th className="py-2.5 px-3 text-center font-bold w-32">Location/Batch</th>
+                        {!isViewMode && (
+                          <th className="py-2.5 px-3 text-center font-bold w-16">Action</th>
+                        )}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border">
+                      {focItems.map((foc, idx) => {
+                        const trackingMode = getItemTrackingMode(foc.itemCode);
+                        const focLocCount = itemLocations[foc.id]?.length || (foc.location ? 1 : 0);
+                        const focBatchCount = itemBatches[foc.id]?.length || (foc.batchNumber ? 1 : 0);
+                        return (
+                          <tr key={foc.id} className="hover:bg-muted/20">
+                            <td className="py-2.5 px-3 text-center text-muted-foreground font-bold">
+                              {idx + 1}
+                            </td>
+                            <td className="py-2.5 px-3">
+                              <div className="font-bold text-foreground">{foc.itemName}</div>
+                              <div className="text-[10px] text-muted-foreground font-mono">
+                                {foc.itemCode}{foc.specification ? ` • ${foc.specification}` : ""}
+                              </div>
+                            </td>
+                            <td className="py-2.5 px-3 text-center font-semibold text-muted-foreground">
+                              {foc.uom}
+                            </td>
+                            <td className="py-2.5 px-3 text-right">
+                              {isViewMode ? (
+                                <span className="font-mono font-semibold text-foreground">
+                                  ৳ {foc.unitPrice.toLocaleString()}
+                                </span>
+                              ) : (
+                                <input
+                                  type="number"
+                                  min="0"
+                                  step="any"
+                                  value={foc.unitPrice}
+                                  onChange={(e) =>
+                                    handleUpdateFocItem(foc.id, "unitPrice", Number(e.target.value))
+                                  }
+                                  className="w-24 text-right font-mono px-2 py-1 bg-background border border-border rounded outline-none text-xs"
+                                />
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3 text-right">
+                              {isViewMode ? (
+                                <span className="font-mono font-bold text-teal-700 dark:text-teal-400">
+                                  {foc.focQuantity}
+                                </span>
+                              ) : (
+                                <input
+                                  type="number"
+                                  min="1"
+                                  value={foc.focQuantity}
+                                  onChange={(e) =>
+                                    handleUpdateFocItem(foc.id, "focQuantity", Number(e.target.value))
+                                  }
+                                  className="w-20 text-right font-mono font-bold px-2 py-1 bg-background border border-teal-500/40 rounded focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 outline-none text-xs"
+                                />
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3 text-center">
+                              <ItemTrackingCell
+                                mode={trackingMode}
+                                locationCount={focLocCount}
+                                batchCount={focBatchCount}
+                                onOpenLocation={() => handleOpenLocationModal(foc)}
+                                onOpenBatch={() => handleOpenBatchModal(foc)}
+                              />
+                            </td>
+                            {!isViewMode && (
+                              <td className="py-2.5 px-3 text-center">
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveFocItem(foc.id)}
+                                  className="text-rose-500 hover:text-rose-600 p-1 cursor-pointer"
+                                  title="Remove FOC item"
+                                >
+                                  <Trash2 className="size-3.5" />
+                                </button>
+                              </td>
+                            )}
+                          </tr>
+                        );
+                      })}
+                      {focItems.length === 0 && (
+                        <tr>
+                          <td colSpan={isViewMode ? 6 : 7} className="py-8 text-center text-muted-foreground">
+                            No FOC items selected yet. Use the search bar above to add Free of Charge items.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+          </div>
+
           {/* Section 3: Final Stock Update & Action */}
           <div className="flex flex-col sm:flex-row items-center justify-between gap-4 p-5 rounded-2xl bg-card border border-border/80 shadow-2xs">
             <div className="space-y-0.5">
               <span className="text-xs font-bold text-foreground block">
                 Total Direct Received: <span className="text-primary font-mono">{totalReceivedQty} Units</span> | Accepted into Stock: <span className="text-emerald-600 font-mono font-bold">{totalAcceptedQty} Units</span>
+                {focEnabled && totalFocQty > 0 && (
+                  <>
+                    {" "}| FOC Stock: <span className="text-teal-600 font-mono font-bold">{totalFocQty} Units</span>
+                  </>
+                )}
               </span>
               {!approvalProps && (
                 <p className="text-[11px] text-muted-foreground">
@@ -1418,27 +1771,36 @@ export function DirectMRRPage({
 
       {/* Location Assignment Modal */}
       {activeLocationItemId && (() => {
-        const item = items.find((i) => i.id === activeLocationItemId);
+        const regItem = items.find((i) => i.id === activeLocationItemId);
+        const focItem = !regItem ? focItems.find((i) => i.id === activeLocationItemId) : undefined;
+        const item = regItem || focItem;
         if (!item) return null;
+        const txQty = regItem ? regItem.receiveQuantity : (focItem?.focQuantity || 0);
         return (
           <LocationAllocationModal
             isOpen={true}
             onClose={() => setActiveLocationItemId(null)}
             itemName={item.itemName}
             itemCode={item.itemCode}
-            transactionQty={item.receiveQuantity}
+            transactionQty={txQty}
             uom={item.uom}
             currentStore={selectedStoreConfig.storeName}
             initialEntries={
               itemLocations[item.id] ||
-              (item.location ? [{ locationName: item.location, quantity: item.receiveQuantity }] : [])
+              (item.location ? [{ locationName: item.location, quantity: txQty }] : [])
             }
             onSave={(entries) => {
               setItemLocations((prev) => ({ ...prev, [item.id]: entries }));
               const locSummary = entries.map((e) => `${e.locationName} (${e.quantity})`).join(", ");
-              setItems((prev) =>
-                prev.map((i) => (i.id === item.id ? { ...i, location: locSummary } : i))
-              );
+              if (regItem) {
+                setItems((prev) =>
+                  prev.map((i) => (i.id === item.id ? { ...i, location: locSummary } : i))
+                );
+              } else {
+                setFocItems((prev) =>
+                  prev.map((i) => (i.id === item.id ? { ...i, location: locSummary } : i))
+                );
+              }
               toast.success(`Assigned locations for ${item.itemName}`);
             }}
           />
@@ -1447,15 +1809,18 @@ export function DirectMRRPage({
 
       {/* Batch Assignment Modal */}
       {activeBatchItemId && (() => {
-        const item = items.find((i) => i.id === activeBatchItemId);
+        const regItem = items.find((i) => i.id === activeBatchItemId);
+        const focItem = !regItem ? focItems.find((i) => i.id === activeBatchItemId) : undefined;
+        const item = regItem || focItem;
         if (!item) return null;
+        const txQty = regItem ? regItem.receiveQuantity : (focItem?.focQuantity || 0);
         return (
           <BatchAllocationModal
             isOpen={true}
             onClose={() => setActiveBatchItemId(null)}
             itemName={item.itemName}
             itemCode={item.itemCode}
-            transactionQty={item.receiveQuantity}
+            transactionQty={txQty}
             uom={item.uom}
             currentStore={selectedStoreConfig.storeName}
             initialEntries={
@@ -1464,7 +1829,7 @@ export function DirectMRRPage({
                 ? [
                     {
                       batchNumber: item.batchNumber,
-                      quantity: item.receiveQuantity,
+                      quantity: txQty,
                       createDate: new Date().toISOString().slice(0, 10),
                       expiryDate: "2027-12-31",
                     },
@@ -1474,9 +1839,15 @@ export function DirectMRRPage({
             onSave={(entries) => {
               setItemBatches((prev) => ({ ...prev, [item.id]: entries }));
               const batchSummary = entries.map((b) => `${b.batchNumber} (${b.quantity})`).join(", ");
-              setItems((prev) =>
-                prev.map((i) => (i.id === item.id ? { ...i, batchNumber: batchSummary } : i))
-              );
+              if (regItem) {
+                setItems((prev) =>
+                  prev.map((i) => (i.id === item.id ? { ...i, batchNumber: batchSummary } : i))
+                );
+              } else {
+                setFocItems((prev) =>
+                  prev.map((i) => (i.id === item.id ? { ...i, batchNumber: batchSummary } : i))
+                );
+              }
               toast.success(`Assigned batches for ${item.itemName}`);
             }}
           />
