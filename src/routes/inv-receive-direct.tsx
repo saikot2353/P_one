@@ -16,6 +16,8 @@ import {
   Eye,
   ShieldCheck,
   ChevronRight,
+  ChevronDown,
+  Check,
   Calculator,
   Lock,
   X,
@@ -26,7 +28,14 @@ import {
   ArrowLeft,
   Printer,
   Tag,
+  ShoppingCart,
+  ClipboardList,
 } from "lucide-react";
+import {
+  getStoredPurchaseRequisitions,
+  DEFAULT_PURCHASE_REQUISITIONS,
+  PurchaseRequisition,
+} from "@/lib/procurement-requisition-data";
 import {
   ItemIdentificationTagModal,
   ItemIdentificationTagData,
@@ -204,6 +213,276 @@ export function DirectMRRPage({
   // Modals & Search for Items
   const [itemSearchOpen, setItemSearchOpen] = useState(false);
   const [itemFilterQuery, setItemFilterQuery] = useState("");
+
+  // Data Selection Mode ("Item Wise" | "Purchase Requisition")
+  const [dataSelectionMode, setDataSelectionMode] = useState<"Item Wise" | "Purchase Requisition">("Item Wise");
+  const [itemWiseModalOpen, setItemWiseModalOpen] = useState(false);
+  const [itemWiseSearchQuery, setItemWiseSearchQuery] = useState("");
+  const [itemWisePrFilter, setItemWisePrFilter] = useState("All");
+  const [itemWisePrDropdownOpen, setItemWisePrDropdownOpen] = useState(false);
+  const [itemWisePrSearch, setItemWisePrSearch] = useState("");
+  const [selectedItemWiseKeys, setSelectedItemWiseKeys] = useState<string[]>([]);
+  const [itemWiseDraftQty, setItemWiseDraftQty] = useState<Record<string, number>>({});
+  const [prModalOpen, setPrModalOpen] = useState(false);
+  const [prSearchQuery, setPrSearchQuery] = useState("");
+
+  const availablePurchaseRequisitions = useMemo(() => {
+    const stored = getStoredPurchaseRequisitions();
+    return stored && stored.length > 0 ? stored : DEFAULT_PURCHASE_REQUISITIONS;
+  }, []);
+
+  const itemWiseCatalogRows = useMemo(() => {
+    const rows: Array<{
+      cartKey: string;
+      itemCode: string;
+      itemName: string;
+      specification: string;
+      uom: string;
+      brand: string;
+      origin: string;
+      prNo: string;
+      prQty: number;
+      availableQty: number;
+      unitPrice: number;
+    }> = [];
+    const seen = new Set<string>();
+
+    availablePurchaseRequisitions.forEach((pr: PurchaseRequisition) => {
+      (pr.items || []).forEach((it: any, idx: number) => {
+        const code = it.itemCode || `PR-ITM-${idx + 1}`;
+        const key = `${pr.prNumber}::${code}`;
+        if (seen.has(key)) return;
+        seen.add(key);
+        const prQty = Number(it.requiredQuantity ?? it.requestedQuantity ?? it.quantity ?? 10) || 10;
+        const alreadyUsed = Number(it.orderedQuantity ?? it.receivedQuantity ?? 0) || 0;
+        const availableQty = Math.max(1, prQty - alreadyUsed);
+        rows.push({
+          cartKey: key,
+          itemCode: code,
+          itemName: it.itemName || it.description || code,
+          specification: it.specification || "Standard Commercial Grade",
+          uom: it.uom || "PCS",
+          brand: it.brand || "Local Standard",
+          origin: it.origin || "Bangladesh",
+          prNo: pr.prNumber,
+          prQty,
+          availableQty,
+          unitPrice: Number(it.estimatedUnitPrice ?? it.unitPrice ?? 0) || 0,
+        });
+      });
+    });
+
+    return rows;
+  }, [availablePurchaseRequisitions]);
+
+  const itemWisePrOptions = useMemo(
+    () => Array.from(new Set(itemWiseCatalogRows.map((r) => r.prNo))).sort(),
+    [itemWiseCatalogRows]
+  );
+
+  const filteredItemWiseRows = useMemo(() => {
+    const q = itemWiseSearchQuery.toLowerCase().trim();
+    return itemWiseCatalogRows.filter((r) => {
+      if (itemWisePrFilter !== "All" && r.prNo !== itemWisePrFilter) return false;
+      if (!q) return true;
+      return (
+        r.itemName.toLowerCase().includes(q) ||
+        r.itemCode.toLowerCase().includes(q) ||
+        r.specification.toLowerCase().includes(q) ||
+        r.brand.toLowerCase().includes(q) ||
+        r.origin.toLowerCase().includes(q) ||
+        r.prNo.toLowerCase().includes(q)
+      );
+    });
+  }, [itemWiseCatalogRows, itemWisePrFilter, itemWiseSearchQuery]);
+
+  const filteredPrList = useMemo(() => {
+    const q = prSearchQuery.toLowerCase().trim();
+    if (!q) return availablePurchaseRequisitions;
+    return availablePurchaseRequisitions.filter(
+      (pr) =>
+        pr.prNumber.toLowerCase().includes(q) ||
+        pr.prDate.toLowerCase().includes(q) ||
+        (pr.department && pr.department.toLowerCase().includes(q))
+    );
+  }, [availablePurchaseRequisitions, prSearchQuery]);
+
+  const handleOpenSelectionMode = (mode: "Item Wise" | "Purchase Requisition") => {
+    setDataSelectionMode(mode);
+    if (isViewMode) return;
+    if (mode === "Item Wise") {
+      setItemWiseModalOpen(true);
+    } else {
+      setPrModalOpen(true);
+    }
+  };
+
+  const handleDraftQtyChange = (cartKey: string, maxQty: number, rawValue: string) => {
+    const parsed = Number(rawValue);
+    if (Number.isNaN(parsed)) return;
+    if (parsed > maxQty) {
+      toast.error(`Quantity cannot exceed Available Qty (${maxQty}).`);
+      setItemWiseDraftQty((prev) => ({ ...prev, [cartKey]: maxQty }));
+      return;
+    }
+    setItemWiseDraftQty((prev) => ({ ...prev, [cartKey]: Math.max(0, parsed) }));
+  };
+
+  const handleToggleItemWiseRow = (row: (typeof itemWiseCatalogRows)[number]) => {
+    if (items.some((i) => i.itemCode === row.itemCode)) {
+      toast.info(`Item ${row.itemCode} is already in the Material Details Table.`);
+      return;
+    }
+    if (selectedItemWiseKeys.includes(row.cartKey)) {
+      setSelectedItemWiseKeys((prev) => prev.filter((k) => k !== row.cartKey));
+      return;
+    }
+    const selectedCodes = new Set(
+      itemWiseCatalogRows
+        .filter((r) => selectedItemWiseKeys.includes(r.cartKey))
+        .map((r) => r.itemCode)
+    );
+    if (selectedCodes.has(row.itemCode)) {
+      toast.info(`Item ${row.itemCode} is already selected from another PR.`);
+      return;
+    }
+    setSelectedItemWiseKeys((prev) => [...prev, row.cartKey]);
+  };
+
+  const handleToggleSelectAllItemWise = () => {
+    const selectableRows = filteredItemWiseRows.filter(
+      (r) => !items.some((i) => i.itemCode === r.itemCode)
+    );
+    const selectableKeys = selectableRows.map((r) => r.cartKey);
+    const allFilteredSelected =
+      selectableKeys.length > 0 &&
+      selectableKeys.every((k) => selectedItemWiseKeys.includes(k));
+
+    if (allFilteredSelected) {
+      setSelectedItemWiseKeys((prev) =>
+        prev.filter((k) => !selectableKeys.includes(k))
+      );
+      return;
+    }
+
+    setSelectedItemWiseKeys((prev) => {
+      const next = new Set(prev);
+      const seenCodes = new Set(
+        itemWiseCatalogRows
+          .filter((r) => next.has(r.cartKey))
+          .map((r) => r.itemCode)
+      );
+      selectableRows.forEach((r) => {
+        if (!seenCodes.has(r.itemCode)) {
+          next.add(r.cartKey);
+          seenCodes.add(r.itemCode);
+        }
+      });
+      return Array.from(next);
+    });
+  };
+
+  const handleAddSelectedItemWiseItems = () => {
+    if (selectedItemWiseKeys.length === 0) {
+      toast.error("Please select at least one item.");
+      return;
+    }
+    const selectedRows = itemWiseCatalogRows.filter((r) =>
+      selectedItemWiseKeys.includes(r.cartKey)
+    );
+    for (const r of selectedRows) {
+      const qty = itemWiseDraftQty[r.cartKey] ?? r.availableQty;
+      if (qty <= 0) {
+        toast.error(`Please enter a quantity greater than 0 for ${r.itemName}.`);
+        return;
+      }
+      if (qty > r.availableQty) {
+        toast.error(
+          `Entered quantity (${qty}) for ${r.itemName} cannot exceed Available Qty (${r.availableQty}).`
+        );
+        return;
+      }
+    }
+
+    let addedCount = 0;
+    setItems((prev) => {
+      const next = [...prev];
+      selectedRows.forEach((r) => {
+        if (next.some((existing) => existing.itemCode === r.itemCode)) return;
+        const qty = itemWiseDraftQty[r.cartKey] ?? r.availableQty;
+        next.push({
+          id: `dm-iw-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          sl: next.length + 1,
+          itemCode: r.itemCode,
+          itemName: r.itemName,
+          specification: r.specification,
+          brand: r.brand,
+          origin: r.origin,
+          uom: r.uom,
+          receiveQuantity: qty,
+          unitPrice: r.unitPrice,
+          estimatedValue: qty * r.unitPrice,
+          batchNumber: "",
+          expiryDate: "",
+          location: "",
+          acceptedQuantity: qty,
+          rejectedQuantity: 0,
+          remarks: `Sourced via Item Wise (${r.prNo})`,
+        });
+        addedCount += 1;
+      });
+      return next;
+    });
+    setSelectedItemWiseKeys([]);
+    setItemWiseDraftQty({});
+    setItemWiseModalOpen(false);
+    toast.success(`Added ${addedCount} selected item(s) to Material Details Table.`);
+  };
+
+  const handleSelectPurchaseRequisition = (pr: PurchaseRequisition) => {
+    const prItems = pr.items || [];
+    if (prItems.length === 0) {
+      toast.info(`Purchase Requisition ${pr.prNumber} has no line items.`);
+      return;
+    }
+    let addedCount = 0;
+    setItems((prev) => {
+      const next = [...prev];
+      prItems.forEach((it: any, idx: number) => {
+        const code = it.itemCode || `PR-ITM-${idx + 1}`;
+        if (next.some((existing) => existing.itemCode === code)) return;
+        const qty = Number(it.requiredQuantity ?? it.requestedQuantity ?? it.quantity ?? 1) || 1;
+        const price = Number(it.estimatedUnitPrice ?? it.unitPrice ?? 0) || 0;
+        next.push({
+          id: `dm-pr-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 5)}`,
+          sl: next.length + 1,
+          itemCode: code,
+          itemName: it.itemName || it.description || code,
+          specification: it.specification || "Standard Commercial Grade",
+          brand: it.brand || "Local Standard",
+          origin: it.origin || "Bangladesh",
+          uom: it.uom || "PCS",
+          receiveQuantity: qty,
+          unitPrice: price,
+          estimatedValue: qty * price,
+          batchNumber: "",
+          expiryDate: "",
+          location: "",
+          acceptedQuantity: qty,
+          rejectedQuantity: 0,
+          remarks: `Loaded from ${pr.prNumber}`,
+        });
+        addedCount += 1;
+      });
+      return next;
+    });
+    setPrModalOpen(false);
+    toast.success(
+      addedCount > 0
+        ? `Loaded ${addedCount} item(s) from ${pr.prNumber}.`
+        : `All items from ${pr.prNumber} are already in the table.`
+    );
+  };
 
   // Store Configuration
   const selectedStoreConfig = useMemo(() => {
@@ -1083,6 +1362,35 @@ export function DirectMRRPage({
 
               <div>
                 <label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider block mb-1">
+                  Data Selection Mode
+                </label>
+                <div className="flex items-center gap-1.5">
+                  <select
+                    disabled={isViewMode}
+                    value={dataSelectionMode}
+                    onChange={(e) =>
+                      handleOpenSelectionMode(e.target.value as "Item Wise" | "Purchase Requisition")
+                    }
+                    className="flex-1 px-3 py-2 bg-background border border-border rounded-lg font-semibold outline-none focus:border-primary cursor-pointer disabled:opacity-75 disabled:cursor-not-allowed"
+                  >
+                    <option value="Item Wise">Item Wise</option>
+                    <option value="Purchase Requisition">Purchase Requisition</option>
+                  </select>
+                  {!isViewMode && (
+                    <button
+                      type="button"
+                      onClick={() => handleOpenSelectionMode(dataSelectionMode)}
+                      className="px-2.5 py-2 rounded-lg bg-primary/10 text-primary hover:bg-primary/20 border border-primary/20 transition-colors cursor-pointer shrink-0"
+                      title={`Open ${dataSelectionMode} Selection`}
+                    >
+                      <Search className="size-3.5" />
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div>
+                <label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider block mb-1">
                   Vehicle Number
                 </label>
                 <input
@@ -1860,6 +2168,407 @@ export function DirectMRRPage({
         onClose={() => setPreviewReportOpen(false)}
         data={previewReportData}
       />
+
+      {/* Item Wise Selection Modal */}
+      {itemWiseModalOpen && (() => {
+        const selectableFilteredRows = filteredItemWiseRows.filter(
+          (r) => !items.some((i) => i.itemCode === r.itemCode)
+        );
+        const allFilteredSelected =
+          selectableFilteredRows.length > 0 &&
+          selectableFilteredRows.every((r) => selectedItemWiseKeys.includes(r.cartKey));
+
+        return (
+          <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6">
+            <div className="bg-card w-[92vw] max-w-[1160px] h-[82vh] max-h-[82vh] rounded-2xl border border-border shadow-2xl overflow-hidden flex flex-col animate-in fade-in zoom-in-95 duration-200">
+              {/* Modal Header */}
+              <div className="px-5 py-3 border-b border-border bg-muted/30 flex items-center justify-between shrink-0">
+                <div className="flex items-center gap-3">
+                  <div className="size-9 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary">
+                    <Package className="size-4.5" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm sm:text-base font-bold text-foreground">
+                      Item Wise Selection
+                    </h3>
+                    <p className="text-[11px] sm:text-xs text-muted-foreground">
+                      Search approved requisition items, adjust quantities up to Available Qty, select items, and click Add Items to populate the Material Details Table.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setItemWisePrDropdownOpen(false);
+                    setItemWiseModalOpen(false);
+                  }}
+                  className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted cursor-pointer"
+                >
+                  <X className="size-4.5" />
+                </button>
+              </div>
+
+              {/* Body: Full-Width Searchable Item Table */}
+              <div className="flex-1 min-h-0 flex flex-col p-4 space-y-3">
+                <div className="flex flex-col sm:flex-row gap-2.5 shrink-0">
+                  {/* Item Search Input with Clear Button */}
+                  <div className="relative flex-1">
+                    <Search className="size-4 absolute left-3 top-1/2 -translate-y-1/2 text-primary/70 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={itemWiseSearchQuery}
+                      onChange={(e) => setItemWiseSearchQuery(e.target.value)}
+                      placeholder="Search by Item Name, Item Code, Specification or Brand..."
+                      className="w-full pl-9 pr-8 py-2 text-xs bg-background border border-border rounded-xl outline-none focus:border-primary focus:ring-2 focus:ring-primary/15 transition-all"
+                    />
+                    {itemWiseSearchQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setItemWiseSearchQuery("")}
+                        title="Clear search"
+                        aria-label="Clear search"
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted cursor-pointer"
+                      >
+                        <X className="size-3.5" />
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Searchable PR Number Dropdown */}
+                  <div className="relative min-w-[220px]">
+                    <button
+                      type="button"
+                      onClick={() => setItemWisePrDropdownOpen((prev) => !prev)}
+                      className="w-full px-3 py-2 text-xs bg-background border border-border rounded-xl font-semibold outline-none focus:border-primary hover:border-primary/50 flex items-center justify-between gap-2 cursor-pointer transition-colors"
+                    >
+                      <span className="truncate font-mono">
+                        {itemWisePrFilter === "All" ? "All PR Numbers" : itemWisePrFilter}
+                      </span>
+                      <ChevronDown
+                        className={`size-3.5 text-muted-foreground shrink-0 transition-transform ${
+                          itemWisePrDropdownOpen ? "rotate-180" : ""
+                        }`}
+                      />
+                    </button>
+
+                    {itemWisePrDropdownOpen && (
+                      <>
+                        <div
+                          className="fixed inset-0 z-20"
+                          onClick={() => setItemWisePrDropdownOpen(false)}
+                        />
+                        <div className="absolute right-0 mt-1.5 w-64 bg-card border border-border rounded-xl shadow-xl z-30 p-2 space-y-1.5">
+                          <div className="relative">
+                            <Search className="size-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
+                            <input
+                              type="text"
+                              value={itemWisePrSearch}
+                              onChange={(e) => setItemWisePrSearch(e.target.value)}
+                              placeholder="Search PR Number..."
+                              autoFocus
+                              className="w-full pl-8 pr-7 py-1.5 text-xs bg-background border border-border rounded-lg outline-none focus:border-primary"
+                            />
+                            {itemWisePrSearch && (
+                              <button
+                                type="button"
+                                onClick={() => setItemWisePrSearch("")}
+                                title="Clear PR search"
+                                className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
+                              >
+                                <X className="size-3" />
+                              </button>
+                            )}
+                          </div>
+                          <div className="max-h-52 overflow-y-auto divide-y divide-border/40">
+                            {(!itemWisePrSearch.trim() ||
+                              "all pr numbers".includes(itemWisePrSearch.toLowerCase().trim())) && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setItemWisePrFilter("All");
+                                  setItemWisePrDropdownOpen(false);
+                                  setItemWisePrSearch("");
+                                }}
+                                className={`w-full px-2.5 py-1.5 text-left text-xs rounded-lg flex items-center justify-between cursor-pointer transition-colors ${
+                                  itemWisePrFilter === "All"
+                                    ? "bg-primary/10 text-primary font-bold"
+                                    : "hover:bg-muted text-foreground font-medium"
+                                }`}
+                              >
+                                <span>All PR Numbers</span>
+                                {itemWisePrFilter === "All" && <Check className="size-3.5 shrink-0" />}
+                              </button>
+                            )}
+                            {itemWisePrOptions
+                              .filter((prNo) =>
+                                prNo.toLowerCase().includes(itemWisePrSearch.toLowerCase().trim())
+                              )
+                              .map((prNo) => (
+                                <button
+                                  key={prNo}
+                                  type="button"
+                                  onClick={() => {
+                                    setItemWisePrFilter(prNo);
+                                    setItemWisePrDropdownOpen(false);
+                                    setItemWisePrSearch("");
+                                  }}
+                                  className={`w-full px-2.5 py-1.5 text-left text-xs rounded-lg flex items-center justify-between cursor-pointer transition-colors font-mono ${
+                                    itemWisePrFilter === prNo
+                                      ? "bg-primary/10 text-primary font-bold"
+                                      : "hover:bg-muted text-foreground"
+                                  }`}
+                                >
+                                  <span className="truncate">{prNo}</span>
+                                  {itemWisePrFilter === prNo && <Check className="size-3.5 shrink-0" />}
+                                </button>
+                              ))}
+                            {itemWisePrOptions.filter((prNo) =>
+                              prNo.toLowerCase().includes(itemWisePrSearch.toLowerCase().trim())
+                            ).length === 0 &&
+                              itemWisePrSearch.trim() &&
+                              !"all pr numbers".includes(itemWisePrSearch.toLowerCase().trim()) && (
+                                <div className="py-3 text-center text-[11px] text-muted-foreground">
+                                  No matching PR numbers
+                                </div>
+                              )}
+                          </div>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden rounded-xl border border-border">
+                  <table className="w-full text-left text-xs border-collapse table-fixed">
+                    <thead className="sticky top-0 bg-muted/95 backdrop-blur-xs text-muted-foreground uppercase text-[10px] tracking-wider border-b border-border z-10">
+                      <tr>
+                        <th className="py-2.5 px-3 font-bold w-[34%]">Item Description</th>
+                        <th className="py-2.5 px-2.5 font-bold text-center w-[8%]">UOM</th>
+                        <th className="py-2.5 px-2.5 font-bold w-[16%]">Brand / Origin</th>
+                        <th className="py-2.5 px-2.5 font-bold w-[12%]">PR No.</th>
+                        <th className="py-2.5 px-2.5 font-bold text-right w-[8%]">PR Qty</th>
+                        <th className="py-2.5 px-2.5 font-bold text-right w-[12%]">Available Qty</th>
+                        <th className="py-2.5 px-2.5 font-bold text-center w-[10%]">
+                          <label className="inline-flex items-center justify-center gap-1.5 cursor-pointer select-none">
+                            <input
+                              type="checkbox"
+                              checked={allFilteredSelected}
+                              disabled={selectableFilteredRows.length === 0}
+                              onChange={handleToggleSelectAllItemWise}
+                              className="size-3.5 rounded border-border accent-primary cursor-pointer disabled:cursor-not-allowed"
+                            />
+                            <span>Selection</span>
+                          </label>
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border">
+                      {filteredItemWiseRows.map((row) => {
+                        const isSelected = selectedItemWiseKeys.includes(row.cartKey);
+                        const alreadyInTable = items.some((i) => i.itemCode === row.itemCode);
+                        const draftVal = itemWiseDraftQty[row.cartKey] ?? row.availableQty;
+                        return (
+                          <tr
+                            key={row.cartKey}
+                            className={`transition-colors ${
+                              isSelected
+                                ? "bg-primary/5 hover:bg-primary/10"
+                                : "hover:bg-muted/30"
+                            }`}
+                          >
+                            <td className="py-2.5 px-3 align-top">
+                              <div className="font-bold text-foreground leading-snug break-words">
+                                {row.itemName}
+                              </div>
+                              <div className="text-[10.5px] text-muted-foreground leading-snug mt-0.5 break-words">
+                                {row.specification}
+                              </div>
+                              <div className="text-[10px] text-muted-foreground font-mono mt-0.5">
+                                {row.itemCode}
+                              </div>
+                            </td>
+                            <td className="py-2.5 px-2.5 text-center font-semibold text-muted-foreground align-middle">
+                              {row.uom}
+                            </td>
+                            <td className="py-2.5 px-2.5 text-[11px] text-muted-foreground align-middle break-words">
+                              {row.brand} / {row.origin}
+                            </td>
+                            <td className="py-2.5 px-2.5 font-mono font-semibold text-blue-600 dark:text-blue-400 align-middle break-words">
+                              {row.prNo}
+                            </td>
+                            <td className="py-2.5 px-2.5 text-right font-mono font-semibold align-middle">
+                              {row.prQty}
+                            </td>
+                            <td className="py-2.5 px-2.5 text-right align-middle">
+                              <input
+                                type="number"
+                                min={1}
+                                max={row.availableQty}
+                                disabled={alreadyInTable}
+                                value={draftVal}
+                                onChange={(e) =>
+                                  handleDraftQtyChange(row.cartKey, row.availableQty, e.target.value)
+                                }
+                                className="w-full max-w-[92px] ml-auto block px-2 py-1 text-right font-mono font-bold text-emerald-700 dark:text-emerald-400 bg-background border border-emerald-500/40 rounded-md outline-none focus:border-primary disabled:opacity-60 disabled:cursor-not-allowed text-xs"
+                              />
+                              <div className="text-[9.5px] text-muted-foreground font-mono mt-0.5">
+                                Max: {row.availableQty}
+                              </div>
+                            </td>
+                            <td className="py-2.5 px-2.5 text-center align-middle">
+                              {alreadyInTable ? (
+                                <span className="inline-block px-2 py-1 rounded-lg bg-muted text-muted-foreground text-[10px] font-bold">
+                                  Added
+                                </span>
+                              ) : (
+                                <input
+                                  type="checkbox"
+                                  checked={isSelected}
+                                  onChange={() => handleToggleItemWiseRow(row)}
+                                  aria-label={`Select ${row.itemName}`}
+                                  className="size-4 rounded border-border accent-primary cursor-pointer"
+                                />
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                      {filteredItemWiseRows.length === 0 && (
+                        <tr>
+                          <td colSpan={7} className="py-10 text-center text-muted-foreground text-xs">
+                            No items found matching your filters.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {/* Modal Footer */}
+              <div className="px-6 py-3 border-t border-border bg-muted/20 flex items-center justify-between gap-3 shrink-0">
+                <div className="flex items-center gap-3 text-xs">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-primary/10 text-primary font-bold">
+                    {selectedItemWiseKeys.length} item(s) selected
+                  </span>
+                  {selectedItemWiseKeys.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedItemWiseKeys([])}
+                      className="text-xs text-rose-600 hover:underline font-semibold cursor-pointer"
+                    >
+                      Clear Selection
+                    </button>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setItemWiseModalOpen(false)}
+                    className="px-4 py-2 rounded-xl text-xs font-semibold bg-muted hover:bg-muted/80 text-foreground cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleAddSelectedItemWiseItems}
+                    disabled={selectedItemWiseKeys.length === 0}
+                    className="px-5 py-2 rounded-xl text-xs font-bold bg-primary hover:bg-primary/90 text-primary-foreground shadow-sm disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer flex items-center justify-center gap-1.5"
+                  >
+                    <CheckCircle2 className="size-3.5" /> Add Items ({selectedItemWiseKeys.length})
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Purchase Requisition Selection Modal */}
+      {prModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-card w-full max-w-3xl rounded-2xl border border-border shadow-2xl overflow-hidden flex flex-col max-h-[85vh] animate-in fade-in zoom-in-95 duration-200">
+            <div className="px-6 py-4 border-b border-border bg-muted/30 flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="size-10 rounded-xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-indigo-600 dark:text-indigo-400">
+                  <ClipboardList className="size-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-foreground">
+                    Select Purchase Requisition
+                  </h3>
+                  <p className="text-xs text-muted-foreground">
+                    Choose a Purchase Requisition to automatically load its items into the Material Details Table.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPrModalOpen(false)}
+                className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted cursor-pointer"
+              >
+                <X className="size-5" />
+              </button>
+            </div>
+
+            <div className="p-4 space-y-3 overflow-hidden flex flex-col">
+              <div className="relative">
+                <Search className="size-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                <input
+                  type="text"
+                  value={prSearchQuery}
+                  onChange={(e) => setPrSearchQuery(e.target.value)}
+                  placeholder="Search by PR No., PR Date, or Department..."
+                  className="w-full pl-9 pr-3 py-2 text-xs bg-background border border-border rounded-xl outline-none focus:border-primary"
+                />
+              </div>
+
+              <div className="overflow-auto rounded-xl border border-border max-h-96">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead className="sticky top-0 bg-muted/90 backdrop-blur-xs text-muted-foreground uppercase text-[10px] tracking-wider border-b border-border">
+                    <tr>
+                      <th className="py-2.5 px-4 font-bold">PR No.</th>
+                      <th className="py-2.5 px-4 font-bold">PR Date</th>
+                      <th className="py-2.5 px-4 font-bold">Department</th>
+                      <th className="py-2.5 px-4 font-bold text-center w-28">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {filteredPrList.map((pr) => (
+                      <tr key={pr.id} className="hover:bg-muted/30 transition-colors">
+                        <td className="py-2.5 px-4">
+                          <span className="font-mono font-bold text-primary">{pr.prNumber}</span>
+                          <span className="ml-2 text-[10px] text-muted-foreground">
+                            ({(pr.items || []).length} items)
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-4 font-mono text-muted-foreground">{pr.prDate}</td>
+                        <td className="py-2.5 px-4 font-medium text-foreground">{pr.department}</td>
+                        <td className="py-2.5 px-4 text-center">
+                          <button
+                            type="button"
+                            onClick={() => handleSelectPurchaseRequisition(pr)}
+                            className="px-3 py-1.5 rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground text-[11px] font-bold transition-colors cursor-pointer"
+                          >
+                            Select
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                    {filteredPrList.length === 0 && (
+                      <tr>
+                        <td colSpan={4} className="py-8 text-center text-muted-foreground text-xs">
+                          No Purchase Requisitions found.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Item Identification Tag Report Modal */}
       <ItemIdentificationTagModal
