@@ -194,6 +194,15 @@ export const nav: NavItem[] = [
         to: "/inv-issue-mrr-return",
         hidden: true,
       },
+      {
+        label: "Supplier Return Receive",
+        to: "/inv-supplier-return-receive-list",
+      },
+      {
+        label: "New Supplier Return Receive",
+        to: "/inv-supplier-return-receive",
+        hidden: true,
+      },
     ],
   },
   {
