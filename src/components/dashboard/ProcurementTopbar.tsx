@@ -236,6 +236,30 @@ const searchableMenus: SearchMenuLink[] = [
     description: "Multi-level approval console for Purchase Orders and Work Orders",
   },
   {
+    label: "PI Creation",
+    parent: "Import Management",
+    to: "/procurement-import-pi-new",
+    description: "Create Proforma Invoice linked to approved PRs or POs",
+  },
+  {
+    label: "PI List",
+    parent: "Import Management",
+    to: "/procurement-import-pi-list",
+    description: "Manage and review Proforma Invoices",
+  },
+  {
+    label: "Import LC Creation",
+    parent: "Import Management",
+    to: "/procurement-import-lc-new",
+    description: "Open Import Letter of Credit from approved Proforma Invoices",
+  },
+  {
+    label: "Import LC List",
+    parent: "Import Management",
+    to: "/procurement-import-lc-list",
+    description: "Registry of Import Letters of Credit",
+  },
+  {
     label: "Material Receive List",
     parent: "Receiving",
     to: "/procurement-material-receive-list",

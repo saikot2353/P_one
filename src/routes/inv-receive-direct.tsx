@@ -240,6 +240,7 @@ export function DirectMRRPage({
       uom: string;
       brand: string;
       origin: string;
+      department: string;
       prNo: string;
       prQty: number;
       availableQty: number;
@@ -264,6 +265,7 @@ export function DirectMRRPage({
           uom: it.uom || "PCS",
           brand: it.brand || "Local Standard",
           origin: it.origin || "Bangladesh",
+          department: pr.department || "General",
           prNo: pr.prNumber,
           prQty,
           availableQty,
@@ -291,6 +293,7 @@ export function DirectMRRPage({
         r.specification.toLowerCase().includes(q) ||
         r.brand.toLowerCase().includes(q) ||
         r.origin.toLowerCase().includes(q) ||
+        r.department.toLowerCase().includes(q) ||
         r.prNo.toLowerCase().includes(q)
       );
     });
@@ -2342,13 +2345,14 @@ export function DirectMRRPage({
                   <table className="w-full text-left text-xs border-collapse table-fixed">
                     <thead className="sticky top-0 bg-muted/95 backdrop-blur-xs text-muted-foreground uppercase text-[10px] tracking-wider border-b border-border z-10">
                       <tr>
-                        <th className="py-2.5 px-3 font-bold w-[34%]">Item Description</th>
-                        <th className="py-2.5 px-2.5 font-bold text-center w-[8%]">UOM</th>
-                        <th className="py-2.5 px-2.5 font-bold w-[16%]">Brand / Origin</th>
-                        <th className="py-2.5 px-2.5 font-bold w-[12%]">PR No.</th>
-                        <th className="py-2.5 px-2.5 font-bold text-right w-[8%]">PR Qty</th>
-                        <th className="py-2.5 px-2.5 font-bold text-right w-[12%]">Available Qty</th>
-                        <th className="py-2.5 px-2.5 font-bold text-center w-[10%]">
+                        <th className="py-2.5 px-3 font-bold w-[28%]">Item Description</th>
+                        <th className="py-2.5 px-2.5 font-bold text-center w-[7%]">UOM</th>
+                        <th className="py-2.5 px-2.5 font-bold w-[14%]">Brand / Origin</th>
+                        <th className="py-2.5 px-2.5 font-bold w-[13%]">Department</th>
+                        <th className="py-2.5 px-2.5 font-bold w-[11%]">PR No.</th>
+                        <th className="py-2.5 px-2.5 font-bold text-right w-[7%]">PR Qty</th>
+                        <th className="py-2.5 px-2.5 font-bold text-right w-[11%]">Available Qty</th>
+                        <th className="py-2.5 px-2.5 font-bold text-center w-[9%]">
                           <label className="inline-flex items-center justify-center gap-1.5 cursor-pointer select-none">
                             <input
                               type="checkbox"
@@ -2393,6 +2397,9 @@ export function DirectMRRPage({
                             <td className="py-2.5 px-2.5 text-[11px] text-muted-foreground align-middle break-words">
                               {row.brand} / {row.origin}
                             </td>
+                            <td className="py-2.5 px-2.5 text-[11px] font-medium text-foreground align-middle break-words">
+                              {row.department}
+                            </td>
                             <td className="py-2.5 px-2.5 font-mono font-semibold text-blue-600 dark:text-blue-400 align-middle break-words">
                               {row.prNo}
                             </td>
@@ -2435,7 +2442,7 @@ export function DirectMRRPage({
                       })}
                       {filteredItemWiseRows.length === 0 && (
                         <tr>
-                          <td colSpan={7} className="py-10 text-center text-muted-foreground text-xs">
+                          <td colSpan={8} className="py-10 text-center text-muted-foreground text-xs">
                             No items found matching your filters.
                           </td>
                         </tr>

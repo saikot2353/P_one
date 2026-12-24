@@ -20,6 +20,7 @@ import {
   FolderTree,
   ClipboardCheck,
   Wallet,
+  Globe,
 } from "lucide-react";
 
 export interface NestedItem {
@@ -195,6 +196,28 @@ export const nav: NavItem[] = [
       {
         label: "Purchase Order/Work Order Approval",
         to: "/procurement-po-work-order-approval",
+      },
+    ],
+  },
+  {
+    label: "Import Management",
+    icon: Globe,
+    subitems: [
+      {
+        label: "PI Creation",
+        to: "/procurement-import-pi-new",
+      },
+      {
+        label: "PI List",
+        to: "/procurement-import-pi-list",
+      },
+      {
+        label: "Import LC Creation",
+        to: "/procurement-import-lc-new",
+      },
+      {
+        label: "Import LC List",
+        to: "/procurement-import-lc-list",
       },
     ],
   },
