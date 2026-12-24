@@ -27,19 +27,8 @@ import {
   DEFAULT_WAREHOUSES,
   DEFAULT_SUPPLIERS,
   DEFAULT_UOMS,
+  DEFAULT_ITEM_CATEGORIES,
 } from "@/lib/procurement-master-data";
-import {
-  DEFAULT_PURCHASE_REQUISITIONS,
-  getStoredPurchaseRequisitions,
-  PurchaseRequisition,
-} from "@/lib/procurement-requisition-data";
-import {
-  DEFAULT_PURCHASE_ORDERS,
-  DEFAULT_PO_ITEMS,
-  getStoredPurchaseOrders,
-  getStoredPoItems,
-  PurchaseOrder,
-} from "@/lib/procurement-order-inventory-data";
 import { getOrgAreaSections } from "@/components/procurement/master-data/WarehouseStorePageForm";
 import { DocumentStorageAttachmentControl, DocumentStorageAttachment } from "@/components/shared/DocumentStorageAttachmentControl";
 import { SearchableSelect } from "@/components/ui/searchable-select";
@@ -48,6 +37,9 @@ import {
   ProformaInvoiceItem,
   PISourceReference,
   PISourceType,
+  LCSourceType,
+  LC_SOURCE_OPTIONS,
+  PIApprovalHistoryEntry,
   ImportDocStatus,
   IMPORT_CURRENCIES,
   INCOTERMS_OPTIONS,
@@ -55,6 +47,10 @@ import {
   PORT_OF_LOADING_OPTIONS,
   PORT_OF_DISCHARGE_OPTIONS,
   IMPORT_COUNTRY_OPTIONS,
+  getImportEligibleSourcePOs,
+  getImportEligibleSourcePRs,
+  ImportEligibleSourcePO,
+  ImportEligibleSourcePR,
   getStoredProformaInvoices,
   setStoredProformaInvoices,
   generateNextPiNumber,
@@ -104,6 +100,9 @@ function PICreationPage() {
   );
   const [piDate, setPiDate] = useState<string>(
     () => editingRecord?.piDate || new Date().toISOString().split("T")[0]
+  );
+  const [lcSource, setLcSource] = useState<LCSourceType>(
+    () => editingRecord?.lcSource || "Import Foreign"
   );
   const [supplierId, setSupplierId] = useState<string>(() => editingRecord?.supplierId || "");
   const [supplierName, setSupplierName] = useState<string>(() => editingRecord?.supplierName || "");
@@ -200,6 +199,7 @@ function PICreationPage() {
     if (editingRecord) {
       setPiNumber(editingRecord.piNumber);
       setPiDate(editingRecord.piDate);
+      setLcSource(editingRecord.lcSource || "Import Foreign");
       setSupplierId(editingRecord.supplierId);
       setSupplierName(editingRecord.supplierName);
       setSupplierCountry(editingRecord.supplierCountry);
@@ -268,22 +268,14 @@ function PICreationPage() {
     []
   );
 
-  const approvedPRs = useMemo(() => {
-    const stored = getStoredPurchaseRequisitions();
-    const list = stored && stored.length > 0 ? stored : DEFAULT_PURCHASE_REQUISITIONS;
-    return list.filter((pr) => pr.status === "Approved");
-  }, []);
+  const approvedPRs = useMemo(() => getImportEligibleSourcePRs(), []);
 
-  const approvedPOs = useMemo(() => {
-    const stored = getStoredPurchaseOrders();
-    const list = stored && stored.length > 0 ? stored : DEFAULT_PURCHASE_ORDERS;
-    return list.filter((po) => po.status === "Approved" || po.status === "Submitted");
-  }, []);
+  const approvedPOs = useMemo(() => getImportEligibleSourcePOs(), []);
 
-  const poItemsLookup = useMemo(() => {
-    const stored = getStoredPoItems();
-    return Object.keys(stored).length > 0 ? stored : DEFAULT_PO_ITEMS;
-  }, []);
+  const itemCategoryOptions = useMemo(
+    () => DEFAULT_ITEM_CATEGORIES.filter((c) => c.status === "Active").map((c) => c.categoryName),
+    []
+  );
 
   const marketUnitOptions = useMemo(() => {
     const set = new Set<string>(["PCS", "KG", "BAG", "BOX", "DRUM", "CARTON", "SET", "MTR"]);
@@ -347,7 +339,7 @@ function PICreationPage() {
     }
 
     if (sourceType === "Purchase Order") {
-      const po = approvedPOs.find((p: PurchaseOrder) => p.id === docId);
+      const po = approvedPOs.find((p: ImportEligibleSourcePO) => p.id === docId);
       if (!po) return;
       const newRef: PISourceReference = { id: po.id, docNo: po.poNumber, date: po.poDate };
       setSourceRefs((prev) => [...prev, newRef]);
@@ -368,10 +360,10 @@ function PICreationPage() {
         }
       }
 
-      const rawItems = poItemsLookup[po.id] || [];
-      const mappedItems: ProformaInvoiceItem[] = rawItems.map((it: any, idx: number) => {
-        const conv = Number(it.conversionFactor ?? it.conversion ?? 1) || 1;
-        const orderQty = Number(it.orderQuantity ?? it.quantity ?? 1) || 1;
+      const rawItems = po.items || [];
+      const mappedItems: ProformaInvoiceItem[] = rawItems.map((it, idx: number) => {
+        const conv = Number(it.conversion ?? 1) || 1;
+        const orderQty = Number(it.orderQuantity ?? 1) || 1;
         const baseQty = Number(it.baseQuantity ?? orderQty * conv) || orderQty * conv;
         const unitPrice = Number(it.unitPrice ?? 0) || 0;
         const discount = Number(it.discountAmount ?? 0) || 0;
@@ -379,8 +371,9 @@ function PICreationPage() {
         return {
           id: `pi-itm-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
           sl: items.length + idx + 1,
+          itemCategory: it.itemCategory || itemCategoryOptions[0] || "Cotton Yarn",
           itemCode: it.itemCode || `ITM-${idx + 1}`,
-          itemName: it.itemName || it.description || `Item ${idx + 1}`,
+          itemName: it.itemName || `Item ${idx + 1}`,
           specification: it.specification || "Standard Specification",
           brand: it.brand || "Standard",
           origin: it.origin || supplierCountry || "China",
@@ -406,13 +399,14 @@ function PICreationPage() {
       });
       toast.success(`Populated items from ${po.poNumber}`);
     } else {
-      const pr = approvedPRs.find((p: PurchaseRequisition) => p.id === docId);
+      const pr = approvedPRs.find((p: ImportEligibleSourcePR) => p.id === docId);
       if (!pr) return;
       const newRef: PISourceReference = { id: pr.id, docNo: pr.prNumber, date: pr.prDate };
       setSourceRefs((prev) => [...prev, newRef]);
 
       if (sourceRefs.length === 0) {
         if (pr.company) setCompany(pr.company);
+        if (pr.area) setArea(pr.area);
         if (pr.deliveryWarehouse) {
           const wh = DEFAULT_WAREHOUSES.find((w) => w.storeName === pr.deliveryWarehouse);
           if (wh) handleWarehouseChange(wh.id);
@@ -420,16 +414,17 @@ function PICreationPage() {
         }
       }
 
-      const mappedItems: ProformaInvoiceItem[] = (pr.items || []).map((it: any, idx: number) => {
+      const mappedItems: ProformaInvoiceItem[] = (pr.items || []).map((it, idx: number) => {
         const conv = Number(it.conversion ?? 1) || 1;
-        const baseQty = Number(it.requiredQuantity ?? it.requestedQuantity ?? 10) || 10;
+        const baseQty = Number(it.requiredQuantity ?? 10) || 10;
         const orderQty = Number((baseQty / conv).toFixed(4));
-        const unitPrice = Number(it.estimatedUnitPrice ?? it.unitPrice ?? 0) || 0;
+        const unitPrice = Number(it.estimatedUnitPrice ?? 0) || 0;
         return {
           id: `pi-itm-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
           sl: items.length + idx + 1,
+          itemCategory: it.itemCategory || itemCategoryOptions[0] || "Cotton Yarn",
           itemCode: it.itemCode || `ITM-${idx + 1}`,
-          itemName: it.itemName || it.description || `Item ${idx + 1}`,
+          itemName: it.itemName || `Item ${idx + 1}`,
           specification: it.specification || "Standard Specification",
           brand: it.brand || "Standard",
           origin: it.origin || supplierCountry || "China",
@@ -459,14 +454,16 @@ function PICreationPage() {
 
   const handleItemChange = (
     itemId: string,
-    field: "marketUnit" | "conversion" | "orderQty" | "unitPrice" | "discount",
+    field: "itemCategory" | "marketUnit" | "conversion" | "orderQty" | "unitPrice" | "discount",
     rawVal: string
   ) => {
     setItems((prev) =>
       prev.map((it) => {
         if (it.id !== itemId) return it;
         const updated = { ...it };
-        if (field === "marketUnit") {
+        if (field === "itemCategory") {
+          updated.itemCategory = rawVal;
+        } else if (field === "marketUnit") {
           updated.marketUnit = rawVal;
         } else {
           const num = Math.max(0, Number(rawVal) || 0);
@@ -530,8 +527,16 @@ function PICreationPage() {
       toast.error("Delivery Warehouse is mandatory.");
       return;
     }
+    if (!lcSource) {
+      toast.error("LC Source is required.");
+      return;
+    }
     if (items.length === 0) {
       toast.error("At least one item is required in PI Item Details.");
+      return;
+    }
+    if (items.some((it) => !it.itemCategory?.trim())) {
+      toast.error("Please select an Item Category for every item.");
       return;
     }
     if (exchangeRate <= 0) {
@@ -540,10 +545,21 @@ function PICreationPage() {
     }
 
     const now = new Date().toISOString();
+    const history: PIApprovalHistoryEntry[] = [...(editingRecord?.approvalHistory || [])];
+    if (targetStatus === "Pending") {
+      history.push({
+        id: `ah-${Date.now()}`,
+        action: editingRecord?.status === "Returned" ? "Resubmitted" : "Submitted",
+        actor: "Tahmid Afsar",
+        date: `${now.split("T")[0]} ${now.slice(11, 16)}`,
+      });
+    }
+
     const record: ProformaInvoice = {
       id: editingRecord?.id || `pi-${Date.now()}`,
       piNumber,
       piDate,
+      lcSource,
       supplierId,
       supplierName,
       supplierCountry,
@@ -578,6 +594,13 @@ function PICreationPage() {
       termsAndConditions,
       remarks,
       status: targetStatus,
+      submittedBy: editingRecord?.submittedBy || "Tahmid Afsar",
+      submissionDate:
+        targetStatus === "Pending"
+          ? now.split("T")[0]
+          : editingRecord?.submissionDate,
+      reviewerComments: editingRecord?.reviewerComments,
+      approvalHistory: history,
       createdAt: editingRecord?.createdAt || now,
       updatedAt: now,
     };
@@ -650,6 +673,8 @@ function PICreationPage() {
                       ? "bg-amber-500/10 text-amber-700 border-amber-500/30"
                       : status === "Rejected"
                       ? "bg-rose-500/10 text-rose-700 border-rose-500/30"
+                      : status === "Returned"
+                      ? "bg-orange-500/10 text-orange-700 border-orange-500/30"
                       : "bg-slate-500/10 text-slate-600 border-slate-500/30"
                   }`}
                 >
@@ -707,6 +732,24 @@ function PICreationPage() {
                   onChange={(e) => setPiDate(e.target.value)}
                   className="w-full px-3 py-2 rounded-xl bg-background border border-border outline-none focus:border-primary disabled:opacity-60"
                 />
+              </div>
+
+              <div>
+                <label className="block font-semibold text-muted-foreground mb-1">
+                  LC Source <span className="text-rose-500">*</span>
+                </label>
+                <select
+                  value={lcSource}
+                  disabled={isViewMode}
+                  onChange={(e) => setLcSource(e.target.value as LCSourceType)}
+                  className="w-full px-3 py-2 rounded-xl bg-background border border-border font-semibold outline-none focus:border-primary disabled:opacity-60"
+                >
+                  {LC_SOURCE_OPTIONS.map((opt) => (
+                    <option key={opt} value={opt}>
+                      {opt}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div>
@@ -1110,6 +1153,7 @@ function PICreationPage() {
                 <thead className="bg-muted/60 text-muted-foreground uppercase text-[10px] tracking-wider border-b border-border">
                   <tr>
                     <th className="py-2.5 px-2.5 font-bold w-10">SL</th>
+                    <th className="py-2.5 px-2.5 font-bold min-w-[180px]">Item Category <span className="text-rose-500">*</span></th>
                     <th className="py-2.5 px-2.5 font-bold min-w-[200px]">Item Description & Code</th>
                     <th className="py-2.5 px-2.5 font-bold min-w-[150px]">Specification</th>
                     <th className="py-2.5 px-2.5 font-bold">Brand / Origin</th>
@@ -1129,6 +1173,15 @@ function PICreationPage() {
                     <tr key={it.id} className="hover:bg-muted/20">
                       <td className="py-2.5 px-2.5 font-mono font-bold text-muted-foreground">
                         {it.sl}
+                      </td>
+                      <td className="py-2.5 px-2.5 min-w-[170px]">
+                        <SearchableSelect
+                          options={itemCategoryOptions}
+                          value={it.itemCategory}
+                          onChange={(val) => handleItemChange(it.id, "itemCategory", val)}
+                          placeholder="Select Category..."
+                          disabled={isViewMode}
+                        />
                       </td>
                       <td className="py-2.5 px-2.5">
                         <div className="font-bold text-foreground">{it.itemName}</div>
@@ -1452,6 +1505,7 @@ function PICreationPage() {
               <div className="grid grid-cols-2 gap-4 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
                 <div className="space-y-1">
                   <div><strong>Supplier:</strong> {supplierName || "—"} ({supplierCountry})</div>
+                  <div><strong>LC Source:</strong> {lcSource}</div>
                   <div><strong>Source ({sourceType}):</strong> {sourceRefs.map((r) => r.docNo).join(", ") || "—"}</div>
                   <div><strong>Payment Terms:</strong> {paymentTerms}</div>
                   <div><strong>Incoterms:</strong> {incoterms}</div>

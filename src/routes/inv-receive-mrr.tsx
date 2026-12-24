@@ -29,6 +29,7 @@ import {
   Download,
   FileText,
   Tag,
+  Globe,
 } from "lucide-react";
 import {
   ItemIdentificationTagModal,
@@ -55,6 +56,7 @@ import {
   setStoredReceiveList,
   syncReceiveListWithOrders,
 } from "@/lib/procurement-order-inventory-data";
+import { getStoredProformaInvoices, ProformaInvoice } from "@/lib/procurement-import-data";
 import { getActiveWarrantyTypes } from "@/lib/warranty-types-data";
 import { getItemTrackingMode } from "@/lib/item-tracking-utils";
 import {
@@ -70,8 +72,9 @@ import {
 } from "@/components/reports/StandardPreviewReportModal";
 
 export const Route = createFileRoute("/inv-receive-mrr")({
-  validateSearch: (search: Record<string, unknown>): { poNumber?: string; warehouse?: string; mode?: string; receiveNo?: string } => ({
+  validateSearch: (search: Record<string, unknown>): { poNumber?: string; piNumber?: string; warehouse?: string; mode?: string; receiveNo?: string } => ({
     poNumber: search.poNumber as string | undefined,
+    piNumber: search.piNumber as string | undefined,
     warehouse: search.warehouse as string | undefined,
     mode: search.mode as string | undefined,
     receiveNo: search.receiveNo as string | undefined,
@@ -110,6 +113,7 @@ export function MaterialReceiveMRRPage({
 }: {
   searchParams?: {
     poNumber?: string;
+    piNumber?: string;
     warehouse?: string;
     mode?: string;
     receiveNo?: string;
@@ -144,13 +148,36 @@ export function MaterialReceiveMRRPage({
         ) || null
       );
     }
-    if (isViewMode && searchParams.poNumber) {
+    if (isViewMode && (searchParams.poNumber || searchParams.piNumber)) {
+      const refNo = searchParams.piNumber || searchParams.poNumber;
       return (
-        materialReceipts.find((r) => r.poNumber === searchParams.poNumber) || null
+        materialReceipts.find((r) => r.poNumber === refNo || r.piNumber === refNo) || null
       );
     }
     return null;
-  }, [materialReceipts, searchParams.receiveNo, searchParams.poNumber, isViewMode]);
+  }, [materialReceipts, searchParams.receiveNo, searchParams.poNumber, searchParams.piNumber, isViewMode]);
+
+  const approvedPIs = useMemo(
+    () => getStoredProformaInvoices().filter((p) => p.status === "Approved"),
+    []
+  );
+
+  const [selectedPiNumber, setSelectedPiNumber] = useState<string>(
+    () =>
+      targetReceipt?.piNumber ||
+      (targetReceipt?.receiveType === "Import PI" ? targetReceipt?.poNumber || "" : "") ||
+      searchParams.piNumber ||
+      ""
+  );
+
+  const currentPi: ProformaInvoice | null = useMemo(() => {
+    if (!selectedPiNumber) return null;
+    return approvedPIs.find((p) => p.piNumber === selectedPiNumber) || null;
+  }, [approvedPIs, selectedPiNumber]);
+
+  const isImportPI = Boolean(
+    selectedPiNumber && (currentPi || targetReceipt?.receiveType === "Import PI")
+  );
 
   // Active PO/WO reference
   const selectedPoNumber =
@@ -159,29 +186,39 @@ export function MaterialReceiveMRRPage({
     return purchaseOrders.find((p) => p.orderNumber === selectedPoNumber) || purchaseOrders[0];
   }, [purchaseOrders, selectedPoNumber]);
 
-  const supplierName = currentPo?.supplierName || targetReceipt?.supplierName || "Default Supplier";
+  const supplierName = isImportPI
+    ? currentPi?.supplierName || targetReceipt?.supplierName || "Import Supplier"
+    : currentPo?.supplierName || targetReceipt?.supplierName || "Default Supplier";
 
-  // Warehouse auto-populated from receipt / PO / selected store, cannot be changed
-  const selectedStore =
-    targetReceipt?.warehouseStore ||
-    searchParams.warehouse ||
-    currentPo?.deliveryWarehouse ||
-    currentPo?.workLocation ||
-    "Pakiza Technovation Central IT & Hardware Depot";
+  // Warehouse auto-populated from receipt / PI / PO / selected store
+  const selectedStore = isImportPI
+    ? currentPi?.deliveryWarehouseName ||
+      targetReceipt?.warehouseStore ||
+      searchParams.warehouse ||
+      "PKCL Central Raw Material Warehouse"
+    : targetReceipt?.warehouseStore ||
+      searchParams.warehouse ||
+      currentPo?.deliveryWarehouse ||
+      currentPo?.workLocation ||
+      "Pakiza Technovation Central IT & Hardware Depot";
 
   const isWorkOrder =
-    currentPo?.documentType === "Work Order" ||
-    targetReceipt?.receiveType === "Work Order" ||
-    selectedPoNumber.startsWith("WO-");
+    !isImportPI &&
+    (currentPo?.documentType === "Work Order" ||
+      targetReceipt?.receiveType === "Work Order" ||
+      selectedPoNumber.startsWith("WO-"));
 
-  const activeWorkLocation =
-    currentPo?.workLocation ||
-    targetReceipt?.receiveLocation ||
-    "Pakiza Knit Composite Ltd";
+  const activeWorkLocation = isImportPI
+    ? currentPi?.company || targetReceipt?.company || "Pakiza Knit Composite Ltd"
+    : currentPo?.workLocation || targetReceipt?.receiveLocation || "Pakiza Knit Composite Ltd";
 
-  const activeArea =
-    currentPo?.area ||
-    "PAL-Fabric Dyeing";
+  const activeArea = isImportPI
+    ? currentPi?.area || targetReceipt?.area || "Gorai, Tangail"
+    : currentPo?.area || "PAL-Fabric Dyeing";
+
+  const activeCurrency = isImportPI
+    ? currentPi?.currency || targetReceipt?.currency || "USD"
+    : "BDT";
 
   // 1. Receive Header Information
   const [receiveNumber, setReceiveNumber] = useState(
@@ -213,6 +250,52 @@ export function MaterialReceiveMRRPage({
   const [mrrItems, setMrrItems] = useState<MRRItem[]>(() => {
     if (targetReceipt && targetReceipt.items && targetReceipt.items.length > 0) {
       return targetReceipt.items;
+    }
+
+    // Import PI Items
+    if (selectedPiNumber && currentPi) {
+      const existingPiReceipts = materialReceipts.filter(
+        (r) =>
+          (r.poNumber === selectedPiNumber || r.piNumber === selectedPiNumber) &&
+          (!targetReceipt || r.id !== targetReceipt.id)
+      );
+      const getPrevReceivedForPiItem = (code: string) =>
+        existingPiReceipts.reduce((sum, r) => {
+          const matched = r.items?.find((i) => i.itemCode === code);
+          return sum + (Number(matched?.currentReceiveQty) || Number(matched?.acceptedQty) || 0);
+        }, 0);
+
+      return (currentPi.items || []).map((it, idx) => {
+        const orderedQty = Number(it.baseQty) || Number(it.orderQty) || 1;
+        const prevReceived = getPrevReceivedForPiItem(it.itemCode);
+        const remaining = Math.max(0, orderedQty - prevReceived);
+        const currentReceive = remaining;
+        const unitPrice = Number(it.unitPrice) || 0;
+        return {
+          id: `mrri-pi-${it.id || idx + 1}`,
+          sl: idx + 1,
+          itemCategory: it.itemCategory,
+          itemCode: it.itemCode,
+          itemName: it.itemName,
+          specification: it.specification || "",
+          brand: it.brand || "Standard",
+          origin: it.origin || currentPi.countryOfOrigin || "Import",
+          uom: it.uom,
+          orderedQty,
+          previouslyReceivedQty: prevReceived,
+          currentReceiveQty: currentReceive,
+          remainingQty: Math.max(0, orderedQty - prevReceived - currentReceive),
+          unitPrice,
+          lineTotal: currentReceive * unitPrice,
+          batchNumber: "",
+          createDate: new Date().toISOString().slice(0, 10),
+          expiryDate: "",
+          location: "",
+          acceptedQty: currentReceive,
+          rejectedQty: 0,
+          remarks: "",
+        };
+      });
     }
 
     const existingPoReceipts = materialReceipts.filter(
@@ -963,18 +1046,20 @@ export function MaterialReceiveMRRPage({
       }
     }
 
-    const budgetErr = validateMrrAgainstBudget({
-      poNumber: selectedPoNumber,
-      items: mrrItems.map((it) => ({
-        itemCode: it.itemCode,
-        itemName: it.itemName,
-        qty: Number(it.acceptedQty ?? it.currentReceiveQty ?? 0),
-      })),
-      currentMrrId: targetReceipt?.id || receiveNumber,
-    });
-    if (budgetErr) {
-      toast.error(budgetErr);
-      return;
+    if (!isImportPI) {
+      const budgetErr = validateMrrAgainstBudget({
+        poNumber: selectedPoNumber,
+        items: mrrItems.map((it) => ({
+          itemCode: it.itemCode,
+          itemName: it.itemName,
+          qty: Number(it.acceptedQty ?? it.currentReceiveQty ?? 0),
+        })),
+        currentMrrId: targetReceipt?.id || receiveNumber,
+      });
+      if (budgetErr) {
+        toast.error(budgetErr);
+        return;
+      }
     }
 
     // If editing an existing receipt record (Edit Mode), update the existing record
@@ -983,16 +1068,35 @@ export function MaterialReceiveMRRPage({
         ...targetReceipt,
         receiveNumber,
         receiveDate,
-        receiveType: currentPo?.documentType === "Work Order" ? "Work Order" : "Purchase Order",
-        receiveSource: currentPo?.documentType === "Work Order" ? "Against Work Order" : "Against Purchase Order",
-        poNumber: selectedPoNumber,
-        poDate: currentPo?.orderDate || targetReceipt.poDate || "2026-09-15",
-        supplierId: currentPo?.supplierId || targetReceipt.supplierId || "sup-1",
-        supplierName: currentPo?.supplierName || targetReceipt.supplierName || "Default Supplier",
+        receiveType: isImportPI
+          ? "Import PI"
+          : currentPo?.documentType === "Work Order"
+          ? "Work Order"
+          : "Purchase Order",
+        receiveSource: isImportPI
+          ? "Against Import PI"
+          : currentPo?.documentType === "Work Order"
+          ? "Against Work Order"
+          : "Against Purchase Order",
+        poNumber: isImportPI ? selectedPiNumber : selectedPoNumber,
+        poDate: isImportPI
+          ? currentPi?.piDate || targetReceipt.piDate || targetReceipt.poDate
+          : currentPo?.orderDate || targetReceipt.poDate || "2026-09-15",
+        piNumber: isImportPI ? selectedPiNumber : targetReceipt.piNumber,
+        piDate: isImportPI ? currentPi?.piDate || targetReceipt.piDate : targetReceipt.piDate,
+        currency: isImportPI ? activeCurrency : targetReceipt.currency,
+        company: isImportPI ? activeWorkLocation : targetReceipt.company,
+        area: isImportPI ? activeArea : targetReceipt.area,
+        supplierId: isImportPI
+          ? currentPi?.supplierId || targetReceipt.supplierId || "sup-1"
+          : currentPo?.supplierId || targetReceipt.supplierId || "sup-1",
+        supplierName,
         supplierCode: currentPo?.supplierCode || targetReceipt.supplierCode || "SUP-VENDOR",
-        department: currentPo?.department || targetReceipt.department || "Central Operations",
+        department: isImportPI
+          ? "Import & Commercial"
+          : currentPo?.department || targetReceipt.department || "Central Operations",
         warehouseStore: selectedStore,
-        receiveLocation: currentPo?.workLocation || targetReceipt.receiveLocation || "Multiple / Store Defined",
+        receiveLocation: activeWorkLocation || targetReceipt.receiveLocation || "Multiple / Store Defined",
         challanNo,
         challanDate,
         receivedBy,
@@ -1015,11 +1119,13 @@ export function MaterialReceiveMRRPage({
       setMaterialReceipts(updatedMRRs);
       setStoredMaterialReceipts(updatedMRRs);
 
-      // Recalculate receive status and quantities for all orders across all receipts
-      syncReceiveListWithOrders();
+      // Recalculate receive status and quantities for all orders & PIs across all receipts
+      syncReceiveListWithOrders(approvedPIs);
 
       toast.success(
-        isWorkOrder
+        isImportPI
+          ? `Import PI Receive "${receiveNumber}" updated successfully!`
+          : isWorkOrder
           ? `Work Order Service Receive "${receiveNumber}" updated successfully!`
           : `Material Receive "${receiveNumber}" updated successfully! Stock updated with ${totalAccepted} accepted units.`
       );
@@ -1031,16 +1137,31 @@ export function MaterialReceiveMRRPage({
       id: `mrr-${Date.now()}`,
       receiveNumber,
       receiveDate,
-      receiveType: currentPo?.documentType === "Work Order" ? "Work Order" : "Purchase Order",
-      receiveSource: currentPo?.documentType === "Work Order" ? "Against Work Order" : "Against Purchase Order",
-      poNumber: selectedPoNumber,
-      poDate: currentPo?.orderDate || "2026-09-15",
-      supplierId: currentPo?.supplierId || "sup-1",
-      supplierName: currentPo?.supplierName || "Default Supplier",
+      receiveType: isImportPI
+        ? "Import PI"
+        : currentPo?.documentType === "Work Order"
+        ? "Work Order"
+        : "Purchase Order",
+      receiveSource: isImportPI
+        ? "Against Import PI"
+        : currentPo?.documentType === "Work Order"
+        ? "Against Work Order"
+        : "Against Purchase Order",
+      poNumber: isImportPI ? selectedPiNumber : selectedPoNumber,
+      poDate: isImportPI ? currentPi?.piDate || "2026-12-05" : currentPo?.orderDate || "2026-09-15",
+      piNumber: isImportPI ? selectedPiNumber : undefined,
+      piDate: isImportPI ? currentPi?.piDate : undefined,
+      currency: isImportPI ? activeCurrency : undefined,
+      company: isImportPI ? activeWorkLocation : undefined,
+      area: isImportPI ? activeArea : undefined,
+      supplierId: isImportPI ? currentPi?.supplierId || "sup-1" : currentPo?.supplierId || "sup-1",
+      supplierName,
       supplierCode: currentPo?.supplierCode || "SUP-VENDOR",
-      department: currentPo?.department || "Central Operations",
+      department: isImportPI
+        ? "Import & Commercial"
+        : currentPo?.department || "Central Operations",
       warehouseStore: selectedStore,
-      receiveLocation: currentPo?.workLocation || "Multiple / Store Defined",
+      receiveLocation: activeWorkLocation || "Multiple / Store Defined",
       challanNo,
       challanDate,
       receivedBy,
@@ -1061,11 +1182,13 @@ export function MaterialReceiveMRRPage({
     setMaterialReceipts(updatedMRRs);
     setStoredMaterialReceipts(updatedMRRs);
 
-    // Update Receive List status for all POs and WOs
-    syncReceiveListWithOrders();
+    // Update Receive List status for all POs, WOs, and Import PIs
+    syncReceiveListWithOrders(approvedPIs);
 
     toast.success(
-      isWorkOrder
+      isImportPI
+        ? `Import PI Material Receive "${receiveNumber}" submitted! Stock updated with ${totalAccepted} accepted units.`
+        : isWorkOrder
         ? `Work Order Service Receive Report "${receiveNumber}" submitted successfully!`
         : `Material Receive Report "${receiveNumber}" submitted! Inventory updated with ${totalAccepted} accepted units.`
     );
@@ -1234,28 +1357,104 @@ export function MaterialReceiveMRRPage({
                 />
               </div>
 
-              {/* Purchase Order / Work Order* (Displays only WO/PO Number) */}
+              {/* Reference Document: Import PI or PO/WO */}
               <div>
                 <label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-1 mb-1">
-                  <Lock className="size-3 text-muted-foreground" /> Purchase Order / Work Order*
+                  {isImportPI ? (
+                    <>
+                      <Globe className="size-3 text-emerald-600" /> Import PI Number*
+                    </>
+                  ) : (
+                    <>
+                      <Lock className="size-3 text-muted-foreground" /> Purchase Order / Work Order*
+                    </>
+                  )}
                 </label>
-                <input
-                  type="text"
-                  readOnly
-                  value={currentPo?.orderNumber || selectedPoNumber}
-                  className="w-full px-3 py-2 font-bold font-mono bg-muted/50 border border-border rounded-lg cursor-not-allowed text-primary"
-                />
+                {!isViewMode && !targetReceipt && !searchParams.poNumber ? (
+                  <select
+                    value={selectedPiNumber ? `PI::${selectedPiNumber}` : `PO::${selectedPoNumber}`}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (val.startsWith("PI::")) {
+                        const piNo = val.replace("PI::", "");
+                        setSelectedPiNumber(piNo);
+                        const piObj = approvedPIs.find((p) => p.piNumber === piNo);
+                        if (piObj) {
+                          const existingPiReceipts = materialReceipts.filter(
+                            (r) => r.poNumber === piNo || r.piNumber === piNo
+                          );
+                          setMrrItems(
+                            (piObj.items || []).map((it, idx) => {
+                              const orderedQty = Number(it.baseQty) || Number(it.orderQty) || 1;
+                              const prevReceived = existingPiReceipts.reduce((sum, r) => {
+                                const m = r.items?.find((i) => i.itemCode === it.itemCode);
+                                return sum + (Number(m?.currentReceiveQty) || Number(m?.acceptedQty) || 0);
+                              }, 0);
+                              const remaining = Math.max(0, orderedQty - prevReceived);
+                              const unitPrice = Number(it.unitPrice) || 0;
+                              return {
+                                id: `mrri-pi-${it.id || idx + 1}`,
+                                sl: idx + 1,
+                                itemCategory: it.itemCategory,
+                                itemCode: it.itemCode,
+                                itemName: it.itemName,
+                                specification: it.specification || "",
+                                brand: it.brand || "Standard",
+                                origin: it.origin || piObj.countryOfOrigin || "Import",
+                                uom: it.uom,
+                                orderedQty,
+                                previouslyReceivedQty: prevReceived,
+                                currentReceiveQty: remaining,
+                                remainingQty: 0,
+                                unitPrice,
+                                lineTotal: remaining * unitPrice,
+                                batchNumber: "",
+                                createDate: new Date().toISOString().slice(0, 10),
+                                expiryDate: "",
+                                location: "",
+                                acceptedQty: remaining,
+                                rejectedQty: 0,
+                                remarks: "",
+                              };
+                            })
+                          );
+                        }
+                      } else {
+                        setSelectedPiNumber("");
+                      }
+                    }}
+                    className="w-full px-3 py-2 font-bold font-mono bg-background border border-border rounded-lg text-primary outline-none focus:border-primary"
+                  >
+                    <option value={`PO::${selectedPoNumber}`}>{selectedPoNumber} (PO/WO)</option>
+                    {approvedPIs.map((pi) => (
+                      <option key={pi.id} value={`PI::${pi.piNumber}`}>
+                        {pi.piNumber} (Import PI — {pi.supplierName})
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    type="text"
+                    readOnly
+                    value={isImportPI ? selectedPiNumber : currentPo?.orderNumber || selectedPoNumber}
+                    className="w-full px-3 py-2 font-bold font-mono bg-muted/50 border border-border rounded-lg cursor-not-allowed text-primary"
+                  />
+                )}
               </div>
 
-              {/* PO/WO Date (Auto-populated, Read-only) */}
+              {/* PO/WO/PI Date (Auto-populated, Read-only) */}
               <div>
                 <label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-1 mb-1">
-                  <Lock className="size-3 text-muted-foreground" /> PO / WO Date
+                  <Lock className="size-3 text-muted-foreground" /> {isImportPI ? "PI Date" : "PO / WO Date"}
                 </label>
                 <input
                   type="text"
                   readOnly
-                  value={currentPo?.orderDate || "2026-09-15"}
+                  value={
+                    isImportPI
+                      ? currentPi?.piDate || targetReceipt?.piDate || "2026-12-05"
+                      : currentPo?.orderDate || "2026-09-15"
+                  }
                   className="w-full px-3 py-2 font-semibold bg-muted/50 border border-border rounded-lg cursor-not-allowed text-foreground"
                 />
               </div>
@@ -1268,10 +1467,41 @@ export function MaterialReceiveMRRPage({
                 <input
                   type="text"
                   readOnly
-                  value={`${currentPo?.supplierName || "Apex Textile Chemical"} (${currentPo?.supplierCode || "SUP-VENDOR"})`}
+                  value={
+                    isImportPI
+                      ? supplierName
+                      : `${currentPo?.supplierName || "Apex Textile Chemical"} (${currentPo?.supplierCode || "SUP-VENDOR"})`
+                  }
                   className="w-full px-3 py-2 font-bold bg-muted/50 border border-border rounded-lg cursor-not-allowed text-foreground truncate"
                 />
               </div>
+
+              {isImportPI && (
+                <>
+                  <div>
+                    <label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-1 mb-1">
+                      <Lock className="size-3 text-muted-foreground" /> Company & Area
+                    </label>
+                    <input
+                      type="text"
+                      readOnly
+                      value={`${activeWorkLocation} — ${activeArea}`}
+                      className="w-full px-3 py-2 font-semibold bg-muted/50 border border-border rounded-lg cursor-not-allowed text-foreground truncate"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-1 mb-1">
+                      <Lock className="size-3 text-muted-foreground" /> Currency
+                    </label>
+                    <input
+                      type="text"
+                      readOnly
+                      value={`${activeCurrency} (Rate: ৳${currentPi?.exchangeRate || 122.5})`}
+                      className="w-full px-3 py-2 font-mono font-bold bg-muted/50 border border-border rounded-lg cursor-not-allowed text-foreground"
+                    />
+                  </div>
+                </>
+              )}
 
               {/* Warehouse / Store* (For PO) or Work Location * & Area (For Work Order) */}
               {isWorkOrder ? (
@@ -1423,7 +1653,7 @@ export function MaterialReceiveMRRPage({
                         <td className="py-2.5 px-3">
                           <div className="font-bold text-foreground">{item.itemName}</div>
                           <div className="text-[10px] text-muted-foreground font-mono">
-                            {item.itemCode} • {item.specification}
+                            {item.itemCode} {item.itemCategory ? `• ${item.itemCategory}` : ""} • {item.specification}
                           </div>
                         </td>
                         <td className="py-2.5 px-3 text-muted-foreground text-[11px] whitespace-nowrap">

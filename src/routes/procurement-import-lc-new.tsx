@@ -30,6 +30,7 @@ import {
   ImportLC,
   ImportLCPIRef,
   LCType,
+  LCSourceType,
   AllowedStatus,
   ImportDocStatus,
   ProformaInvoice,
@@ -90,6 +91,9 @@ function ImportLCCreationPage() {
   const [lcDate, setLcDate] = useState<string>(
     () => editingRecord?.lcDate || new Date().toISOString().split("T")[0]
   );
+  const [lcSource, setLcSource] = useState<LCSourceType>(
+    () => editingRecord?.lcSource || "Import Foreign"
+  );
   const [lcType, setLcType] = useState<LCType>(() => editingRecord?.lcType || "Sight");
   const [lcCategory, setLcCategory] = useState<string>(
     () => editingRecord?.lcCategory || LC_CATEGORY_OPTIONS[0]
@@ -130,7 +134,10 @@ function ImportLCCreationPage() {
     () => editingRecord?.exchangeRate ?? 122.5
   );
 
-  // PI Reference Selection
+  // PI Reference Selection (Supplier-Wise)
+  const [selectedSupplierName, setSelectedSupplierName] = useState<string>(
+    () => editingRecord?.beneficiarySupplierName || ""
+  );
   const [piRefs, setPiRefs] = useState<ImportLCPIRef[]>(() => editingRecord?.piRefs || []);
   const [piDropdownOpen, setPiDropdownOpen] = useState(false);
   const [piSearchQuery, setPiSearchQuery] = useState("");
@@ -223,12 +230,14 @@ function ImportLCCreationPage() {
     if (editingRecord) {
       setLcNumber(editingRecord.lcNumber);
       setLcDate(editingRecord.lcDate);
+      setLcSource(editingRecord.lcSource || "Import Foreign");
       setLcType(editingRecord.lcType);
       setLcCategory(editingRecord.lcCategory);
       setLcOpeningBank(editingRecord.lcOpeningBank);
       setBankBranch(editingRecord.bankBranch);
       setBeneficiarySupplierId(editingRecord.beneficiarySupplierId);
       setBeneficiarySupplierName(editingRecord.beneficiarySupplierName);
+      setSelectedSupplierName(editingRecord.beneficiarySupplierName);
       setApplicantCompany(editingRecord.applicantCompany);
       setApplicantAddress(editingRecord.applicantAddress);
       setCompany(editingRecord.company);
@@ -313,6 +322,8 @@ function ImportLCCreationPage() {
     const primary = selectedPIObjects[0];
     setBeneficiarySupplierId(primary.supplierId);
     setBeneficiarySupplierName(primary.supplierName);
+    setSelectedSupplierName(primary.supplierName);
+    setLcSource(primary.lcSource || "Import Foreign");
     setApplicantCompany(primary.company);
     setCompany(primary.company);
     setArea(primary.area);
@@ -395,16 +406,35 @@ function ImportLCCreationPage() {
     toast.success(`Populated Import LC data from ${pi.piNumber}`);
   };
 
+  const supplierOptionsFromApprovedPIs = useMemo(
+    () => Array.from(new Set(approvedPIs.map((pi) => pi.supplierName))).sort(),
+    [approvedPIs]
+  );
+
+  const handleSupplierSelectChange = (nextSupplier: string) => {
+    setSelectedSupplierName(nextSupplier);
+    setPiDropdownOpen(false);
+    setPiSearchQuery("");
+    if (nextSupplier !== beneficiarySupplierName) {
+      applySelectedPIs([]);
+      setBeneficiarySupplierName(nextSupplier);
+      const firstMatch = approvedPIs.find((p) => p.supplierName === nextSupplier);
+      if (firstMatch) setBeneficiarySupplierId(firstMatch.supplierId);
+    }
+  };
+
   const filteredPIs = useMemo(() => {
+    if (!selectedSupplierName) return [];
     const q = piSearchQuery.toLowerCase().trim();
     return approvedPIs.filter(
       (pi) =>
-        !q ||
-        pi.piNumber.toLowerCase().includes(q) ||
-        pi.supplierName.toLowerCase().includes(q) ||
-        pi.company.toLowerCase().includes(q)
+        pi.supplierName === selectedSupplierName &&
+        (!q ||
+          pi.piNumber.toLowerCase().includes(q) ||
+          pi.company.toLowerCase().includes(q) ||
+          (pi.lcSource || "").toLowerCase().includes(q))
     );
-  }, [approvedPIs, piSearchQuery]);
+  }, [approvedPIs, selectedSupplierName, piSearchQuery]);
 
   // Financial Calculations
   const lcFinancials = useMemo(() => {
@@ -452,6 +482,7 @@ function ImportLCCreationPage() {
       id: editingRecord?.id || `lc-${Date.now()}`,
       lcNumber,
       lcDate,
+      lcSource,
       lcType,
       lcCategory,
       lcOpeningBank,
@@ -579,37 +610,53 @@ function ImportLCCreationPage() {
             </div>
           </div>
 
-          {/* Section 1: PI Reference Selection (Auto-populates LC) */}
+          {/* Section 1: Supplier-Wise PI Reference Selection (Auto-populates LC) */}
           <section className="bg-card border border-border rounded-2xl p-5 shadow-2xs space-y-4">
             <div className="flex items-center justify-between pb-2.5 border-b border-border">
               <div className="flex items-center gap-2">
                 <FileText className="size-4 text-primary" />
                 <h2 className="text-sm font-bold uppercase tracking-wider">
-                  PI Reference Selection
+                  Supplier-Wise PI Reference Selection
                 </h2>
               </div>
               <span className="text-[11px] text-muted-foreground">
-                Only Approved Proforma Invoices are eligible • Auto-populates supplier, warehouse, commercial & item details
+                Select Supplier first, then pick one or more Approved PIs for that supplier
               </span>
             </div>
 
-            <div className="relative text-xs">
-              <label className="block font-semibold text-muted-foreground mb-1">
-                Approved Proforma Invoice(s) <span className="text-rose-500">*</span>
-              </label>
-              <button
-                type="button"
-                disabled={isViewMode}
-                onClick={() => setPiDropdownOpen((p) => !p)}
-                className="w-full px-3 py-2.5 rounded-xl bg-background border border-border flex items-center justify-between gap-2 text-left cursor-pointer hover:border-primary/50 disabled:opacity-60"
-              >
-                <span className="truncate font-semibold">
-                  {piRefs.length === 0
-                    ? "Search and select Approved Proforma Invoice(s)..."
-                    : `${piRefs.length} Approved PI(s) linked: ${piRefs.map((r) => r.piNumber).join(", ")}`}
-                </span>
-                <ChevronDown className="size-4 text-muted-foreground shrink-0" />
-              </button>
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-start text-xs">
+              <div className="md:col-span-4">
+                <label className="block font-semibold text-muted-foreground mb-1">
+                  Supplier / Foreign Vendor <span className="text-rose-500">*</span>
+                </label>
+                <SearchableSelect
+                  options={supplierOptionsFromApprovedPIs}
+                  value={selectedSupplierName}
+                  onChange={handleSupplierSelectChange}
+                  placeholder="Select Supplier from Approved PIs..."
+                  disabled={isViewMode}
+                />
+              </div>
+
+              <div className="md:col-span-8 relative">
+                <label className="block font-semibold text-muted-foreground mb-1">
+                  Approved Proforma Invoice(s) <span className="text-rose-500">*</span>
+                </label>
+                <button
+                  type="button"
+                  disabled={isViewMode || !selectedSupplierName}
+                  onClick={() => setPiDropdownOpen((p) => !p)}
+                  className="w-full px-3 py-2 rounded-xl bg-background border border-border flex items-center justify-between gap-2 text-left cursor-pointer hover:border-primary/50 disabled:opacity-60 disabled:cursor-not-allowed"
+                >
+                  <span className="truncate font-semibold">
+                    {!selectedSupplierName
+                      ? "Select a Supplier first to view their Approved PIs..."
+                      : piRefs.length === 0
+                      ? `Search and select Approved PI(s) for ${selectedSupplierName}...`
+                      : `${piRefs.length} Approved PI(s) linked: ${piRefs.map((r) => r.piNumber).join(", ")}`}
+                  </span>
+                  <ChevronDown className="size-4 text-muted-foreground shrink-0" />
+                </button>
 
               {piDropdownOpen && !isViewMode && (
                 <>
@@ -698,6 +745,7 @@ function ImportLCCreationPage() {
                   ))}
                 </div>
               )}
+              </div>
             </div>
           </section>
 
@@ -840,6 +888,18 @@ function ImportLCCreationPage() {
                   readOnly
                   placeholder="Auto-populated from PI"
                   className="w-full px-3 py-2 rounded-xl bg-muted/40 border border-border outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold text-muted-foreground mb-1">
+                  LC Source
+                </label>
+                <input
+                  type="text"
+                  value={lcSource}
+                  readOnly
+                  className="w-full px-3 py-2 rounded-xl bg-muted/40 border border-border font-semibold outline-none"
                 />
               </div>
 
@@ -1101,14 +1161,17 @@ function ImportLCCreationPage() {
                 <thead className="bg-muted/60 text-muted-foreground uppercase text-[10px] tracking-wider border-b border-border">
                   <tr>
                     <th className="py-2.5 px-2.5 font-bold w-10">SL</th>
-                    <th className="py-2.5 px-2.5 font-bold">Item Description & Code</th>
                     <th className="py-2.5 px-2.5 font-bold">PI Ref</th>
+                    <th className="py-2.5 px-2.5 font-bold">Item Category</th>
+                    <th className="py-2.5 px-2.5 font-bold">Item Description & Code</th>
+                    <th className="py-2.5 px-2.5 font-bold">Specification</th>
                     <th className="py-2.5 px-2.5 font-bold text-center">UOM</th>
                     <th className="py-2.5 px-2.5 font-bold text-center">Market Unit</th>
                     <th className="py-2.5 px-2.5 font-bold text-right">Conv.</th>
                     <th className="py-2.5 px-2.5 font-bold text-right">Order Qty</th>
                     <th className="py-2.5 px-2.5 font-bold text-right">Base Qty</th>
                     <th className="py-2.5 px-2.5 font-bold text-right">Unit Price ({currencySymbol})</th>
+                    <th className="py-2.5 px-2.5 font-bold text-right">Discount ({currencySymbol})</th>
                     <th className="py-2.5 px-2.5 font-bold text-right">Item Total ({currencySymbol})</th>
                   </tr>
                 </thead>
@@ -1118,14 +1181,20 @@ function ImportLCCreationPage() {
                       <td className="py-2.5 px-2.5 font-mono font-bold text-muted-foreground">
                         {it.sl}
                       </td>
+                      <td className="py-2.5 px-2.5 font-mono font-semibold text-blue-600 dark:text-blue-400 whitespace-nowrap">
+                        {it.sourceDocNo || "—"}
+                      </td>
+                      <td className="py-2.5 px-2.5 font-semibold text-foreground whitespace-nowrap">
+                        {it.itemCategory || "—"}
+                      </td>
                       <td className="py-2.5 px-2.5">
                         <div className="font-bold text-foreground">{it.itemName}</div>
                         <div className="text-[10.5px] text-muted-foreground font-mono">
                           {it.itemCode}
                         </div>
                       </td>
-                      <td className="py-2.5 px-2.5 font-mono text-blue-600 dark:text-blue-400">
-                        {it.sourceDocNo || "—"}
+                      <td className="py-2.5 px-2.5 text-[11px] text-muted-foreground">
+                        {it.specification}
                       </td>
                       <td className="py-2.5 px-2.5 text-center font-semibold">{it.uom}</td>
                       <td className="py-2.5 px-2.5 text-center font-semibold">{it.marketUnit}</td>
@@ -1138,6 +1207,10 @@ function ImportLCCreationPage() {
                         {currencySymbol}
                         {it.unitPrice.toFixed(2)}
                       </td>
+                      <td className="py-2.5 px-2.5 text-right font-mono">
+                        {currencySymbol}
+                        {it.discount.toFixed(2)}
+                      </td>
                       <td className="py-2.5 px-2.5 text-right font-mono font-bold text-emerald-700 dark:text-emerald-400">
                         {currencySymbol}
                         {it.itemTotal.toLocaleString(undefined, {
@@ -1149,8 +1222,8 @@ function ImportLCCreationPage() {
                   ))}
                   {items.length === 0 && (
                     <tr>
-                      <td colSpan={10} className="py-8 text-center text-muted-foreground">
-                        Select an Approved PI above to automatically populate LC item details.
+                      <td colSpan={13} className="py-8 text-center text-muted-foreground">
+                        Select a Supplier and Approved PI(s) above to automatically populate LC item details.
                       </td>
                     </tr>
                   )}

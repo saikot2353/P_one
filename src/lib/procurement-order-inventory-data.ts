@@ -214,7 +214,11 @@ export interface PurchaseOrder {
 // 2. MATERIAL RECEIVE (MRR) TYPES
 // -------------------------------------------------------------
 
-export type ReceiveSource = "Against Purchase Order" | "Against Work Order" | "Direct MRR";
+export type ReceiveSource =
+  | "Against Purchase Order"
+  | "Against Work Order"
+  | "Against Import PI"
+  | "Direct MRR";
 export type InspectionStatus = "Pending" | "Passed" | "Failed" | "Partially Accepted";
 export type ReceiveStatus = "Pending Receive" | "Pending Inspection" | "Complete Inspection" | "Partially Received" | "Full Received";
 
@@ -222,6 +226,7 @@ export interface MRRItem {
   id: string;
   sl: number;
   itemId?: string;
+  itemCategory?: string;
   itemCode: string;
   itemName: string;
   specification: string;
@@ -261,10 +266,14 @@ export interface MaterialReceive {
   id: string;
   receiveNumber: string; // MRR-2026-0001 or DMRR-2026-0001
   receiveDate: string;
-  receiveType: "Purchase Order" | "Work Order";
+  receiveType: "Purchase Order" | "Work Order" | "Import PI";
   receiveSource: ReceiveSource;
   poNumber?: string;
   poDate?: string;
+  piNumber?: string;
+  piDate?: string;
+  currency?: string;
+  area?: string;
   supplierId: string;
   supplierName: string;
   supplierCode?: string;
@@ -997,7 +1006,7 @@ export interface MaterialReceiveListItem {
   id: string;
   sl: number;
   poNumber: string;
-  documentType: DocumentType;
+  documentType: DocumentType | "Import PI";
   orderDate: string;
   supplierName: string;
   deliveryStore: string;
@@ -1908,7 +1917,18 @@ export function deleteMaterialReceipt(receiveNumberOrId: string): MaterialReceiv
   return filtered;
 }
 
-export function syncReceiveListWithOrders(): MaterialReceiveListItem[] {
+export function syncReceiveListWithOrders(approvedPIs?: Array<{
+  id: string;
+  piNumber: string;
+  piDate: string;
+  supplierName: string;
+  company: string;
+  area: string;
+  deliveryWarehouseName: string;
+  expectedDeliveryDate?: string;
+  status: string;
+  items: Array<{ baseQty?: number; orderQty?: number }>;
+}>): MaterialReceiveListItem[] {
   const existingList = getStoredData(STORAGE_KEYS.RECEIVE_LIST, DEFAULT_RECEIVE_LIST) as MaterialReceiveListItem[];
   const allOrders = getStoredPurchaseOrders();
   const allReceipts = getStoredMaterialReceipts();
@@ -2007,6 +2027,88 @@ export function syncReceiveListWithOrders(): MaterialReceiveListItem[] {
       });
     }
   });
+
+  // Sync Approved Import PIs based on Delivery Warehouse
+  const piListSource = (() => {
+    if (approvedPIs && approvedPIs.length > 0) return approvedPIs;
+    if (typeof window !== "undefined") {
+      try {
+        const raw = window.localStorage.getItem("cripton_proc_proforma_invoices_v2");
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) return parsed;
+        }
+      } catch {
+        // ignore
+      }
+    }
+    return [];
+  })();
+
+  piListSource
+    .filter((pi: any) => pi.status === "Approved")
+    .forEach((pi: any) => {
+      const totalOrderedQty = (pi.items || []).reduce(
+        (sum: number, it: any) => sum + (Number(it.baseQty) || Number(it.orderQty) || 0),
+        0
+      ) || 1;
+
+      const matchingReceipts = allReceipts.filter(
+        (r) => r.poNumber === pi.piNumber || r.piNumber === pi.piNumber
+      );
+      const previouslyReceivedQty = matchingReceipts.reduce((sum, r) => {
+        if (typeof r.totalReceivedQty === "number") return sum + r.totalReceivedQty;
+        if (r.items && Array.isArray(r.items)) {
+          return sum + r.items.reduce((iSum, i) => iSum + (Number(i.currentReceiveQty) || 0), 0);
+        }
+        return sum;
+      }, 0);
+
+      const pendingQty = Math.max(0, totalOrderedQty - previouslyReceivedQty);
+      const receiveStatus: "Pending" | "Partial" | "Complete" =
+        pendingQty === 0 && previouslyReceivedQty > 0
+          ? "Complete"
+          : previouslyReceivedQty > 0
+          ? "Partial"
+          : "Pending";
+
+      const deliveryStore = pi.deliveryWarehouseName || "PKCL Central Raw Material Warehouse";
+      const existingIdx = updatedList.findIndex((r) => r.poNumber === pi.piNumber);
+
+      if (existingIdx >= 0) {
+        updatedList[existingIdx] = {
+          ...updatedList[existingIdx],
+          documentType: "Import PI",
+          orderDate: pi.piDate,
+          supplierName: pi.supplierName,
+          deliveryStore,
+          workLocation: pi.company,
+          area: pi.area,
+          expectedDeliveryDate: pi.expectedDeliveryDate || pi.piDate,
+          totalOrderedQty,
+          previouslyReceivedQty,
+          pendingQty,
+          receiveStatus,
+        };
+      } else {
+        updatedList.push({
+          id: `rec-pi-${pi.piNumber.toLowerCase().replace(/[^a-z0-9]/g, "-")}`,
+          sl: updatedList.length + 1,
+          poNumber: pi.piNumber,
+          documentType: "Import PI",
+          orderDate: pi.piDate,
+          supplierName: pi.supplierName,
+          deliveryStore,
+          workLocation: pi.company,
+          area: pi.area,
+          expectedDeliveryDate: pi.expectedDeliveryDate || pi.piDate,
+          totalOrderedQty,
+          previouslyReceivedQty,
+          pendingQty,
+          receiveStatus,
+        });
+      }
+    });
 
   updatedList = updatedList.map((item, idx) => ({ ...item, sl: idx + 1 }));
   setStoredData(STORAGE_KEYS.RECEIVE_LIST, updatedList);

@@ -12,6 +12,7 @@ import {
   ArrowRight,
   Package,
   Wrench,
+  Globe,
   CheckCircle2,
   Clock,
   ChevronRight,
@@ -34,6 +35,7 @@ import {
   getStoredMaterialReceipts,
   syncReceiveListWithOrders,
 } from "@/lib/procurement-order-inventory-data";
+import { getStoredProformaInvoices } from "@/lib/procurement-import-data";
 
 export const Route = createFileRoute("/procurement-material-receive-list")({
   head: () => ({
@@ -52,11 +54,11 @@ export const Route = createFileRoute("/procurement-material-receive-list")({
 export function MaterialReceiveListPage() {
   const navigate = useNavigate();
   const [receiveRecords, setReceiveRecords] = useState<MaterialReceiveListItem[]>(() =>
-    syncReceiveListWithOrders()
+    syncReceiveListWithOrders(getStoredProformaInvoices())
   );
 
   useEffect(() => {
-    const list = syncReceiveListWithOrders();
+    const list = syncReceiveListWithOrders(getStoredProformaInvoices());
     setReceiveRecords(list);
   }, []);
 
@@ -117,7 +119,9 @@ export function MaterialReceiveListPage() {
   const poMatchingReceipts = useMemo(() => {
     if (!selectedPoForReceipts) return [];
     return materialReceipts.filter(
-      (r) => r.poNumber === selectedPoForReceipts.poNumber
+      (r) =>
+        r.poNumber === selectedPoForReceipts.poNumber ||
+        r.piNumber === selectedPoForReceipts.poNumber
     );
   }, [materialReceipts, selectedPoForReceipts]);
 
@@ -182,8 +186,8 @@ export function MaterialReceiveListPage() {
         return false;
       }
 
-      // Store Filter (only applied for Purchase Order when not All Stores)
-      if (selectedDocType === "Purchase Order") {
+      // Store Filter (applied for Purchase Order & Import PI when not All Stores)
+      if (selectedDocType === "Purchase Order" || selectedDocType === "Import PI") {
         if (selectedStore !== "All Stores" && rec.deliveryStore !== selectedStore) {
           return false;
         }
@@ -255,11 +259,12 @@ export function MaterialReceiveListPage() {
   };
 
   const handleInitiateReceive = (rec: MaterialReceiveListItem) => {
-    toast.info(`Initiating Material Receive for order ${rec.poNumber}...`);
-    // Navigate to inventory receive form with query params
+    toast.info(`Initiating Material Receive for ${rec.documentType === "Import PI" ? "Import PI" : "order"} ${rec.poNumber}...`);
     navigate({
       to: "/inv-receive-mrr",
-      search: { poNumber: rec.poNumber, warehouse: rec.deliveryStore } as any,
+      search: (rec.documentType === "Import PI"
+        ? { piNumber: rec.poNumber, warehouse: rec.deliveryStore }
+        : { poNumber: rec.poNumber, warehouse: rec.deliveryStore }) as any,
     });
   };
 
@@ -360,11 +365,12 @@ export function MaterialReceiveListPage() {
                 >
                   <option value="Purchase Order">Purchase Order</option>
                   <option value="Work Order">Work Order</option>
+                  <option value="Import PI">Import PI</option>
                 </select>
               </div>
 
-              {/* 2. Conditional: When Purchase Order -> Delivery Store (Immediately Right of Document Type) */}
-              {selectedDocType === "Purchase Order" && (
+              {/* 2. Conditional: When Purchase Order or Import PI -> Delivery Store */}
+              {(selectedDocType === "Purchase Order" || selectedDocType === "Import PI") && (
                 <div>
                   <label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider block mb-1">
                     Delivery Store
@@ -544,7 +550,7 @@ export function MaterialReceiveListPage() {
                 <thead>
                   <tr className="bg-muted/70 text-muted-foreground text-[10px] uppercase tracking-wider border-b border-border">
                     <th className="py-3 px-3 w-10 text-center font-bold">SL</th>
-                    <th className="py-3 px-3 font-bold">PO / WO No.</th>
+                    <th className="py-3 px-3 font-bold">PO / WO / PI No.</th>
                     <th className="py-3 px-3 font-bold">Document Type</th>
                     <th className="py-3 px-3 font-bold">Order Date</th>
                     <th className="py-3 px-3 font-bold">Supplier / Vendor</th>
@@ -580,6 +586,8 @@ export function MaterialReceiveListPage() {
                         <span className="flex items-center gap-1 font-medium text-foreground">
                           {row.documentType === "Purchase Order" ? (
                             <Package className="size-3 text-amber-500" />
+                          ) : row.documentType === "Import PI" ? (
+                            <Globe className="size-3 text-emerald-500" />
                           ) : (
                             <Wrench className="size-3 text-cyan-500" />
                           )}

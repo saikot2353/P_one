@@ -140,6 +140,7 @@ function PIListPage() {
               <option value="Draft">Draft</option>
               <option value="Pending">Pending</option>
               <option value="Approved">Approved</option>
+              <option value="Returned">Returned</option>
               <option value="Rejected">Rejected</option>
             </select>
 
@@ -189,6 +190,7 @@ function PIListPage() {
                     <th className="py-3 px-3 font-bold">Supplier</th>
                     <th className="py-3 px-3 font-bold">Company</th>
                     <th className="py-3 px-3 font-bold">Area</th>
+                    <th className="py-3 px-3 font-bold">LC Source</th>
                     <th className="py-3 px-3 font-bold text-center">Currency</th>
                     <th className="py-3 px-3 font-bold text-right">PI Value</th>
                     <th className="py-3 px-3 font-bold">Delivery Warehouse</th>
@@ -201,7 +203,11 @@ function PIListPage() {
                   {filteredList.map((pi) => {
                     const sym =
                       IMPORT_CURRENCIES.find((c) => c.code === pi.currency)?.symbol || "$";
-                    const canEdit = pi.status === "Draft" || pi.status === "Pending" || pi.status === "Rejected";
+                    const canEdit =
+                      pi.status === "Draft" ||
+                      pi.status === "Pending" ||
+                      pi.status === "Returned" ||
+                      pi.status === "Rejected";
                     const canDelete = pi.status === "Draft" || pi.status === "Rejected";
                     return (
                       <tr key={pi.id} className="hover:bg-muted/20 transition-colors">
@@ -292,6 +298,11 @@ function PIListPage() {
                         </td>
                         <td className="py-3 px-3">{pi.company}</td>
                         <td className="py-3 px-3 text-muted-foreground">{pi.area}</td>
+                        <td className="py-3 px-3">
+                          <span className="px-2 py-0.5 rounded-md bg-muted text-[11px] font-semibold">
+                            {pi.lcSource || "Import Foreign"}
+                          </span>
+                        </td>
                         <td className="py-3 px-3 text-center font-mono font-bold">
                           {pi.currency}
                         </td>
@@ -316,6 +327,8 @@ function PIListPage() {
                                 ? "bg-amber-500/10 text-amber-700 border-amber-500/30"
                                 : pi.status === "Rejected"
                                 ? "bg-rose-500/10 text-rose-700 border-rose-500/30"
+                                : pi.status === "Returned"
+                                ? "bg-orange-500/10 text-orange-700 border-orange-500/30"
                                 : "bg-slate-500/10 text-slate-600 border-slate-500/30"
                             }`}
                           >

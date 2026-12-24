@@ -248,6 +248,12 @@ const searchableMenus: SearchMenuLink[] = [
     description: "Manage and review Proforma Invoices",
   },
   {
+    label: "PI Approval",
+    parent: "Import Management",
+    to: "/procurement-import-pi-approval",
+    description: "Approve, return, or reject submitted Proforma Invoices",
+  },
+  {
     label: "Import LC Creation",
     parent: "Import Management",
     to: "/procurement-import-lc-new",

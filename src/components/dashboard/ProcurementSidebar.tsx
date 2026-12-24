@@ -212,6 +212,10 @@ export const nav: NavItem[] = [
         to: "/procurement-import-pi-list",
       },
       {
+        label: "PI Approval",
+        to: "/procurement-import-pi-approval",
+      },
+      {
         label: "Import LC Creation",
         to: "/procurement-import-lc-new",
       },
